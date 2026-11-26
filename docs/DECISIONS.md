@@ -166,3 +166,51 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Rationale:** each fix is small and closes a gap found in review before real users exist. Normalising passwords is free before launch but would need every stored hash migrated after it. A 500 on a failed logout tells the user truthfully that the session may still be live.
 - **Source:** owner's choices in chat on 2026-11-26. For the two fix lists the owner accepted Claude's recommendation to do all eight.
 
+
+## #18 — Plan 2 branch (O1)
+
+- **Date:** 2026-11-26
+- **Decision:** plan 2 is built on its own branch, `feat/plan-2-couples-notes-wishes`, cut from `main`.
+- **Options considered:** branch from `feat/plan-1-foundation-accounts` without waiting for PR #1 (the owner's first answer); branch from `main` (chosen once plan 1 was merged).
+- **Rationale:** the owner chose not to wait for PR #1. By the time the plan was approved, plan 1 was fully on `main` (PR #1 `19a5831` and PR #2 `44d3508`, which includes #17), so branching from `main` needs no later rebase.
+- **Source:** owner's answer in chat on 2026-11-26; updated after the plan 2 review; approved with plan 2 on 2026-11-26.
+
+## #19 — Invite code format and redeem limits (O2, amends spec §6.2)
+
+- **Date:** 2026-11-26
+- **Decision:** an invite code is `MEO-` plus 6 characters from the 31-character alphabet `23456789ABCDEFGHJKMNPQRSTUVWXYZ` (0, 1, I, L and O are left out), for about 887 million codes. Input ignores case, spaces, dashes and the `MEO` prefix. A redeem attempt is limited to 10 per user per hour and 30 per IP per hour. This replaces the spec §6.2 example `MEO-4827`. Details are in P14 (#21).
+- **Options considered:** `MEO-` + 4 digits as in the spec example; `MEO-` + 6 letters and digits with redeem limits (chosen).
+- **Rationale:** 4 digits give only 10,000 codes, which can be guessed within the 24-hour lifetime. With 887 million codes and 10 tries per hour, guessing someone's code is practically impossible.
+- **Source:** owner's answer in chat on 2026-11-26; approved with plan 2 on 2026-11-26.
+
+## #20 — Unrecognised phrases shown only from 3 distinct users (O3, amends spec §7.2 step 6)
+
+- **Date:** 2026-11-26
+- **Decision:** admins see an unrecognised phrase only when at least 3 different users have written it, together with that number of users. This replaces "kèm số lần xuất hiện" in spec §7.2 step 6. Each user is stored only as a keyed hash per (phrase, user), so no one can join one person's phrases back into a sentence. Details, the 90-day expiry and the residual risk are in P15 (#21).
+- **Options considered:** show every phrase with an occurrence count (spec); show a phrase only from N distinct users (chosen, N = 3).
+- **Rationale:** a phrase that only one person wrote, for example "bị trầm cảm", can identify that person and reveal private context. A phrase written by three or more people is a common way of speaking, which is what the dictionary needs.
+- **Source:** owner's answer in chat on 2026-11-26; approved with plan 2 on 2026-11-26.
+
+## #21 — Plan 2 proposals P14–P30 approved
+
+- **Date:** 2026-11-26
+- **Decision:** the owner approved all proposals P14–P30 in `docs/superpowers/plans/2026-11-26-plan-2-couples-notes-wishes.md` ("Đề xuất cần duyệt cùng kế hoạch") without changes. In short:
+  - **P14 — invite codes (per #19):** codes are stored in plain uppercase form, not hashed. A code lives 24 hours, is single-use, and each user has at most one open code. The invite link is `{APP_BASE_URL}/link?code=…`. Opening the link never links on its own: the user must press "Liên kết". This amends spec §6.2 ("mở link là … thành một cặp").
+  - **P15 — unrecognised phrases (per #20):** only runs of 1–3 syllables are kept; numbers, prices, stopwords and 1-character syllables are skipped. The user key is `SHA-256(secret ‖ 0 ‖ phrase ‖ 0 ‖ user_id as 16 raw bytes)`, using the new required env var `KEYWORD_USER_SECRET` (at least 32 bytes). Phrases below the threshold are deleted after 90 days. "Bỏ qua" deletes a phrase, which may come back later; adding it as a `stopword` hides it for good. **Accepted residual risk:** whoever holds both the database and the secret (the server operator) can test whether a given user wrote a given phrase. Rotating the secret restarts the counts.
+  - **P16:** new tables `keywords`, `unrecognized_keywords`, `unrecognized_keyword_users`, `partner_notes`, `partner_birthdays`, `wishes`, `couples`, `couple_members`, `couple_invites`, `note_prompts`. The partial unique index `uq_couple_members_active_user` enforces one active couple per user. Unlinked couples are kept.
+  - **P17:** analysis results are not stored. Wishes and notes are re-analysed against the current dictionary when needed. Unrecognised phrases are recorded when a text is saved.
+  - **P18 — analyser rules:** NFC, lowercase, teencode replacement; accent mode is chosen per candidate phrase (accented phrases use the accented table, unaccented ones the unaccented table); longest match first, up to 4 syllables; a negation applies to the nearest following entry, skipping stopwords and prices in between; a phrase that matches several entries applies all of them; one sub-wish per gift that is not negated; "rất muốn" anywhere marks every sub-wish; price patterns are read before teencode is applied.
+  - **P19:** one `keywords` table with the kinds `gift`, `context`, `intensity`, `negation`, `stopword` and `alias`. Tags are lowercase Vietnamese. The in-memory dictionary is an `RwLock` with a generation counter, so a stale load cannot overwrite a newer edit.
+  - **P20:** a starter dictionary of about 120 entries is seeded by a migration. The owner writes the full set later.
+  - **P21 — size limits:** a wish is 1–200 characters on one line and a note 1–500 characters; each user has at most 100 of each (409 `limit_reached`). Lists are returned in full, without pagination.
+  - **P22:** the partner's birthday needs day and month; the year is optional. With a year, the date may not be in the future (Vietnam time).
+  - **P23 — privacy on the API:** another user's notes or wishes answer 404, never 403. Responses never contain analysis results. User text is never logged. New routes send `Cache-Control: no-store`. A privacy sweep test walks every OpenAPI path.
+  - **P24:** a linked partner sees only the other person's email, the link date and the anniversary. Either partner can set the anniversary; it may not be in the future or before 1950.
+  - **P25 — cat prompts:** unlinking gives both users a "refresh" prompt. Linking gives an "update" prompt only to a user who was linked before. Accepting "refresh" needs a second confirmation, then deletes all of that user's partner notes, partner birthday and wishes in one transaction. Accepting "update" opens "Về người ấy" with a link to the wish list.
+  - **P26:** a placeholder pixel cat (SVG, 96 px) appears on the home page only when a prompt is pending.
+  - **P27:** new pages `/couple`, `/link`, `/partner-notes`, `/wishes`, `/admin/keywords` and `/admin/unrecognized-keywords`.
+  - **P28:** no new dependencies; this uses `unicode-normalization` (#17), `sha2` and `chrono::FixedOffset` (+07:00).
+  - **P29:** `couples` calls the `*_in_tx` delete functions of `partner_notes` and `wishes`. Redeem limits reuse `AttemptLimiter` with a new `LimitKey::user`. Admin use cases call `actor.require_admin()`.
+  - **P30:** admin keyword lists are paginated (`page`, `per_page` ≤ 100) and can be filtered by `kind` and by phrase prefix `q`.
+- **Rationale:** see the "Lý do / ví dụ" column for each item in the plan. The `reviewer` subagent reviewed the plan before approval (2 blockers, 9 important, 11 minor findings), and the findings were fixed in the plan.
+- **Source:** `docs/superpowers/plans/2026-11-26-plan-2-couples-notes-wishes.md`; owner's approval in chat on 2026-11-26 ("Duyệt cả bảng").
