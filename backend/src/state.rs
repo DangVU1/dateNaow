@@ -37,6 +37,12 @@ use crate::modules::text_analysis::infrastructure::{
 use crate::modules::users::application::get_current_user::GetCurrentUserHandler;
 use crate::modules::users::application::update_gender::UpdateGenderHandler;
 use crate::modules::users::infrastructure::PgUserRepository;
+use crate::modules::wishes::application::create_wish::CreateWishHandler;
+use crate::modules::wishes::application::delete_wish::DeleteWishHandler;
+use crate::modules::wishes::application::get_analyzed_wishes::GetAnalyzedWishesHandler;
+use crate::modules::wishes::application::list_wishes::ListWishesHandler;
+use crate::modules::wishes::application::update_wish::UpdateWishHandler;
+use crate::modules::wishes::infrastructure::PgWishRepository;
 use crate::shared::clock::Clock;
 
 pub type Sessions = SessionService<PgUserRepository, PgRefreshTokenRepository>;
@@ -71,6 +77,16 @@ pub type ClearPartnerBirthday = ClearPartnerBirthdayHandler<PgPartnerNoteReposit
 /// Internal only (no HTTP route): used by place and gift recommendation.
 pub type GetPartnerTags =
     GetPartnerTagsHandler<PgPartnerNoteRepository, PgKeywordRepository, PgUnrecognizedRepository>;
+pub type ListWishes = ListWishesHandler<PgWishRepository>;
+pub type CreateWish =
+    CreateWishHandler<PgWishRepository, PgKeywordRepository, PgUnrecognizedRepository>;
+pub type UpdateWish =
+    UpdateWishHandler<PgWishRepository, PgKeywordRepository, PgUnrecognizedRepository>;
+pub type DeleteWish = DeleteWishHandler<PgWishRepository>;
+/// Internal only (no HTTP route): used by gift selection. See the caller
+/// obligations on `GetAnalyzedWishesHandler`.
+pub type GetAnalyzedWishes =
+    GetAnalyzedWishesHandler<PgWishRepository, PgKeywordRepository, PgUnrecognizedRepository>;
 
 /// The auth use cases, each shared behind an `Arc`.
 #[derive(Clone)]
@@ -116,6 +132,29 @@ impl PartnerNotesHandlers {
     }
 }
 
+/// The wishes use cases, each shared behind an `Arc`.
+#[derive(Clone)]
+pub struct WishesHandlers {
+    pub list: Arc<ListWishes>,
+    pub create: Arc<CreateWish>,
+    pub update: Arc<UpdateWish>,
+    pub delete: Arc<DeleteWish>,
+    pub get_analyzed: Arc<GetAnalyzedWishes>,
+}
+
+impl WishesHandlers {
+    fn new(db: &PgPool, text_analysis: &TextAnalysisService) -> Self {
+        let repo = || PgWishRepository::new(db.clone());
+        Self {
+            list: Arc::new(ListWishesHandler::new(repo())),
+            create: Arc::new(CreateWishHandler::new(repo(), text_analysis.clone())),
+            update: Arc::new(UpdateWishHandler::new(repo(), text_analysis.clone())),
+            delete: Arc::new(DeleteWishHandler::new(repo())),
+            get_analyzed: Arc::new(GetAnalyzedWishesHandler::new(repo(), text_analysis.clone())),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
@@ -128,6 +167,7 @@ pub struct AppState {
     /// One shared in-memory dictionary for the whole process (P19).
     pub text_analysis: TextAnalysisService,
     pub partner_notes: PartnerNotesHandlers,
+    pub wishes: WishesHandlers,
 }
 
 impl AppState {
@@ -189,6 +229,7 @@ impl AppState {
             ));
         let text_analysis = TextAnalysis::new(dictionary, record_unrecognized);
         let partner_notes = PartnerNotesHandlers::new(&db, clock.clone(), &text_analysis);
+        let wishes = WishesHandlers::new(&db, &text_analysis);
         let confirm_reset = Arc::new(ConfirmPasswordResetHandler::new(
             users_repo.clone(),
             PgPasswordResetRepository::new(db.clone()),
@@ -216,6 +257,7 @@ impl AppState {
             users_repo,
             text_analysis,
             partner_notes,
+            wishes,
         })
     }
 }

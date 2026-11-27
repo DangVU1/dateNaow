@@ -490,7 +490,7 @@ CREATE INDEX idx_wishes_owner_id ON wishes (owner_id, created_at);
   - `GetAnalyzedWishesHandler::execute(GetAnalyzedWishesQuery { owner_id }) -> Vec<AnalyzedWish { wish_id, analysis: WishAnalysis }>`: chỉ giữ câu có ít nhất một món (spec §6.4: câu không nhận ra món nào không tham gia chấm điểm). Nội bộ, **không có route HTTP**. Ghi chú trong code: người gọi (kế hoạch 4) phải tự kiểm tra người tặng đang là người kia của `owner_id` trong cặp hiện tại, và không bao giờ đưa `body` ra phản hồi.
   - API: `GET /api/v1/wishes` → 200 `{"wishes": [{"id","body","created_at","updated_at"}]}`; `POST /api/v1/wishes` `{"body"}` → 201; `PATCH /api/v1/wishes/{id}` → 200 hoặc 404; `DELETE /api/v1/wishes/{id}` → 204 hoặc 404.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // unit
@@ -508,10 +508,10 @@ async fn analyzed_wishes_use_current_dictionary_after_admin_edit(pool: PgPool) /
 async fn responses_are_no_store(pool: PgPool)
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare`.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(wishes): add private one-line wish list`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
+- [x] **Step 3:** Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare`.
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
+- [x] **Step 5: Commit:** `feat(wishes): add private one-line wish list`
 
 ---
 

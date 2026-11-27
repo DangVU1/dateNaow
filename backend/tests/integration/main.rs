@@ -15,3 +15,4 @@ mod partner_notes;
 mod password_reset;
 mod text_analysis_dictionary;
 mod users_repository;
+mod wishes;

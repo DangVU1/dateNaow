@@ -17,6 +17,8 @@ use crate::modules::partner_notes::presentation::dto::{
 use crate::modules::partner_notes::presentation::handlers as partner_notes;
 use crate::modules::users::presentation::dto::{UpdateMeRequest, UserResponse};
 use crate::modules::users::presentation::handlers as users;
+use crate::modules::wishes::presentation::dto::{WishRequest, WishResponse, WishesResponse};
+use crate::modules::wishes::presentation::handlers as wishes;
 use crate::shared::error::{ErrorBody, ErrorResponse};
 use crate::shared::health;
 
@@ -38,7 +40,11 @@ use crate::shared::health;
         partner_notes::update_partner_note,
         partner_notes::delete_partner_note,
         partner_notes::set_partner_birthday,
-        partner_notes::clear_partner_birthday
+        partner_notes::clear_partner_birthday,
+        wishes::list_wishes,
+        wishes::create_wish,
+        wishes::update_wish,
+        wishes::delete_wish
     ),
     components(schemas(
         ErrorResponse,
@@ -54,7 +60,10 @@ use crate::shared::health;
         PartnerNoteResponse,
         PartnerBirthdayResponse,
         PartnerNoteRequest,
-        SetPartnerBirthdayRequest
+        SetPartnerBirthdayRequest,
+        WishesResponse,
+        WishResponse,
+        WishRequest
     )),
     modifiers(&BearerAuth)
 )]
