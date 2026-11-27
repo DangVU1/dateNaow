@@ -355,7 +355,7 @@ CREATE TABLE unrecognized_keyword_users (
   - `pub const MIN_DISTINCT_USERS: i64 = 3;` (O3).
   - `AppState` thêm trường `text_analysis: TextAnalysis` và nhóm handler `admin_keywords` (Task 9).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // tests/integration/text_analysis_dictionary.rs (#[sqlx::test])
@@ -378,10 +378,10 @@ async fn record_failure_is_swallowed_and_logged_without_text()
 fn keyword_user_secret_shorter_than_32_bytes_is_rejected() / fn debug_hides_keyword_user_secret()
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Viết migration, repository (`query!`), `DictionaryStore`, `TextAnalysis`. Nối vào `AppState::new` và `main.rs`. Chạy `cargo sqlx prepare`.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(text-analysis): store keyword dictionary and privacy-preserving unrecognised phrases`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
+- [x] **Step 3:** Viết migration, repository (`query!`), `DictionaryStore`, `TextAnalysis`. Nối vào `AppState::new` và `main.rs`. Chạy `cargo sqlx prepare`.
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
+- [x] **Step 5: Commit:** `feat(text-analysis): store keyword dictionary and privacy-preserving unrecognised phrases`
 
 ---
 

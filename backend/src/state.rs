@@ -19,6 +19,13 @@ use crate::modules::auth::application::services::{
 use crate::modules::auth::infrastructure::{
     PgAttemptRepository, PgPasswordResetRepository, PgRefreshTokenRepository,
 };
+use crate::modules::text_analysis::application::record_unrecognized::{
+    RecordUnrecognizedHandler, UserKeySecret,
+};
+use crate::modules::text_analysis::application::{DictionaryStore, TextAnalysis};
+use crate::modules::text_analysis::infrastructure::{
+    PgKeywordRepository, PgUnrecognizedRepository,
+};
 use crate::modules::users::application::get_current_user::GetCurrentUserHandler;
 use crate::modules::users::application::update_gender::UpdateGenderHandler;
 use crate::modules::users::infrastructure::PgUserRepository;
@@ -34,6 +41,11 @@ pub type ConfirmReset =
     ConfirmPasswordResetHandler<PgUserRepository, PgPasswordResetRepository, PgAttemptRepository>;
 pub type GetCurrentUser = GetCurrentUserHandler<PgUserRepository>;
 pub type UpdateGender = UpdateGenderHandler<PgUserRepository>;
+pub type KeywordDictionary = DictionaryStore<PgKeywordRepository>;
+pub type RecordUnrecognized =
+    RecordUnrecognizedHandler<PgKeywordRepository, PgUnrecognizedRepository>;
+/// The text analyser used by `wishes` and `partner_notes` (P29).
+pub type TextAnalysisService = TextAnalysis<PgKeywordRepository, PgUnrecognizedRepository>;
 
 /// The auth use cases, each shared behind an `Arc`.
 #[derive(Clone)]
@@ -61,6 +73,8 @@ pub struct AppState {
     pub users_repo: PgUserRepository,
     pub auth: AuthHandlers,
     pub users: UsersHandlers,
+    /// One shared in-memory dictionary for the whole process (P19).
+    pub text_analysis: TextAnalysisService,
 }
 
 impl AppState {
@@ -112,6 +126,15 @@ impl AppState {
             config.app_base_url.clone(),
             chrono::Duration::minutes(config.reset_token_ttl_mins),
         ));
+        let dictionary: Arc<KeywordDictionary> =
+            Arc::new(DictionaryStore::new(PgKeywordRepository::new(db.clone())));
+        let record_unrecognized: Arc<RecordUnrecognized> =
+            Arc::new(RecordUnrecognizedHandler::new(
+                dictionary.clone(),
+                PgUnrecognizedRepository::new(db.clone()),
+                UserKeySecret::new(config.keyword_user_secret.as_bytes()),
+            ));
+        let text_analysis = TextAnalysis::new(dictionary, record_unrecognized);
         let confirm_reset = Arc::new(ConfirmPasswordResetHandler::new(
             users_repo.clone(),
             PgPasswordResetRepository::new(db.clone()),
@@ -137,6 +160,7 @@ impl AppState {
                 update_gender: Arc::new(UpdateGenderHandler::new(users_repo.clone())),
             },
             users_repo,
+            text_analysis,
         })
     }
 }

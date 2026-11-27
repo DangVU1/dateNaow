@@ -247,3 +247,10 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
   - The missing seed words made "đừng mua hoa" and "chả cần son" read as wishes.
   - Alias output always carries marks, so without the accent rule "ko can son" missed the `không cần` entry.
 - **Source:** owner's choices in chat on 2026-11-27, following Claude's recommendation; `code-reviewer` review of plan 2 Task 2.
+
+## #25: Rotating `KEYWORD_USER_SECRET` (addendum to #21 P15)
+
+- **Date:** 2026-11-27
+- **Decision:** #21 P15 says "Rotating the secret restarts the counts", but that does not happen on its own. Old and new user keys would add up, so one person could count twice towards the 3-user threshold. To rotate the secret, run `TRUNCATE unrecognized_keywords CASCADE` in the same deploy. `.env.example`, the README and the config docs say so. The schema does not change.
+- **Rationale:** the `code-reviewer` review of plan 2 Task 3 found the gap. A documented operational step keeps the approved P16 schema. The alternative, a `key_id` column, would change it.
+- **Source:** Claude, within the approved P15 intent; reported to the owner in the plan 2 progress report.

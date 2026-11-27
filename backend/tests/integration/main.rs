@@ -12,4 +12,5 @@ mod health;
 mod me_and_admin;
 mod openapi;
 mod password_reset;
+mod text_analysis_dictionary;
 mod users_repository;

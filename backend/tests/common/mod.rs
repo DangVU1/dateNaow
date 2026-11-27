@@ -54,6 +54,7 @@ pub fn test_config() -> Config {
         smtp_port: 1025,
         smtp_from: "dateNaow <no-reply@datenaow.local>".to_owned(),
         reset_token_ttl_mins: 30,
+        keyword_user_secret: "test-keyword-user-secret-at-least-32-bytes".to_owned(),
     }
 }
 
@@ -195,6 +196,8 @@ fn test_state(pool: PgPool, config: Config) -> (AppState, Arc<FakeClock>, Arc<Fa
 /// The application router wired to a test database, called in-process.
 pub struct TestApp {
     router: Router,
+    /// The state behind `router`, for tests that call services directly.
+    pub state: AppState,
     pub clock: Arc<FakeClock>,
     pub mailer: Arc<FakeMailer>,
 }
@@ -206,9 +209,11 @@ impl TestApp {
 
     pub fn with_config(pool: PgPool, config: Config) -> Self {
         let (state, clock, mailer) = test_state(pool, config);
-        let router = build_router(state).layer(MockConnectInfo(SocketAddr::from(TEST_PEER_ADDR)));
+        let router =
+            build_router(state.clone()).layer(MockConnectInfo(SocketAddr::from(TEST_PEER_ADDR)));
         Self {
             router,
+            state,
             clock,
             mailer,
         }
@@ -218,10 +223,11 @@ impl TestApp {
     /// real middleware stack, e.g. to probe extractors or the timeout.
     pub fn with_routes(pool: PgPool, config: Config, routes: Router<AppState>) -> Self {
         let (state, clock, mailer) = test_state(pool, config);
-        let router =
-            with_middleware(routes, state).layer(MockConnectInfo(SocketAddr::from(TEST_PEER_ADDR)));
+        let router = with_middleware(routes, state.clone())
+            .layer(MockConnectInfo(SocketAddr::from(TEST_PEER_ADDR)));
         Self {
             router,
+            state,
             clock,
             mailer,
         }
@@ -237,6 +243,14 @@ impl TestApp {
 
     pub fn patch(&self, path: &str) -> TestRequest {
         self.request(Method::PATCH, path)
+    }
+
+    pub fn put(&self, path: &str) -> TestRequest {
+        self.request(Method::PUT, path)
+    }
+
+    pub fn delete(&self, path: &str) -> TestRequest {
+        self.request(Method::DELETE, path)
     }
 
     /// `POST /api/v1/auth/register` with the given email and password.

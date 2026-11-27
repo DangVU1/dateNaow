@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH input AS (\n                   SELECT phrase, user_key\n                   FROM UNNEST($1::text[], $2::bytea[]) AS t (phrase, user_key)\n               ),\n               upserted AS (\n                   INSERT INTO unrecognized_keywords (phrase)\n                   SELECT DISTINCT phrase FROM input ORDER BY phrase\n                   ON CONFLICT (phrase) DO UPDATE SET phrase = EXCLUDED.phrase\n                   RETURNING id, phrase\n               )\n               INSERT INTO unrecognized_keyword_users (keyword_id, user_key)\n               SELECT DISTINCT upserted.id, input.user_key\n               FROM upserted JOIN input ON input.phrase = upserted.phrase\n               ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "ByteaArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2d3202df089e4d35b6e6cc1246e26c8dae37107ea3a1d8883399854b2d238492"
+}

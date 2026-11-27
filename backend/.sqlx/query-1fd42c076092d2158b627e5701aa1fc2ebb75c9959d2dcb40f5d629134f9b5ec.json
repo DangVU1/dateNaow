@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM unrecognized_keywords k\n               WHERE k.created_at < now() - make_interval(days => $1)\n                 AND (SELECT count(*) FROM unrecognized_keyword_users u\n                      WHERE u.keyword_id = k.id) < $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int4",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1fd42c076092d2158b627e5701aa1fc2ebb75c9959d2dcb40f5d629134f9b5ec"
+}

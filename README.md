@@ -21,6 +21,10 @@ npm ci
 npm run dev                                 # http://localhost:5173, proxies /api to :8080
 ```
 
+- Already have a `backend/.env` from before plan 2? Add the new required variable
+  `KEYWORD_USER_SECRET` (copy its line from `backend/.env.example`); the backend does not
+  start without it. To rotate it later, run `TRUNCATE unrecognized_keywords CASCADE;` in the
+  same deploy, or old and new keys add up and one person counts twice.
 - Password-reset emails arrive in Mailpit: http://localhost:8025
 - API description: http://127.0.0.1:8080/api/v1/openapi.json
 - Make a user an admin (PostgreSQL must be up; run from `backend/`):
