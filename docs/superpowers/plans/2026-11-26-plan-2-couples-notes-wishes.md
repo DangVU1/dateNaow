@@ -264,12 +264,12 @@ fn huge_number_is_ignored_without_overflow()
 2. Đổi teencode: token `Word` trùng một `alias` (tra bảng có dấu nếu token có dấu, bảng không dấu nếu không) thì được thay bằng các âm tiết của `replacement`, có thể là nhiều token (`ny` → `người`, `yêu`).
 3. Quét từ trái sang phải, ở mỗi vị trí thử cụm dài nhất (4 → 1 token `Word` liền nhau) có trong từ điển. **Chế độ dấu theo từng cụm:** cụm có ít nhất một chữ có dấu (`has_vietnamese_marks`) thì tra bảng có dấu, cụm không dấu thì tra bảng không dấu. Token khớp được đánh dấu.
 4. Một cụm khớp nhiều mục (cùng cụm ở hai nhóm, hoặc hai cụm khác nhau nhưng cùng bản không dấu như `dc`/`đc`, `chả`/`cha`) thì áp dụng tất cả các mục đó.
-5. Một mục `gift`/`context`/`intensity` bị phủ định khi mục đứng trước gần nhất của nó là một `negation`, **bỏ qua** token `Price` và `stopword` chen giữa ("không có son", "chẳng muốn son": "son" bị phủ định). Một token không khớp gì chen giữa thì cắt mối phủ định ("không phải mệt": "phải" chen giữa).
+5. Một mục `gift`/`context`/`intensity` bị phủ định khi mục đứng trước gần nhất của nó là một `negation`, **bỏ qua** token `Price` và `stopword` chen giữa ("không có son", "chẳng muốn son": "son" bị phủ định). Một token không khớp gì chen giữa thì cắt mối phủ định ("không phải mệt": "phải" chen giữa). *Bổ sung (DECISIONS #24):* một cụm chỉ gồm `intensity` đứng sau phủ định thì bị phủ định **và** mối phủ định đi tiếp tới mục kế tiếp ("không thèm son", "không mê son": "son" bị phủ định).
 6. `analyze_wish`: mỗi `gift` không bị phủ định → một `WishItem` (trùng `gift_name` thì gộp, giữ thứ tự xuất hiện); `context` không bị phủ định → `context_tags`; có `intensity` không bị phủ định → `very_wanted`; `price_vnd = price::estimate`.
 7. `analyze_note`: thẻ của `gift` và `context` không bị phủ định → `liked_tags`; bị phủ định → `disliked_tags`. Thẻ nằm ở cả hai thì chỉ giữ ở `disliked_tags`.
 8. `unrecognized_phrases`: các đoạn âm tiết liền nhau chưa khớp, sau khi bỏ `stopword`, âm tiết có chữ số và âm tiết 1 ký tự; giữ đoạn dài 1-3 âm tiết, bỏ đoạn dài hơn (P15). Trả dạng đã chuẩn hóa.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.** Từ điển test gồm: gift `nến thơm` (gift_name "Nến thơm", tags `thư giãn`, `mùi hương`), gift `son` ("Son", `làm đẹp`), gift `nước hoa` ("Nước hoa", `làm đẹp`, `mùi hương`), context `mệt` (`thư giãn`), context `đồ ngọt` (`đồ ngọt`), intensity `rất muốn`, intensity `mê`, negation `không`, negation `không thích`, negation `ghét`, stopword `dạo này`, `quá`, `muốn`, `có`, `hộp`, `tầm`, `mình`, alias `mún`→`muốn`, alias `ko`→`không`, alias `k`→`không`, alias `ny`→`người yêu`, alias `dc`→`được`, alias `đc`→`được`, context `người yêu` (`lãng mạn`). Từ điển test **không** có `nến` riêng lẻ.
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** Từ điển test gồm: gift `nến thơm` (gift_name "Nến thơm", tags `thư giãn`, `mùi hương`), gift `son` ("Son", `làm đẹp`), gift `nước hoa` ("Nước hoa", `làm đẹp`, `mùi hương`), context `mệt` (`thư giãn`), context `đồ ngọt` (`đồ ngọt`), intensity `rất muốn`, intensity `mê`, negation `không`, negation `không thích`, negation `ghét`, stopword `dạo này`, `quá`, `muốn`, `có`, `hộp`, `tầm`, `mình`, alias `mún`→`muốn`, alias `ko`→`không`, alias `k`→`không`, alias `ny`→`người yêu`, alias `dc`→`được`, alias `đc`→`được`, context `người yêu` (`lãng mạn`). Từ điển test **không** có `nến` riêng lẻ.
 
 ```rust
 fn spec_example_wish() { // spec §6.4
@@ -296,10 +296,10 @@ fn unrecognized_drops_long_runs_numbers_and_stopwords() { /* "mình bị đau d�
 fn phrase_rejects_digits_and_five_words() / fn keyword_validate_requires_gift_name_for_gift() / fn keyword_validate_rejects_tags_on_negation()
 ```
 
-- [ ] **Step 2:** Chạy `cargo test text_analysis`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Viết code theo thuật toán trên.
-- [ ] **Step 4:** Chạy `cargo test text_analysis`. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(text-analysis): add keyword dictionary and free-text analyser`
+- [x] **Step 2:** Chạy `cargo test text_analysis`. Kết quả mong đợi: FAIL.
+- [x] **Step 3:** Viết code theo thuật toán trên.
+- [x] **Step 4:** Chạy `cargo test text_analysis`. Kết quả mong đợi: PASS.
+- [x] **Step 5: Commit:** `feat(text-analysis): add keyword dictionary and free-text analyser`
 
 ---
 
@@ -983,9 +983,9 @@ test('never show again adds the phrase as a stopword')
 
 **intensity:** rất muốn · ước gì · ước · mê · thèm · cực thích · siêu thích · muốn lắm · thích lắm.
 
-**negation:** không · chẳng · chả · đừng · ghét · không thích · không muốn · chẳng thích · không cần · sợ · dị ứng.
+**negation:** không · chẳng · chả · đừng · ghét · không thích · không muốn · chẳng thích · không cần · sợ · dị ứng · chả cần · chẳng cần (thêm theo DECISIONS #24).
 
-**stopword:** mình · tôi · em · anh · người ấy · muốn · thích · có · một · cái · hộp · chai · tầm · khoảng · cho · được · quá · nha · nhé · là · và · hoặc · với · của · những · các · dạo này · gần đây · lắm · rồi · nữa · cũng · thì · mà · nè · ạ · đi · ra · nào · gì.
+**stopword:** mua · tặng · cần · bị · nhưng · chứ · rất · vậy · tớ · người yêu (thêm theo DECISIONS #24) · mình · tôi · em · anh · người ấy · muốn · thích · có · một · cái · hộp · chai · tầm · khoảng · cho · được · quá · nha · nhé · là · và · hoặc · với · của · những · các · dạo này · gần đây · lắm · rồi · nữa · cũng · thì · mà · nè · ạ · đi · ra · nào · gì.
 
 **alias** (teencode → thay bằng): mún → muốn · mìn → mình · dc → được · đc → được · ko → không · k → không · kh → không · hok → không · khum → không · thik → thích · iu → yêu · cx → cũng · ny → người yêu · j → gì · z → vậy.
 

@@ -230,3 +230,20 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** force LF in `.gitattributes` (chosen); set Prettier `"endOfLine": "auto"`.
 - **Rationale:** the plan 2 baseline run (Task 0 Step 4) failed `npm run format:check` in 63 files only because the Windows checkout used CRLF, while Prettier 3 expects LF; with `--end-of-line auto` every file passed. Forcing LF fixes the cause and keeps Prettier checking line endings, the same way `*.sh` and `*.sql` are already pinned to LF.
 - **Source:** owner's choice in chat on 2026-11-27, following Claude's recommendation.
+
+## #24 — Plan 2 analyser: clarifications found while building Task 2
+
+- **Date:** 2026-11-27
+- **Decision:**
+  - **Negated intensity carries the negation on (owner).** In plan 2 Task 2 step 5, a match made only of `intensity` entries that follows a negation is negated, and the negation also applies to the next content match. "không thèm son" and "không mê son" mean the user does not want lipstick. A gift or context between the negation and a gift still ends the negation ("không son nước hoa" → "Nước hoa").
+  - **Seed additions (owner).** Appendix A gets these stopwords: `mua`, `tặng`, `cần`, `bị`, `nhưng`, `chứ`, `rất`, `vậy`, `tớ`, `người yêu`. It also gets these negations: `chả cần`, `chẳng cần`. The alias `ny` → `người yêu` was already in the seed. `người yêu` is added as a stopword so the expansion does not show up in the unrecognised list. Admins can still edit all of these.
+  - **Implementation rules (Claude, within the approved plan):**
+    - An `alias` phrase must be one syllable (`too_many_words`), because teencode is replaced token by token. A replacement may have 1–4 syllables.
+    - Syllables produced by an alias do not count towards a phrase's accent mode (P18). Only the syllables the user typed decide which table is used, so "ko can son" is read like "không cần son".
+    - `gift_name` is stored in NFC and must not contain control characters (`invalid`).
+    - In the unrecognised list (P15), stopwords, prices, syllables with digits and one-character syllables split runs and never join them.
+- **Rationale:**
+  - The `code-reviewer` subagent ran the analyser on the real seed. Read literally, step 5 turned "không thèm son" into a wish for lipstick, the opposite of what it means.
+  - The missing seed words made "đừng mua hoa" and "chả cần son" read as wishes.
+  - Alias output always carries marks, so without the accent rule "ko can son" missed the `không cần` entry.
+- **Source:** owner's choices in chat on 2026-11-27, following Claude's recommendation; `code-reviewer` review of plan 2 Task 2.
