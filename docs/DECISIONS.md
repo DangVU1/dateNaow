@@ -214,3 +214,11 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
   - **P30:** admin keyword lists are paginated (`page`, `per_page` ≤ 100) and can be filtered by `kind` and by phrase prefix `q`.
 - **Rationale:** see the "Lý do / ví dụ" column for each item in the plan. The `reviewer` subagent reviewed the plan before approval (2 blockers, 9 important, 11 minor findings), and the findings were fixed in the plan.
 - **Source:** `docs/superpowers/plans/2026-11-26-plan-2-couples-notes-wishes.md`; owner's approval in chat on 2026-11-26 ("Duyệt cả bảng").
+
+## #22 — Plan 2 execution method
+
+- **Date:** 2026-11-26
+- **Decision:** plan 2 is executed subagent-driven, the same way as plan 1 (#10 and its addendum). The main agent launches one implementer subagent per task, then a separate reviewer subagent, and integrates and commits itself. The whole branch gets a `code-reviewer` review at the end (plan 2, Task 17). The #10 exception to the global rule that only the main agent edits files is extended to plan 2.
+- **Options considered:** subagent-driven (chosen); one session implements all tasks, with a single review at the end.
+- **Rationale:** plan 2 holds privacy-critical code (notes, wishes, the unrecognised list) and concurrency-sensitive code (redeeming invite codes, refreshing notes), so a review after each task is worth the extra cost.
+- **Source:** owner's choice in chat on 2026-11-26, following Claude's recommendation.

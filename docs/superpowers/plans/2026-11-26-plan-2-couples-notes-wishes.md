@@ -170,7 +170,7 @@ Mỗi module theo cấu trúc CLAUDE.md §4.1: mỗi use case một thư mục `
 
 - [x] **Step 1:** (Xong 2026-11-26: DECISIONS #18-#21, ghi chú trong spec §6.2 và §7.2, CLAUDE.md §0.2.) Ghi các đề xuất P14-P30 đã được duyệt và ba lựa chọn O1-O3 vào `docs/DECISIONS.md` (#18 trở đi), kèm mục bị sửa hoặc từ chối. Ghi rõ O2 sửa ví dụ mã mời của spec §6.2, P14 sửa câu "mở link là… thành một cặp" của spec §6.2, và O3/P15 bổ sung spec §7.2 bước 6 (đếm số người thay cho số lần, kèm rủi ro còn lại). Thêm một dòng ghi chú vào các chỗ đó trong spec, trỏ về DECISIONS. Sửa `.claude/CLAUDE.md` §0.2: kế hoạch 1 đã merge vào `main` qua PR #1 và #2; kế hoạch 2 đã duyệt.
 - [ ] **Step 2:** (Khi chủ dự án đồng ý commit.) Từ `main` mới nhất, tạo nhánh `git switch -c feat/plan-2-couples-notes-wishes`, rồi commit file kế hoạch, DECISIONS, spec và CLAUDE.md: `docs: add plan 2 (couples, partner notes, wishes, text analysis)`. Chỉ đổi nhánh khi không có session nào khác đang dùng thư mục này.
-- [ ] **Step 3:** Hỏi chủ dự án chọn cách thực thi (subagent-driven như #10, hay một session làm hết). Ghi lựa chọn vào DECISIONS.
+- [x] **Step 3:** (Xong: DECISIONS #22, subagent-driven.) Hỏi chủ dự án chọn cách thực thi (subagent-driven như #10, hay một session làm hết). Ghi lựa chọn vào DECISIONS.
 - [ ] **Step 4:** Chạy toàn bộ kiểm tra của kế hoạch 1 trên nhánh mới để có mốc xuất phát: backend và frontend phải xanh trước khi viết dòng code đầu tiên.
 
 ---
