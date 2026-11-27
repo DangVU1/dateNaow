@@ -222,3 +222,11 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** subagent-driven (chosen); one session implements all tasks, with a single review at the end.
 - **Rationale:** plan 2 holds privacy-critical code (notes, wishes, the unrecognised list) and concurrency-sensitive code (redeeming invite codes, refreshing notes), so a review after each task is worth the extra cost.
 - **Source:** owner's choice in chat on 2026-11-26, following Claude's recommendation.
+
+## #23 — Frontend files are checked out with LF line endings
+
+- **Date:** 2026-11-27
+- **Decision:** `.gitattributes` gets `frontend/** text eol=lf`, so frontend files keep LF line endings on every checkout, including Windows with `core.autocrlf=true`.
+- **Options considered:** force LF in `.gitattributes` (chosen); set Prettier `"endOfLine": "auto"`.
+- **Rationale:** the plan 2 baseline run (Task 0 Step 4) failed `npm run format:check` in 63 files only because the Windows checkout used CRLF, while Prettier 3 expects LF; with `--end-of-line auto` every file passed. Forcing LF fixes the cause and keeps Prettier checking line endings, the same way `*.sh` and `*.sql` are already pinned to LF.
+- **Source:** owner's choice in chat on 2026-11-27, following Claude's recommendation.
