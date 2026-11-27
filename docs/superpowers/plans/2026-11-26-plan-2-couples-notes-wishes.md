@@ -171,7 +171,7 @@ Mỗi module theo cấu trúc CLAUDE.md §4.1: mỗi use case một thư mục `
 - [x] **Step 1:** (Xong 2026-11-26: DECISIONS #18-#21, ghi chú trong spec §6.2 và §7.2, CLAUDE.md §0.2.) Ghi các đề xuất P14-P30 đã được duyệt và ba lựa chọn O1-O3 vào `docs/DECISIONS.md` (#18 trở đi), kèm mục bị sửa hoặc từ chối. Ghi rõ O2 sửa ví dụ mã mời của spec §6.2, P14 sửa câu "mở link là… thành một cặp" của spec §6.2, và O3/P15 bổ sung spec §7.2 bước 6 (đếm số người thay cho số lần, kèm rủi ro còn lại). Thêm một dòng ghi chú vào các chỗ đó trong spec, trỏ về DECISIONS. Sửa `.claude/CLAUDE.md` §0.2: kế hoạch 1 đã merge vào `main` qua PR #1 và #2; kế hoạch 2 đã duyệt.
 - [ ] **Step 2:** (Khi chủ dự án đồng ý commit.) Từ `main` mới nhất, tạo nhánh `git switch -c feat/plan-2-couples-notes-wishes`, rồi commit file kế hoạch, DECISIONS, spec và CLAUDE.md: `docs: add plan 2 (couples, partner notes, wishes, text analysis)`. Chỉ đổi nhánh khi không có session nào khác đang dùng thư mục này.
 - [x] **Step 3:** (Xong: DECISIONS #22, subagent-driven.) Hỏi chủ dự án chọn cách thực thi (subagent-driven như #10, hay một session làm hết). Ghi lựa chọn vào DECISIONS.
-- [ ] **Step 4:** Chạy toàn bộ kiểm tra của kế hoạch 1 trên nhánh mới để có mốc xuất phát: backend và frontend phải xanh trước khi viết dòng code đầu tiên.
+- [x] **Step 4:** Chạy toàn bộ kiểm tra của kế hoạch 1 trên nhánh mới để có mốc xuất phát: backend và frontend phải xanh trước khi viết dòng code đầu tiên.
 
 ---
 
@@ -208,7 +208,7 @@ Mỗi module theo cấu trúc CLAUDE.md §4.1: mỗi use case một thư mục `
 
 Các từ của giá (`k`, `nghìn`, `triệu`, `củ`, `rưỡi`, `dưới`, `tầm`, `khoảng`…) do `price.rs` tự nhận, không cần từ điển (`tầm` và `khoảng` cũng là `stopword` trong seed, nhưng điều đó chỉ ảnh hưởng tới danh sách từ chưa nhận ra, không ảnh hưởng việc đọc giá), để teencode `k`→`không` (Task 2) không làm hỏng `300 k`: giá được dò trước, rồi mới đổi teencode trên các âm tiết còn lại.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // normalize.rs
@@ -224,10 +224,10 @@ fn range_gives_midpoint() / fn first_of_two_prices_wins() / fn bare_number_is_no
 fn huge_number_is_ignored_without_overflow()
 ```
 
-- [ ] **Step 2:** Chạy `cargo test text_analysis`. Kết quả mong đợi: FAIL (chưa có module).
-- [ ] **Step 3:** Viết code. Dùng `checked_mul`/`checked_add` khi tính tiền.
-- [ ] **Step 4:** Chạy `cargo test text_analysis`. Kết quả mong đợi: PASS. Chạy fmt và clippy.
-- [ ] **Step 5: Commit:** `feat(text-analysis): add vietnamese text normalisation and price reader`
+- [x] **Step 2:** Chạy `cargo test text_analysis`. Kết quả mong đợi: FAIL (chưa có module).
+- [x] **Step 3:** Viết code. Dùng `checked_mul`/`checked_add` khi tính tiền.
+- [x] **Step 4:** Chạy `cargo test text_analysis`. Kết quả mong đợi: PASS. Chạy fmt và clippy.
+- [x] **Step 5: Commit:** `feat(text-analysis): add vietnamese text normalisation and price reader`
 
 ---
 
