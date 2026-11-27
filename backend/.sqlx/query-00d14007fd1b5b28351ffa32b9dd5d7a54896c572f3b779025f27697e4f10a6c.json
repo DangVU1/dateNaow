@@ -1,0 +1,76 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT c.id AS couple_id, p.user_id AS partner_id, u.email AS partner_email,\n                  c.linked_at, c.anniversary_on\n           FROM couple_members me\n           JOIN couples c ON c.id = me.couple_id\n           JOIN couple_members p ON p.couple_id = me.couple_id AND p.user_id <> me.user_id\n           JOIN users u ON u.id = p.user_id\n           WHERE me.user_id = $1 AND me.left_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "couple_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "couples",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "partner_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "couple_members",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "partner_email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "linked_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "couples",
+            "name": "linked_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "anniversary_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "couples",
+            "name": "anniversary_on"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "00d14007fd1b5b28351ffa32b9dd5d7a54896c572f3b779025f27697e4f10a6c"
+}

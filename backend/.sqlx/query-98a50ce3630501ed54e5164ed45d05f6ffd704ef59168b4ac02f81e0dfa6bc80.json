@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE couples SET unlinked_at = $2 WHERE id = $1 AND unlinked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "98a50ce3630501ed54e5164ed45d05f6ffd704ef59168b4ac02f81e0dfa6bc80"
+}

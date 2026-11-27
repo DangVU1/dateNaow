@@ -261,3 +261,14 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Decision:** before a partner note (Task 4) or a wish (Task 5) is trimmed, collapsed and counted, the text is normalised to Unicode NFC, and U+200B (zero-width space) and U+FEFF (byte-order mark) are removed. The stored text is the NFC result. U+200C and U+200D stay, because emoji sequences use them. Length limits (P21) are counted after this step.
 - **Rationale:** macOS keyboards send Vietnamese in NFD, where "ữ" is 3 code points. Without NFC a 200-letter note could be rejected as `too_long`, and a body of only invisible characters could be saved. The `unicode-normalization` crate is already a dependency (#17), so nothing new is added.
 - **Source:** owner's choice in chat on 2026-11-27, following Claude's recommendation; `code-reviewer` review of plan 2 Task 4.
+
+## #27 — Couples repository: invite generation, lock order and replace check (amends plan 2 Task 6)
+
+- **Date:** 2026-11-27
+- **Decision:**
+  - `InviteCode::generate()` returns `Result<InviteCode, InviteCodeGenerationError>` instead of `InviteCode`, because the OS random number generator can fail and request paths must not panic (CLAUDE.md §10). `create_invite` maps the error to 500. `InviteCode::from_stored` reads codes back from the database and accepts only `MEO-XXXXXX`.
+  - `redeem` locks both `users` rows (`FOR NO KEY UPDATE`, lower id first) before it locks the invite row, so crossed redeems (A enters B's code while B enters A's) run one after the other instead of deadlocking. The loser gets `invalid_or_expired`. **Lock-order rule for later plans:** lock `users` rows first (lower id first), then the couple tables; never lock a `users` row after touching `couples`, `couple_members` or `couple_invites`.
+  - `replace_invite` takes the same `users` lock and checks membership inside its transaction, returning `AlreadyLinked` (409). This stops a user who was linked a moment earlier from getting a fresh open code.
+  - Unicode dashes (U+2010–U+2015, U+2212) count as "gạch nối" in P14 and are stripped when a code is typed.
+- **Rationale:** the `code-reviewer` review of Task 6 found the deadlock (shown by a test) and the replace race. Users see no difference.
+- **Source:** owner's approval in chat on 2026-11-27, following Claude's recommendation.

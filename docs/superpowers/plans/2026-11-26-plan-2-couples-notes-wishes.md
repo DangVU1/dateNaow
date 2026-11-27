@@ -576,7 +576,7 @@ CREATE TABLE note_prompts (
     - `partner_of(user_id) -> Option<(couple_id, partner_id)>` (cho kế hoạch 3 và 4).
   - `LimitKey::user(action: &str, user_id: Uuid, policy: LimitPolicy)`, nhãn `"{action}:user:{uuid}"`, băm như các khóa khác.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // unit: invite_code.rs
@@ -599,10 +599,10 @@ async fn relink_adds_update_prompt_only_for_previously_linked_user(pool: PgPool)
 async fn database_rejects_second_active_membership(pool: PgPool)       // INSERT trực tiếp → lỗi unique
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Viết code, chạy `cargo sqlx prepare`.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(couples): add couples, invite codes and note prompt storage`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
+- [x] **Step 3:** Viết code, chạy `cargo sqlx prepare`.
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
+- [x] **Step 5: Commit:** `feat(couples): add couples, invite codes and note prompt storage`
 
 ---
 

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE couple_invites SET revoked_at = $2\n               WHERE inviter_id = $1 AND used_at IS NULL AND revoked_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "29aa78ebf59717a534b5016a65ebf91ee8f3a371a764e83ca1786f5c738b6c67"
+}

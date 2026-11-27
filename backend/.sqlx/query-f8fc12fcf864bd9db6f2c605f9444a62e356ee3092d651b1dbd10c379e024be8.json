@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO note_prompts (user_id, kind, created_at)\n               SELECT t.user_id, 'refresh', $2 FROM unnest($1::uuid[]) AS t (user_id)\n               ON CONFLICT (user_id, kind) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f8fc12fcf864bd9db6f2c605f9444a62e356ee3092d651b1dbd10c379e024be8"
+}
