@@ -5,7 +5,7 @@ pub mod error;
 pub mod record_unrecognized;
 pub mod services;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 
 pub use crate::modules::text_analysis::domain::MIN_DISTINCT_USERS;
 pub use error::TextAnalysisError;

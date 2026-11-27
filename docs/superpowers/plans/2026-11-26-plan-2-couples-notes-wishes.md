@@ -432,7 +432,7 @@ CREATE TABLE partner_birthdays (
 | `PUT /api/v1/partner-notes/birthday` | `{"day","month","year"?}` | 200 birthday |
 | `DELETE /api/v1/partner-notes/birthday` | | 204 (kể cả khi chưa có) |
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // unit: domain
@@ -455,10 +455,10 @@ async fn requires_access_token(pool: PgPool) / async fn responses_are_no_store(p
 async fn delete_all_for_author_in_tx_rolls_back_with_transaction(pool: PgPool)
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Viết code. Thêm các endpoint vào `ApiDoc`. Chạy `cargo sqlx prepare`.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(partner-notes): add private partner notes and partner birthday`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
+- [x] **Step 3:** Viết code. Thêm các endpoint vào `ApiDoc`. Chạy `cargo sqlx prepare`.
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
+- [x] **Step 5: Commit:** `feat(partner-notes): add private partner notes and partner birthday`
 
 ---
 

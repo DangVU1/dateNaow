@@ -2,5 +2,6 @@
 
 pub mod admin;
 pub mod auth;
+pub mod partner_notes;
 pub mod text_analysis;
 pub mod users;

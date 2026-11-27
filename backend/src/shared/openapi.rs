@@ -10,6 +10,11 @@ use crate::modules::auth::presentation::dto::{
     AuthResponse, LoginRequest, PasswordResetConfirmRequest, PasswordResetRequest, RegisterRequest,
 };
 use crate::modules::auth::presentation::handlers as auth;
+use crate::modules::partner_notes::presentation::dto::{
+    PartnerBirthdayResponse, PartnerNoteRequest, PartnerNoteResponse, PartnerNotesResponse,
+    SetPartnerBirthdayRequest,
+};
+use crate::modules::partner_notes::presentation::handlers as partner_notes;
 use crate::modules::users::presentation::dto::{UpdateMeRequest, UserResponse};
 use crate::modules::users::presentation::handlers as users;
 use crate::shared::error::{ErrorBody, ErrorResponse};
@@ -27,7 +32,13 @@ use crate::shared::health;
         auth::request_password_reset,
         auth::confirm_password_reset,
         users::get_current_user,
-        users::update_gender
+        users::update_gender,
+        partner_notes::list_partner_notes,
+        partner_notes::create_partner_note,
+        partner_notes::update_partner_note,
+        partner_notes::delete_partner_note,
+        partner_notes::set_partner_birthday,
+        partner_notes::clear_partner_birthday
     ),
     components(schemas(
         ErrorResponse,
@@ -38,7 +49,12 @@ use crate::shared::health;
         PasswordResetConfirmRequest,
         AuthResponse,
         UserResponse,
-        UpdateMeRequest
+        UpdateMeRequest,
+        PartnerNotesResponse,
+        PartnerNoteResponse,
+        PartnerBirthdayResponse,
+        PartnerNoteRequest,
+        SetPartnerBirthdayRequest
     )),
     modifiers(&BearerAuth)
 )]

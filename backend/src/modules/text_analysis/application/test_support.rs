@@ -1,4 +1,5 @@
-//! Hand-written fake repositories shared by the use-case unit tests.
+//! Hand-written fake repositories shared by the use-case unit tests, also
+//! by those of the modules that call `TextAnalysis`.
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -22,14 +23,21 @@ impl FakeKeywords {
             NewKeyword::validate(KeywordKind::Stopword, "mình", None, &[], None),
             NewKeyword::validate(KeywordKind::Negation, "không", None, &[], None),
         ];
+        Self::with_entries(
+            entries
+                .into_iter()
+                .map(|k| k.expect("valid keyword"))
+                .collect(),
+        )
+    }
+
+    /// A dictionary of exactly `entries`, with ids 1, 2, 3...
+    pub fn with_entries(entries: Vec<NewKeyword>) -> Arc<Self> {
         Arc::new(Self(
             entries
                 .into_iter()
                 .enumerate()
-                .map(|(i, k)| {
-                    k.expect("valid keyword")
-                        .with_id(Uuid::from_u128(i as u128 + 1))
-                })
+                .map(|(i, k)| k.with_id(Uuid::from_u128(i as u128 + 1)))
                 .collect(),
         ))
     }

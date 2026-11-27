@@ -19,6 +19,14 @@ use crate::modules::auth::application::services::{
 use crate::modules::auth::infrastructure::{
     PgAttemptRepository, PgPasswordResetRepository, PgRefreshTokenRepository,
 };
+use crate::modules::partner_notes::application::clear_partner_birthday::ClearPartnerBirthdayHandler;
+use crate::modules::partner_notes::application::create_partner_note::CreatePartnerNoteHandler;
+use crate::modules::partner_notes::application::delete_partner_note::DeletePartnerNoteHandler;
+use crate::modules::partner_notes::application::get_partner_tags::GetPartnerTagsHandler;
+use crate::modules::partner_notes::application::list_partner_notes::ListPartnerNotesHandler;
+use crate::modules::partner_notes::application::set_partner_birthday::SetPartnerBirthdayHandler;
+use crate::modules::partner_notes::application::update_partner_note::UpdatePartnerNoteHandler;
+use crate::modules::partner_notes::infrastructure::PgPartnerNoteRepository;
 use crate::modules::text_analysis::application::record_unrecognized::{
     RecordUnrecognizedHandler, UserKeySecret,
 };
@@ -46,6 +54,23 @@ pub type RecordUnrecognized =
     RecordUnrecognizedHandler<PgKeywordRepository, PgUnrecognizedRepository>;
 /// The text analyser used by `wishes` and `partner_notes` (P29).
 pub type TextAnalysisService = TextAnalysis<PgKeywordRepository, PgUnrecognizedRepository>;
+pub type ListPartnerNotes = ListPartnerNotesHandler<PgPartnerNoteRepository>;
+pub type CreatePartnerNote = CreatePartnerNoteHandler<
+    PgPartnerNoteRepository,
+    PgKeywordRepository,
+    PgUnrecognizedRepository,
+>;
+pub type UpdatePartnerNote = UpdatePartnerNoteHandler<
+    PgPartnerNoteRepository,
+    PgKeywordRepository,
+    PgUnrecognizedRepository,
+>;
+pub type DeletePartnerNote = DeletePartnerNoteHandler<PgPartnerNoteRepository>;
+pub type SetPartnerBirthday = SetPartnerBirthdayHandler<PgPartnerNoteRepository>;
+pub type ClearPartnerBirthday = ClearPartnerBirthdayHandler<PgPartnerNoteRepository>;
+/// Internal only (no HTTP route): used by place and gift recommendation.
+pub type GetPartnerTags =
+    GetPartnerTagsHandler<PgPartnerNoteRepository, PgKeywordRepository, PgUnrecognizedRepository>;
 
 /// The auth use cases, each shared behind an `Arc`.
 #[derive(Clone)]
@@ -64,6 +89,33 @@ pub struct UsersHandlers {
     pub update_gender: Arc<UpdateGender>,
 }
 
+/// The partner_notes use cases, each shared behind an `Arc`.
+#[derive(Clone)]
+pub struct PartnerNotesHandlers {
+    pub list: Arc<ListPartnerNotes>,
+    pub create: Arc<CreatePartnerNote>,
+    pub update: Arc<UpdatePartnerNote>,
+    pub delete: Arc<DeletePartnerNote>,
+    pub set_birthday: Arc<SetPartnerBirthday>,
+    pub clear_birthday: Arc<ClearPartnerBirthday>,
+    pub get_tags: Arc<GetPartnerTags>,
+}
+
+impl PartnerNotesHandlers {
+    fn new(db: &PgPool, clock: Arc<dyn Clock>, text_analysis: &TextAnalysisService) -> Self {
+        let repo = || PgPartnerNoteRepository::new(db.clone());
+        Self {
+            list: Arc::new(ListPartnerNotesHandler::new(repo())),
+            create: Arc::new(CreatePartnerNoteHandler::new(repo(), text_analysis.clone())),
+            update: Arc::new(UpdatePartnerNoteHandler::new(repo(), text_analysis.clone())),
+            delete: Arc::new(DeletePartnerNoteHandler::new(repo())),
+            set_birthday: Arc::new(SetPartnerBirthdayHandler::new(repo(), clock)),
+            clear_birthday: Arc::new(ClearPartnerBirthdayHandler::new(repo())),
+            get_tags: Arc::new(GetPartnerTagsHandler::new(repo(), text_analysis.clone())),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
@@ -75,6 +127,7 @@ pub struct AppState {
     pub users: UsersHandlers,
     /// One shared in-memory dictionary for the whole process (P19).
     pub text_analysis: TextAnalysisService,
+    pub partner_notes: PartnerNotesHandlers,
 }
 
 impl AppState {
@@ -135,6 +188,7 @@ impl AppState {
                 UserKeySecret::new(config.keyword_user_secret.as_bytes()),
             ));
         let text_analysis = TextAnalysis::new(dictionary, record_unrecognized);
+        let partner_notes = PartnerNotesHandlers::new(&db, clock.clone(), &text_analysis);
         let confirm_reset = Arc::new(ConfirmPasswordResetHandler::new(
             users_repo.clone(),
             PgPasswordResetRepository::new(db.clone()),
@@ -161,6 +215,7 @@ impl AppState {
             },
             users_repo,
             text_analysis,
+            partner_notes,
         })
     }
 }

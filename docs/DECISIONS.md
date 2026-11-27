@@ -254,3 +254,10 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Decision:** #21 P15 says "Rotating the secret restarts the counts", but that does not happen on its own. Old and new user keys would add up, so one person could count twice towards the 3-user threshold. To rotate the secret, run `TRUNCATE unrecognized_keywords CASCADE` in the same deploy. `.env.example`, the README and the config docs say so. The schema does not change.
 - **Rationale:** the `code-reviewer` review of plan 2 Task 3 found the gap. A documented operational step keeps the approved P16 schema. The alternative, a `key_id` column, would change it.
 - **Source:** Claude, within the approved P15 intent; reported to the owner in the plan 2 progress report.
+
+## #26 — User-written lines are stored in NFC (amends #21 P21)
+
+- **Date:** 2026-11-27
+- **Decision:** before a partner note (Task 4) or a wish (Task 5) is trimmed, collapsed and counted, the text is normalised to Unicode NFC, and U+200B (zero-width space) and U+FEFF (byte-order mark) are removed. The stored text is the NFC result. U+200C and U+200D stay, because emoji sequences use them. Length limits (P21) are counted after this step.
+- **Rationale:** macOS keyboards send Vietnamese in NFD, where "ữ" is 3 code points. Without NFC a 200-letter note could be rejected as `too_long`, and a body of only invisible characters could be saved. The `unicode-normalization` crate is already a dependency (#17), so nothing new is added.
+- **Source:** owner's choice in chat on 2026-11-27, following Claude's recommendation; `code-reviewer` review of plan 2 Task 4.

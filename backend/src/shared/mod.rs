@@ -1,5 +1,5 @@
 //! Code shared by every module: clock, errors, extractors, health check,
-//! pagination and the OpenAPI document.
+//! pagination, user-text cleaning, Vietnam dates and the OpenAPI document.
 
 pub mod actor;
 pub mod client_ip;
@@ -9,3 +9,5 @@ pub mod extract;
 pub mod health;
 pub mod openapi;
 pub mod pagination;
+pub mod text;
+pub mod time;
