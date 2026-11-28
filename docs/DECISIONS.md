@@ -283,3 +283,11 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** `invalid_query` (chosen); reuse the generic `bad_request`.
 - **Rationale:** P2 covered only JSON bodies. The `code-reviewer` review of Task 9 asked for one recorded rule before more paginated endpoints arrive. A field-level 422 tells the frontend which parameter is wrong; a named 400 code says the problem is in the URL.
 - **Source:** owner's choice in chat on 2026-11-28, following Claude's recommendation; `code-reviewer` review of plan 2 Task 9.
+
+## #29 — Admin keyword lists use stacked cards instead of a table (amends plan 2 Task 16)
+
+- **Date:** 2026-11-28
+- **Decision:** the admin pages `/admin/keywords` and `/admin/unrecognized-keywords` show each entry as a card (`<ul>`/`<li>` with a `<dl>` of label and value) instead of the `<table>` the plan describes ("bảng"). The columns stay the same: phrase, kind, gift name, tags and replacement on the keyword page; phrase and number of users on the unrecognised page. Empty values (gift name, tags, replacement) are left out of a card.
+- **Options considered:** stacked cards (chosen); a real `<table>` inside a horizontally scrolling box.
+- **Rationale:** the app is mobile-first (`.claude/CLAUDE.md` §18). At 375 px a five-column table needs horizontal scrolling, while cards wrap long phrases and tags and keep every value readable.
+- **Source:** owner's choice in chat on 2026-11-28, following Claude's recommendation; found while building plan 2 Task 16.

@@ -936,7 +936,7 @@ test('refresh is shown before update when both are pending')
 - `KeywordsPage` (`/admin/keywords`): bộ lọc nhóm (Tất cả, Món quà, Ngữ cảnh, Mức độ muốn, Phủ định, Từ bỏ qua, Teencode), ô tìm, bảng (cụm, nhóm, tên món, thẻ, thay bằng), phân trang "Trang trước"/"Trang sau". Nút "Thêm từ khóa" mở `KeywordForm`: chọn nhóm; ô "Cụm từ"; "Tên món" chỉ hiện với Món quà; "Thẻ" (cách nhau bằng dấu phẩy) chỉ với Món quà và Ngữ cảnh; "Thay bằng" chỉ với Teencode. Sửa dùng cùng form. Xóa hỏi "Xóa từ khóa này?". `keyword_exists`: "Từ khóa này đã có trong nhóm."; lỗi trường theo mã của Task 2.
 - `UnrecognizedKeywordsPage` (`/admin/unrecognized-keywords`): giải thích "Các cụm từ người dùng hay viết mà từ điển chưa biết. Chỉ hiện cụm có từ 3 người trở lên, không kèm câu gốc." Bảng (cụm, số người), nút "Thêm vào từ điển" (mở `KeywordForm` điền sẵn cụm), "Bỏ qua" và "Không bao giờ hiện lại" (thêm cụm vào nhóm Từ bỏ qua). Dưới nút "Bỏ qua" có chú thích nhỏ: "Cụm này có thể hiện lại nếu lại có 3 người viết." (P15)
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:**
 
 ```tsx
 test('form shows gift name only for gift and replacement only for alias')
@@ -948,8 +948,8 @@ test('dismiss removes the row')
 test('never show again adds the phrase as a stopword')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck, build.
-- [ ] **Step 3: Commit:** `feat(frontend): add admin keyword dictionary pages`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck, build.
+- [x] **Step 3: Commit:** `feat(frontend): add admin keyword dictionary pages`
 
 ---
 
