@@ -1,0 +1,80 @@
+/* The cat peeks in from the left edge, about a quarter of the way down
+   (spec §6.7, P26). Part of the sprite sits off screen, so collapsed it
+   takes about 84px of a 375px phone (the rotated box is ~128px wide). */
+.peek {
+  position: fixed;
+  top: 25vh;
+  left: -28px;
+  z-index: 10;
+  width: 96px;
+  height: 96px;
+  transform: rotate(25deg);
+}
+
+.sprite {
+  display: block;
+  width: 96px;
+  height: 96px;
+  image-rendering: pixelated;
+}
+
+/* While the bubble is open the sprite is decoration only. */
+img.peek {
+  pointer-events: none;
+}
+
+.catButton {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.catButton .sprite {
+  width: 100%;
+  height: 100%;
+}
+
+.bubble {
+  position: fixed;
+  top: calc(25vh + 8px);
+  left: 76px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: max-content;
+  max-width: min(200px, calc(100vw - 92px));
+  max-height: calc(75vh - 16px);
+  overflow-y: auto;
+  padding: 12px;
+  border: 3px solid var(--color-text);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
+  font-size: 0.95rem;
+}
+
+.text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.lead {
+  font-weight: 700;
+}
+
+.error {
+  color: var(--color-danger);
+  font-weight: 600;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}

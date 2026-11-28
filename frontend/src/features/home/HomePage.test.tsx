@@ -4,6 +4,13 @@ import { setAccessToken } from '../../shared/api/tokenStore';
 import { authResponse } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
 
+// The home page also asks for the cat's pending questions: none here.
+vi.mock('../cat/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../cat/api')>()),
+  getNotePrompts: vi.fn(() => Promise.resolve({ prompts: [] })),
+  answerNotePrompt: vi.fn(),
+}));
+
 vi.mock('../auth/api', () => ({
   login: vi.fn(),
   register: vi.fn(),

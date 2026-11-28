@@ -908,7 +908,7 @@ test('shows the limit_reached message')
   - **update:** "Bạn vừa liên kết với người mới. Bạn có muốn cập nhật ghi chú không?" [Có] [Không]. "Có" → `answerNotePrompt('update', true)` rồi mở `/partner-notes?from=update`; trang này khi có `from=update` hiện dòng "Xem lại cả danh sách mong muốn của bạn nhé" kèm link `/wishes` (P25). "Không" → `answerNotePrompt('update', false)`. Trả lời xong thì làm mới `['note-prompts']`.
   - Lỗi khi gọi API: "Mèo chưa làm được, bạn thử lại nhé." và giữ nguyên câu hỏi.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:**
 
 ```tsx
 test('no cat when there is no pending prompt')
@@ -922,8 +922,8 @@ test('tapping the bubble collapses it and tapping the cat reopens it')
 test('refresh is shown before update when both are pending')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
-- [ ] **Step 3: Commit:** `feat(frontend): add placeholder cat asking to refresh or update notes`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
+- [x] **Step 3: Commit:** `feat(frontend): add placeholder cat asking to refresh or update notes`
 
 ---
 

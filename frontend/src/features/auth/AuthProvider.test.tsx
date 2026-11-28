@@ -17,6 +17,14 @@ vi.mock('./api', () => ({
   logout: vi.fn(),
 }));
 
+// The home page also loads the cat's questions; kept off the stubbed
+// `fetch` so these tests see only the auth requests they count.
+vi.mock('../cat/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../cat/api')>()),
+  getNotePrompts: vi.fn(() => Promise.resolve({ prompts: [] })),
+  answerNotePrompt: vi.fn(),
+}));
+
 const fetchMock = vi.fn<typeof fetch>();
 
 function jsonResponse(status: number, body: unknown): Response {
