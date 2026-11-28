@@ -763,7 +763,7 @@ async fn adding_phrase_to_dictionary_removes_it_from_unrecognized(pool: PgPool)
   - không có khóa `"birthday"` hay `"gender"` nào có giá trị khác `null`, trừ `GET /me` của chính người gọi.
 - Với mọi `PATCH`/`DELETE` có `{id}`: thay `{id}` bằng id của An; mọi lệnh của Bình và Chi trả 404, và dữ liệu của An không đổi.
 
-- [ ] **Step 1: Viết test chạy trước.**
+- [x] **Step 1: Viết test chạy trước.**
 
 ```rust
 async fn partner_cannot_see_private_data_through_any_get_endpoint(pool: PgPool)
@@ -774,9 +774,9 @@ async fn sweep_covers_at_least_the_known_get_paths(pool: PgPool)  // phòng khi 
 async fn openapi_lists_every_plan_2_path(pool: PgPool)
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: PASS ngay (các task trước đã làm đúng). Nếu FAIL, đó là lỗ hổng thật: sửa ở use case, không sửa test.
-- [ ] **Step 3:** `docker compose build backend && docker compose up -d`, gọi `GET /api/v1/health` và `GET /api/v1/couple` (401). Chạy `cargo sqlx prepare --check`.
-- [ ] **Step 4: Commit:** `test: sweep every endpoint for private data leaks`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: PASS ngay (các task trước đã làm đúng). Nếu FAIL, đó là lỗ hổng thật: sửa ở use case, không sửa test.
+- [x] **Step 3:** `docker compose build backend && docker compose up -d`, gọi `GET /api/v1/health` và `GET /api/v1/couple` (401). Chạy `cargo sqlx prepare --check`.
+- [x] **Step 4: Commit:** `test: sweep every endpoint for private data leaks`
 
 ---
 
