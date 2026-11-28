@@ -36,9 +36,15 @@ use crate::modules::partner_notes::application::list_partner_notes::ListPartnerN
 use crate::modules::partner_notes::application::set_partner_birthday::SetPartnerBirthdayHandler;
 use crate::modules::partner_notes::application::update_partner_note::UpdatePartnerNoteHandler;
 use crate::modules::partner_notes::infrastructure::PgPartnerNoteRepository;
+use crate::modules::text_analysis::application::create_keyword::CreateKeywordHandler;
+use crate::modules::text_analysis::application::delete_keyword::DeleteKeywordHandler;
+use crate::modules::text_analysis::application::dismiss_unrecognized::DismissUnrecognizedHandler;
+use crate::modules::text_analysis::application::list_keywords::ListKeywordsHandler;
+use crate::modules::text_analysis::application::list_unrecognized::ListUnrecognizedHandler;
 use crate::modules::text_analysis::application::record_unrecognized::{
     RecordUnrecognizedHandler, UserKeySecret,
 };
+use crate::modules::text_analysis::application::update_keyword::UpdateKeywordHandler;
 use crate::modules::text_analysis::application::{DictionaryStore, TextAnalysis};
 use crate::modules::text_analysis::infrastructure::{
     PgKeywordRepository, PgUnrecognizedRepository,
@@ -69,6 +75,12 @@ pub type RecordUnrecognized =
     RecordUnrecognizedHandler<PgKeywordRepository, PgUnrecognizedRepository>;
 /// The text analyser used by `wishes` and `partner_notes` (P29).
 pub type TextAnalysisService = TextAnalysis<PgKeywordRepository, PgUnrecognizedRepository>;
+pub type ListKeywords = ListKeywordsHandler<PgKeywordRepository>;
+pub type CreateKeyword = CreateKeywordHandler<PgKeywordRepository>;
+pub type UpdateKeyword = UpdateKeywordHandler<PgKeywordRepository>;
+pub type DeleteKeyword = DeleteKeywordHandler<PgKeywordRepository>;
+pub type ListUnrecognized = ListUnrecognizedHandler<PgUnrecognizedRepository>;
+pub type DismissUnrecognized = DismissUnrecognizedHandler<PgUnrecognizedRepository>;
 pub type ListPartnerNotes = ListPartnerNotesHandler<PgPartnerNoteRepository>;
 pub type CreatePartnerNote = CreatePartnerNoteHandler<
     PgPartnerNoteRepository,
@@ -174,6 +186,34 @@ impl WishesHandlers {
     }
 }
 
+/// The admin use cases of the keyword dictionary and the unrecognised list
+/// (plan 2 Task 9), each shared behind an `Arc`. Keyword edits invalidate
+/// the dictionary shared with `AppState::text_analysis`.
+#[derive(Clone)]
+pub struct AdminKeywordsHandlers {
+    pub list_keywords: Arc<ListKeywords>,
+    pub create_keyword: Arc<CreateKeyword>,
+    pub update_keyword: Arc<UpdateKeyword>,
+    pub delete_keyword: Arc<DeleteKeyword>,
+    pub list_unrecognized: Arc<ListUnrecognized>,
+    pub dismiss_unrecognized: Arc<DismissUnrecognized>,
+}
+
+impl AdminKeywordsHandlers {
+    fn new(db: &PgPool, dictionary: &Arc<KeywordDictionary>) -> Self {
+        let keywords = || PgKeywordRepository::new(db.clone());
+        let phrases = || PgUnrecognizedRepository::new(db.clone());
+        Self {
+            list_keywords: Arc::new(ListKeywordsHandler::new(keywords())),
+            create_keyword: Arc::new(CreateKeywordHandler::new(keywords(), dictionary.clone())),
+            update_keyword: Arc::new(UpdateKeywordHandler::new(keywords(), dictionary.clone())),
+            delete_keyword: Arc::new(DeleteKeywordHandler::new(keywords(), dictionary.clone())),
+            list_unrecognized: Arc::new(ListUnrecognizedHandler::new(phrases())),
+            dismiss_unrecognized: Arc::new(DismissUnrecognizedHandler::new(phrases())),
+        }
+    }
+}
+
 /// The couples use cases, each shared behind an `Arc`.
 #[derive(Clone)]
 pub struct CouplesHandlers {
@@ -218,6 +258,7 @@ pub struct AppState {
     pub partner_notes: PartnerNotesHandlers,
     pub wishes: WishesHandlers,
     pub couples: CouplesHandlers,
+    pub admin_keywords: AdminKeywordsHandlers,
 }
 
 impl AppState {
@@ -277,6 +318,7 @@ impl AppState {
                 PgUnrecognizedRepository::new(db.clone()),
                 UserKeySecret::new(config.keyword_user_secret.as_bytes()),
             ));
+        let admin_keywords = AdminKeywordsHandlers::new(&db, &dictionary);
         let text_analysis = TextAnalysis::new(dictionary, record_unrecognized);
         let partner_notes = PartnerNotesHandlers::new(&db, clock.clone(), &text_analysis);
         let wishes = WishesHandlers::new(&db, &text_analysis);
@@ -310,6 +352,7 @@ impl AppState {
             partner_notes,
             wishes,
             couples,
+            admin_keywords,
         })
     }
 }

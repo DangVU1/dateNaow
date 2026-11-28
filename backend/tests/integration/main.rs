@@ -4,6 +4,7 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod admin_keywords;
 mod auth_refresh_logout;
 mod auth_register_login;
 mod auth_session_races;

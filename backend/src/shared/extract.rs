@@ -2,8 +2,9 @@
 
 use axum::Json;
 use axum::extract::rejection::JsonRejection;
-use axum::extract::{FromRequest, Request};
+use axum::extract::{FromRequest, FromRequestParts, Query, Request};
 use axum::http::StatusCode;
+use axum::http::request::Parts;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer};
 use validator::Validate;
@@ -53,6 +54,34 @@ fn json_rejection_to_api_error(rejection: JsonRejection) -> ApiError {
     }
 }
 
+/// Query-string parameters (project convention, DECISIONS #28):
+///
+/// - A query string that cannot be read at all, e.g. a repeated key
+///   (`?page=1&page=2`), gives 400 `invalid_query`.
+/// - Declare the fields as `Option<String>` and let the use case parse them,
+///   so a value that does not parse (`?page=abc`) gives 422 with the field
+///   name and the code `invalid`, after the use case's permission check.
+///
+/// Put it after the authentication extractor in a handler's arguments, so an
+/// anonymous or forbidden request is rejected first.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct QueryParams<T>(pub T);
+
+impl<S, T> FromRequestParts<S> for QueryParams<T>
+where
+    S: Send + Sync,
+    T: DeserializeOwned,
+{
+    type Rejection = ApiError;
+
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        Query::<T>::from_request_parts(parts, state)
+            .await
+            .map(|Query(params)| Self(params))
+            .map_err(|_| ApiError::BadRequest("invalid_query"))
+    }
+}
+
 /// For `#[serde(default, deserialize_with = "double_option")]` on an
 /// `Option<Option<T>>` field, so a PATCH body can tell three cases apart:
 /// field missing (`None`), `null` (`Some(None)`) and a value (`Some(Some(v))`).
@@ -67,10 +96,44 @@ where
 
 #[cfg(test)]
 mod tests {
+    use axum::extract::FromRequestParts;
+    use axum::http::Request;
     use serde::Deserialize;
     use serde_json::json;
 
-    use super::double_option;
+    use super::{QueryParams, double_option};
+    use crate::shared::error::ApiError;
+
+    #[derive(Debug, Deserialize)]
+    struct Params {
+        page: Option<String>,
+    }
+
+    async fn query(uri: &str) -> Result<QueryParams<Params>, ApiError> {
+        let (mut parts, ()) = Request::builder()
+            .uri(uri)
+            .body(())
+            .expect("request")
+            .into_parts();
+        QueryParams::<Params>::from_request_parts(&mut parts, &()).await
+    }
+
+    #[tokio::test]
+    async fn query_params_keep_values_as_written() {
+        let QueryParams(params) = query("/x?page=abc&other=1").await.expect("readable");
+        assert_eq!(params.page.as_deref(), Some("abc"));
+        let QueryParams(params) = query("/x").await.expect("empty query");
+        assert_eq!(params.page, None);
+    }
+
+    #[tokio::test]
+    async fn unreadable_query_is_400_invalid_query() {
+        let error = query("/x?page=1&page=2").await.expect_err("repeated key");
+        assert!(
+            matches!(error, ApiError::BadRequest("invalid_query")),
+            "{error:?}"
+        );
+    }
 
     #[derive(Debug, Deserialize)]
     struct Patch {

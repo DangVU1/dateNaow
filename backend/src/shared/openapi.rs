@@ -20,6 +20,11 @@ use crate::modules::partner_notes::presentation::dto::{
     SetPartnerBirthdayRequest,
 };
 use crate::modules::partner_notes::presentation::handlers as partner_notes;
+use crate::modules::text_analysis::presentation::dto::{
+    KeywordKindSchema, KeywordListResponse, KeywordRequest, KeywordResponse,
+    UnrecognizedKeywordListResponse, UnrecognizedKeywordResponse,
+};
+use crate::modules::text_analysis::presentation::handlers as admin_keywords;
 use crate::modules::users::presentation::dto::{UpdateMeRequest, UserResponse};
 use crate::modules::users::presentation::handlers as users;
 use crate::modules::wishes::presentation::dto::{WishRequest, WishResponse, WishesResponse};
@@ -56,7 +61,13 @@ use crate::shared::health;
         couples::update_couple,
         couples::unlink,
         couples::list_note_prompts,
-        couples::answer_note_prompt
+        couples::answer_note_prompt,
+        admin_keywords::list_keywords,
+        admin_keywords::create_keyword,
+        admin_keywords::update_keyword,
+        admin_keywords::delete_keyword,
+        admin_keywords::list_unrecognized_keywords,
+        admin_keywords::dismiss_unrecognized_keyword
     ),
     components(schemas(
         ErrorResponse,
@@ -82,7 +93,13 @@ use crate::shared::health;
         UpdateCoupleRequest,
         NotePromptsResponse,
         NotePromptKindResponse,
-        AnswerNotePromptRequest
+        AnswerNotePromptRequest,
+        KeywordKindSchema,
+        KeywordListResponse,
+        KeywordResponse,
+        KeywordRequest,
+        UnrecognizedKeywordListResponse,
+        UnrecognizedKeywordResponse
     )),
     modifiers(&BearerAuth)
 )]

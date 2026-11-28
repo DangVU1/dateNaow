@@ -3,10 +3,24 @@
 use std::fmt;
 
 use crate::modules::text_analysis::domain::{KeywordRepoError, UnrecognizedRepoError};
-use crate::shared::error::{ApiError, display_chain};
+use crate::shared::actor::Forbidden;
+use crate::shared::error::{ApiError, FieldErrors, display_chain};
 
 #[derive(thiserror::Error)]
 pub enum TextAnalysisError {
+    /// Invalid admin input: field name to error codes. Never holds the
+    /// values themselves.
+    #[error("validation failed")]
+    Validation(FieldErrors),
+    /// The actor is not an admin (P29).
+    #[error("forbidden")]
+    Forbidden,
+    /// No keyword or unrecognised phrase has this id.
+    #[error("not found")]
+    NotFound,
+    /// Another keyword has the same kind and phrase.
+    #[error("keyword already exists")]
+    KeywordExists,
     /// Any unexpected failure, e.g. the dictionary could not be loaded. Only
     /// its `Display` chain is ever logged.
     #[error("internal text analysis error")]
@@ -18,6 +32,10 @@ pub enum TextAnalysisError {
 impl fmt::Debug for TextAnalysisError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
+            Self::Validation(fields) => f.debug_tuple("Validation").field(fields).finish(),
+            Self::Forbidden => f.write_str("Forbidden"),
+            Self::NotFound => f.write_str("NotFound"),
+            Self::KeywordExists => f.write_str("KeywordExists"),
             Self::Internal(error) => f
                 .debug_tuple("Internal")
                 .field(&display_chain(error.as_ref()))
@@ -28,7 +46,17 @@ impl fmt::Debug for TextAnalysisError {
 
 impl From<KeywordRepoError> for TextAnalysisError {
     fn from(error: KeywordRepoError) -> Self {
-        Self::Internal(Box::new(error))
+        match error {
+            KeywordRepoError::Exists => Self::KeywordExists,
+            KeywordRepoError::NotFound => Self::NotFound,
+            other @ KeywordRepoError::Database(_) => Self::Internal(Box::new(other)),
+        }
+    }
+}
+
+impl From<Forbidden> for TextAnalysisError {
+    fn from(_: Forbidden) -> Self {
+        Self::Forbidden
     }
 }
 
@@ -41,6 +69,10 @@ impl From<UnrecognizedRepoError> for TextAnalysisError {
 impl From<TextAnalysisError> for ApiError {
     fn from(error: TextAnalysisError) -> Self {
         match error {
+            TextAnalysisError::Validation(fields) => Self::Validation(fields),
+            TextAnalysisError::Forbidden => Self::Forbidden,
+            TextAnalysisError::NotFound => Self::NotFound,
+            TextAnalysisError::KeywordExists => Self::Conflict("keyword_exists"),
             TextAnalysisError::Internal(source) => {
                 Self::Internal(anyhow::anyhow!(display_chain(source.as_ref())))
             }
@@ -53,6 +85,36 @@ mod tests {
     use axum::http::StatusCode;
 
     use super::*;
+
+    #[test]
+    fn maps_each_variant_to_status_and_code() {
+        let mut fields = FieldErrors::new();
+        fields.insert("phrase".to_owned(), vec!["required".to_owned()]);
+        let cases = [
+            (
+                TextAnalysisError::Validation(fields),
+                422,
+                "validation_error",
+            ),
+            (TextAnalysisError::from(Forbidden), 403, "forbidden"),
+            (
+                TextAnalysisError::from(KeywordRepoError::NotFound),
+                404,
+                "not_found",
+            ),
+            (
+                TextAnalysisError::from(KeywordRepoError::Exists),
+                409,
+                "keyword_exists",
+            ),
+        ];
+        for (error, status, code) in cases {
+            let label = format!("{error:?}");
+            let api = ApiError::from(error);
+            assert_eq!(api.status().as_u16(), status, "{label}");
+            assert_eq!(api.code(), code, "{label}");
+        }
+    }
 
     #[test]
     fn internal_maps_to_500() {

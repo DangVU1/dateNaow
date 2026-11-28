@@ -131,3 +131,131 @@ impl UnrecognizedRepository for Arc<FakeUnrecognized> {
         unimplemented!("not used")
     }
 }
+
+/// Records which keyword methods were called. `list` returns no rows,
+/// `create`/`update` return the keyword they were given (id 1), `delete`
+/// returns `delete_result`. `next_error` makes the next write fail.
+#[derive(Default)]
+pub struct RecordingKeywords {
+    calls: Mutex<Vec<&'static str>>,
+    filters: Mutex<Vec<(KeywordFilter, Page)>>,
+    next_error: Mutex<Option<KeywordRepoError>>,
+    delete_result: AtomicBool,
+}
+
+impl RecordingKeywords {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    pub fn calls(&self) -> Vec<&'static str> {
+        self.calls.lock().expect("calls mutex").clone()
+    }
+
+    /// Every `list` call's filter and page.
+    pub fn filters(&self) -> Vec<(KeywordFilter, Page)> {
+        self.filters.lock().expect("filters mutex").clone()
+    }
+
+    pub fn fail_next(&self, error: KeywordRepoError) {
+        *self.next_error.lock().expect("error mutex") = Some(error);
+    }
+
+    pub fn delete_finds(&self, found: bool) {
+        self.delete_result.store(found, Ordering::SeqCst);
+    }
+
+    fn call(&self, name: &'static str) -> Result<(), KeywordRepoError> {
+        self.calls.lock().expect("calls mutex").push(name);
+        match self.next_error.lock().expect("error mutex").take() {
+            Some(error) => Err(error),
+            None => Ok(()),
+        }
+    }
+}
+
+impl KeywordRepository for Arc<RecordingKeywords> {
+    async fn load_all(&self) -> Result<Vec<Keyword>, KeywordRepoError> {
+        self.calls.lock().expect("calls mutex").push("load_all");
+        Ok(Vec::new())
+    }
+
+    async fn list(
+        &self,
+        filter: &KeywordFilter,
+        page: Page,
+    ) -> Result<(Vec<Keyword>, i64), KeywordRepoError> {
+        self.call("list")?;
+        self.filters
+            .lock()
+            .expect("filters mutex")
+            .push((filter.clone(), page));
+        Ok((Vec::new(), 0))
+    }
+
+    async fn create(&self, keyword: NewKeyword) -> Result<Keyword, KeywordRepoError> {
+        self.call("create")?;
+        Ok(keyword.with_id(Uuid::from_u128(1)))
+    }
+
+    async fn update(&self, id: Uuid, keyword: NewKeyword) -> Result<Keyword, KeywordRepoError> {
+        self.call("update")?;
+        Ok(keyword.with_id(id))
+    }
+
+    async fn delete(&self, _: Uuid) -> Result<bool, KeywordRepoError> {
+        self.call("delete")?;
+        Ok(self.delete_result.load(Ordering::SeqCst))
+    }
+}
+
+/// Records which unrecognised-phrase methods were called. `list_visible`
+/// returns no rows, `delete` returns `delete_result`.
+#[derive(Default)]
+pub struct RecordingUnrecognized {
+    calls: Mutex<Vec<&'static str>>,
+    delete_result: AtomicBool,
+}
+
+impl RecordingUnrecognized {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    pub fn calls(&self) -> Vec<&'static str> {
+        self.calls.lock().expect("calls mutex").clone()
+    }
+
+    pub fn delete_finds(&self, found: bool) {
+        self.delete_result.store(found, Ordering::SeqCst);
+    }
+
+    fn call(&self, name: &'static str) {
+        self.calls.lock().expect("calls mutex").push(name);
+    }
+}
+
+impl UnrecognizedRepository for Arc<RecordingUnrecognized> {
+    async fn prune_expired(&self) -> Result<(), UnrecognizedRepoError> {
+        self.call("prune_expired");
+        Ok(())
+    }
+
+    async fn record(&self, _: &[UnrecognizedRecord]) -> Result<(), UnrecognizedRepoError> {
+        self.call("record");
+        Ok(())
+    }
+
+    async fn list_visible(
+        &self,
+        _: Page,
+    ) -> Result<(Vec<UnrecognizedEntry>, i64), UnrecognizedRepoError> {
+        self.call("list_visible");
+        Ok((Vec::new(), 0))
+    }
+
+    async fn delete(&self, _: Uuid) -> Result<bool, UnrecognizedRepoError> {
+        self.call("delete");
+        Ok(self.delete_result.load(Ordering::SeqCst))
+    }
+}

@@ -272,3 +272,14 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
   - Unicode dashes (U+2010–U+2015, U+2212) count as "gạch nối" in P14 and are stripped when a code is typed.
 - **Rationale:** the `code-reviewer` review of Task 6 found the deadlock (shown by a test) and the replace race. Users see no difference.
 - **Source:** owner's approval in chat on 2026-11-27, following Claude's recommendation.
+
+## #28 — Query-string errors (addendum to P2)
+
+- **Date:** 2026-11-28
+- **Decision:** endpoints that read query parameters (first used by the plan 2 Task 9 admin lists) answer errors this way:
+  - A query value that does not parse, such as `?page=abc` or `?page=-1`, gives 422 `validation_error` with field code `invalid` on that field. Out-of-range values keep `out_of_range`.
+  - A query string that cannot be read at all, such as a repeated key (`?page=1&page=2`), gives 400 with the new code `invalid_query`, matching `invalid_json` for request bodies.
+  - The parsing helper lives in `shared/extract.rs` so plans 3 and 4 reuse it.
+- **Options considered:** `invalid_query` (chosen); reuse the generic `bad_request`.
+- **Rationale:** P2 covered only JSON bodies. The `code-reviewer` review of Task 9 asked for one recorded rule before more paginated endpoints arrive. A field-level 422 tells the frontend which parameter is wrong; a named 400 code says the problem is in the URL.
+- **Source:** owner's choice in chat on 2026-11-28, following Claude's recommendation; `code-reviewer` review of plan 2 Task 9.

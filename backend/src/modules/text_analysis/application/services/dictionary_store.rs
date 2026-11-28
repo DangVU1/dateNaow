@@ -56,6 +56,21 @@ impl<R: KeywordRepository> DictionaryStore<R> {
         Ok(dictionary)
     }
 
+    /// Passes `result` through, invalidating the dictionary unless the write
+    /// surely did not happen: after a success, and also after an `Internal`
+    /// error, because the commit may have succeeded on the server even if
+    /// the reply was lost. Validation, permission, not-found and conflict
+    /// errors leave the dictionary as it is.
+    pub fn invalidate_after<T>(
+        &self,
+        result: Result<T, TextAnalysisError>,
+    ) -> Result<T, TextAnalysisError> {
+        if matches!(result, Ok(_) | Err(TextAnalysisError::Internal(_))) {
+            self.invalidate();
+        }
+        result
+    }
+
     /// Drops the cached dictionary; call after every keyword edit.
     pub fn invalidate(&self) {
         let mut current = self.current.write().unwrap_or_else(PoisonError::into_inner);

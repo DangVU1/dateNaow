@@ -722,7 +722,7 @@ async fn unrecognized_entries_survive_refresh(pool: PgPool)
 | `GET /api/v1/admin/unrecognized-keywords` | `?page&per_page` | 200 `Paged<{"id","phrase","user_count"}>`, chỉ cụm có `user_count ≥ 3` |
 | `DELETE /api/v1/admin/unrecognized-keywords/{id}` | | 204 / 404 |
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // unit
@@ -739,10 +739,10 @@ async fn dismiss_removes_entry(pool: PgPool)
 async fn adding_phrase_to_dictionary_removes_it_from_unrecognized(pool: PgPool)
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare`.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(admin): manage keyword dictionary and review unrecognised phrases`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
+- [x] **Step 3:** Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare`.
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
+- [x] **Step 5: Commit:** `feat(admin): manage keyword dictionary and review unrecognised phrases`
 
 ---
 

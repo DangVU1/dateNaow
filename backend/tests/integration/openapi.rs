@@ -67,3 +67,52 @@ async fn openapi_documents_the_sign_up_limit(pool: PgPool) {
         );
     }
 }
+
+#[sqlx::test(migrations = false)]
+async fn openapi_documents_admin_keyword_types(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    let kinds = serde_json::json!([
+        "gift",
+        "context",
+        "intensity",
+        "negation",
+        "stopword",
+        "alias"
+    ]);
+    let schemas = &res.body["components"]["schemas"];
+    assert_eq!(schemas["KeywordKind"]["enum"], kinds, "{}", res.text);
+    for schema in ["KeywordResponse", "KeywordRequest"] {
+        assert_eq!(
+            schemas[schema]["properties"]["kind"]["$ref"], "#/components/schemas/KeywordKind",
+            "{schema}"
+        );
+    }
+
+    for path in [
+        "/api/v1/admin/keywords",
+        "/api/v1/admin/unrecognized-keywords",
+    ] {
+        let params = res.body["paths"][path]["get"]["parameters"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{path} has no parameters"));
+        let param = |name: &str| {
+            params
+                .iter()
+                .find(|p| p["name"] == name)
+                .unwrap_or_else(|| panic!("{path}: no `{name}` parameter"))
+        };
+        assert_eq!(param("page")["schema"]["type"], "integer", "{path}");
+        assert_eq!(param("page")["schema"]["minimum"], 1, "{path}");
+        assert_eq!(param("per_page")["schema"]["type"], "integer", "{path}");
+        assert_eq!(param("per_page")["schema"]["maximum"], 100, "{path}");
+        if path == "/api/v1/admin/keywords" {
+            let kind = &param("kind")["schema"];
+            let refers = kind["$ref"] == "#/components/schemas/KeywordKind"
+                || kind["oneOf"].as_array().is_some_and(|alts| {
+                    alts.iter()
+                        .any(|a| a["$ref"] == "#/components/schemas/KeywordKind")
+                });
+            assert!(refers, "kind param: {kind}");
+        }
+    }
+}
