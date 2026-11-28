@@ -19,9 +19,11 @@ use crate::modules::auth::application::services::{
 use crate::modules::auth::infrastructure::{
     PgAttemptRepository, PgPasswordResetRepository, PgRefreshTokenRepository,
 };
+use crate::modules::couples::application::answer_note_prompt::AnswerNotePromptHandler;
 use crate::modules::couples::application::create_invite::CreateInviteHandler;
 use crate::modules::couples::application::get_my_couple::GetMyCoupleHandler;
 use crate::modules::couples::application::get_partner::GetPartnerHandler;
+use crate::modules::couples::application::list_note_prompts::ListNotePromptsHandler;
 use crate::modules::couples::application::redeem_invite::RedeemInviteHandler;
 use crate::modules::couples::application::unlink::UnlinkHandler;
 use crate::modules::couples::application::update_anniversary::UpdateAnniversaryHandler;
@@ -100,6 +102,8 @@ pub type CreateInvite = CreateInviteHandler<PgCoupleRepository>;
 pub type RedeemInvite = RedeemInviteHandler<PgCoupleRepository, PgAttemptRepository>;
 pub type UpdateAnniversary = UpdateAnniversaryHandler<PgCoupleRepository>;
 pub type Unlink = UnlinkHandler<PgCoupleRepository>;
+pub type ListNotePrompts = ListNotePromptsHandler<PgCoupleRepository>;
+pub type AnswerNotePrompt = AnswerNotePromptHandler<PgCoupleRepository>;
 /// Internal only (no HTTP route): used by date plans and gift suggestions.
 pub type GetPartner = GetPartnerHandler<PgCoupleRepository>;
 
@@ -178,6 +182,8 @@ pub struct CouplesHandlers {
     pub redeem: Arc<RedeemInvite>,
     pub update_anniversary: Arc<UpdateAnniversary>,
     pub unlink: Arc<Unlink>,
+    pub list_note_prompts: Arc<ListNotePrompts>,
+    pub answer_note_prompt: Arc<AnswerNotePrompt>,
     pub get_partner: Arc<GetPartner>,
 }
 
@@ -191,6 +197,8 @@ impl CouplesHandlers {
             redeem: Arc::new(RedeemInviteHandler::new(repo(), limiter, clock.clone())),
             update_anniversary: Arc::new(UpdateAnniversaryHandler::new(repo(), clock.clone())),
             unlink: Arc::new(UnlinkHandler::new(repo(), clock.clone())),
+            list_note_prompts: Arc::new(ListNotePromptsHandler::new(repo())),
+            answer_note_prompt: Arc::new(AnswerNotePromptHandler::new(repo())),
             get_partner: Arc::new(GetPartnerHandler::new(repo())),
         }
     }

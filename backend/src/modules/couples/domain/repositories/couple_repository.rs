@@ -166,6 +166,16 @@ pub trait CoupleRepository: Send + Sync + 'static {
         kind: NotePromptKind,
     ) -> impl Future<Output = Result<bool, CoupleRepoError>> + Send;
 
+    /// "Yes" to the "refresh" prompt (P25, P29): in one transaction, deletes
+    /// the prompt and, only when it was pending, the user's own partner
+    /// notes, partner birthday and wishes. `false` when no "refresh" prompt
+    /// was pending; nothing is deleted then. Of two concurrent calls only
+    /// one deletes the prompt, so only one wipes.
+    fn refresh_notes(
+        &self,
+        user_id: Uuid,
+    ) -> impl Future<Output = Result<bool, CoupleRepoError>> + Send;
+
     /// `(couple_id, partner_id)` of the user's active couple, for plans 3
     /// and 4.
     fn partner_of(

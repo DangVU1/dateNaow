@@ -16,4 +16,9 @@ pub fn routes() -> Router<AppState> {
         )
         .route("/couple/invites", post(handlers::create_invite))
         .route("/couple/redeem", post(handlers::redeem_invite))
+        .route("/note-prompts", get(handlers::list_note_prompts))
+        .route(
+            "/note-prompts/{kind}/answer",
+            post(handlers::answer_note_prompt),
+        )
 }

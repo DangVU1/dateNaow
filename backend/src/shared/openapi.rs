@@ -11,7 +11,8 @@ use crate::modules::auth::presentation::dto::{
 };
 use crate::modules::auth::presentation::handlers as auth;
 use crate::modules::couples::presentation::dto::{
-    CoupleResponse, InviteResponse, RedeemRequest, UpdateCoupleRequest,
+    AnswerNotePromptRequest, CoupleResponse, InviteResponse, NotePromptKindResponse,
+    NotePromptsResponse, RedeemRequest, UpdateCoupleRequest,
 };
 use crate::modules::couples::presentation::handlers as couples;
 use crate::modules::partner_notes::presentation::dto::{
@@ -53,7 +54,9 @@ use crate::shared::health;
         couples::create_invite,
         couples::redeem_invite,
         couples::update_couple,
-        couples::unlink
+        couples::unlink,
+        couples::list_note_prompts,
+        couples::answer_note_prompt
     ),
     components(schemas(
         ErrorResponse,
@@ -76,7 +79,10 @@ use crate::shared::health;
         CoupleResponse,
         InviteResponse,
         RedeemRequest,
-        UpdateCoupleRequest
+        UpdateCoupleRequest,
+        NotePromptsResponse,
+        NotePromptKindResponse,
+        AnswerNotePromptRequest
     )),
     modifiers(&BearerAuth)
 )]

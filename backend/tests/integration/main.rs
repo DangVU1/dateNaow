@@ -8,6 +8,7 @@ mod auth_refresh_logout;
 mod auth_register_login;
 mod auth_session_races;
 mod couples_link;
+mod couples_unlink_prompts;
 mod errors;
 mod health;
 mod me_and_admin;

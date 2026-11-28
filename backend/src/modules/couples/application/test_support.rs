@@ -73,6 +73,9 @@ pub enum Call {
     Redeem(Uuid),
     SetAnniversary(Uuid, Option<NaiveDate>),
     Unlink(Uuid),
+    ListPrompts(Uuid),
+    DeletePrompt(Uuid, NotePromptKind),
+    RefreshNotes(Uuid),
     PartnerOf(Uuid),
 }
 
@@ -84,6 +87,10 @@ pub struct FakeCouples {
     invite: Mutex<Option<OpenInvite>>,
     /// Errors `replace_invite` returns, one per call, before it succeeds.
     replace_errors: Mutex<VecDeque<CoupleRepoError>>,
+    /// Pending note prompts of every user, in insertion order.
+    prompts: Mutex<Vec<(Uuid, NotePromptKind)>>,
+    /// Users whose notes, birthday and wishes `refresh_notes` deleted.
+    wiped: Mutex<Vec<Uuid>>,
     calls: Mutex<Vec<Call>>,
 }
 
@@ -107,6 +114,31 @@ impl FakeCouples {
             .lock()
             .expect("errors mutex")
             .extend(errors);
+    }
+
+    pub fn add_prompt(&self, user_id: Uuid, kind: NotePromptKind) {
+        self.prompts
+            .lock()
+            .expect("prompts mutex")
+            .push((user_id, kind));
+    }
+
+    /// Pending prompts of every user.
+    pub fn prompts(&self) -> Vec<(Uuid, NotePromptKind)> {
+        self.prompts.lock().expect("prompts mutex").clone()
+    }
+
+    /// Users whose data `refresh_notes` deleted, in call order.
+    pub fn wiped(&self) -> Vec<Uuid> {
+        self.wiped.lock().expect("wiped mutex").clone()
+    }
+
+    /// Removes the prompt; `false` when it was not pending.
+    fn take_prompt(&self, user_id: Uuid, kind: NotePromptKind) -> bool {
+        let mut prompts = self.prompts.lock().expect("prompts mutex");
+        let before = prompts.len();
+        prompts.retain(|prompt| *prompt != (user_id, kind));
+        prompts.len() < before
     }
 
     pub fn calls(&self) -> Vec<Call> {
@@ -204,16 +236,34 @@ impl CoupleRepository for Arc<FakeCouples> {
         Ok(self.couple.lock().expect("couple mutex").take().is_some())
     }
 
-    async fn list_prompts(&self, _user_id: Uuid) -> Result<Vec<NotePromptKind>, CoupleRepoError> {
-        Ok(Vec::new())
+    async fn list_prompts(&self, user_id: Uuid) -> Result<Vec<NotePromptKind>, CoupleRepoError> {
+        self.log(Call::ListPrompts(user_id));
+        let mut kinds: Vec<NotePromptKind> = self
+            .prompts()
+            .into_iter()
+            .filter(|(id, _)| *id == user_id)
+            .map(|(_, kind)| kind)
+            .collect();
+        kinds.sort_by_key(|kind| *kind != NotePromptKind::Refresh);
+        Ok(kinds)
     }
 
     async fn delete_prompt(
         &self,
-        _user_id: Uuid,
-        _kind: NotePromptKind,
+        user_id: Uuid,
+        kind: NotePromptKind,
     ) -> Result<bool, CoupleRepoError> {
-        Ok(false)
+        self.log(Call::DeletePrompt(user_id, kind));
+        Ok(self.take_prompt(user_id, kind))
+    }
+
+    async fn refresh_notes(&self, user_id: Uuid) -> Result<bool, CoupleRepoError> {
+        self.log(Call::RefreshNotes(user_id));
+        if !self.take_prompt(user_id, NotePromptKind::Refresh) {
+            return Ok(false);
+        }
+        self.wiped.lock().expect("wiped mutex").push(user_id);
+        Ok(true)
     }
 
     async fn partner_of(&self, user_id: Uuid) -> Result<Option<(Uuid, Uuid)>, CoupleRepoError> {

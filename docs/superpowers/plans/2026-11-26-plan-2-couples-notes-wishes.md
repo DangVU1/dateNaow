@@ -676,7 +676,7 @@ async fn linked_partner_gets_only_own_wishes_and_404_on_others(pool: PgPool)  //
     - `refresh` + `false`, `update` + `true`/`false`: chỉ xóa câu hỏi. (`update` + `true` thì frontend mở trang "Về người ấy", có link tới trang mong muốn, P25.)
   - Comment `// Plan 4: also delete this user's suggestion history here (roadmap).` ngay tại transaction.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // unit
@@ -693,10 +693,10 @@ async fn refresh_is_atomic_when_a_delete_fails(pool: PgPool)   // dùng transact
 async fn unrecognized_entries_survive_refresh(pool: PgPool)
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare`.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(couples): ask to refresh or update notes after unlinking or relinking`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
+- [x] **Step 3:** Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare`.
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
+- [x] **Step 5: Commit:** `feat(couples): ask to refresh or update notes after unlinking or relinking`
 
 ---
 

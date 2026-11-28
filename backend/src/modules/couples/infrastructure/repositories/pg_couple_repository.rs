@@ -1,6 +1,8 @@
 //! PostgreSQL implementation of `CoupleRepository`. All SQL for the
 //! `couples`, `couple_members`, `couple_invites` and `note_prompts` tables
-//! lives here. Every write runs in one transaction.
+//! lives here. Every write runs in one transaction. "Refresh notes" also
+//! deletes rows of `partner_notes` and `wishes` through those modules'
+//! `*_in_tx` functions (P29).
 //!
 //! Concurrency (plan 2, Review Focus #3): `redeem` locks the `users` rows of
 //! both the inviter and the redeemer (`FOR NO KEY UPDATE`, lower id first)
@@ -33,6 +35,7 @@ use crate::modules::couples::domain::{
     RedeemError,
 };
 use crate::modules::users::domain::Email;
+use crate::modules::{partner_notes, wishes};
 
 /// Any invite ever created has a unique code.
 const UQ_INVITES_CODE: &str = "uq_couple_invites_code";
@@ -141,6 +144,47 @@ async fn lock_users(conn: &mut PgConnection, a: Uuid, b: Uuid) -> Result<(), Cou
             .map_err(database)?;
     }
     Ok(())
+}
+
+/// The "refresh notes" step on a transaction the caller controls (P25, P29):
+/// deletes the user's "refresh" prompt and, only if it was pending, the
+/// user's partner notes, partner birthday and wishes. Returns whether the
+/// prompt was pending. Run it inside a transaction: if any delete fails, the
+/// caller's rollback restores everything, prompt included.
+///
+/// The prompt is deleted first and gates the wipe: a concurrent call for the
+/// same user waits on the prompt row and then deletes nothing, so a double
+/// "yes" cannot wipe data written after the first one. Locks no `users` row
+/// and touches no couple table, so the lock-order rule is kept.
+///
+/// If an unlink runs at the same time, its `ON CONFLICT DO NOTHING` insert
+/// can still see the old "refresh" row being deleted here, so no new
+/// "refresh" prompt is left. Accepted: this refresh has just wiped all of
+/// the user's notes and wishes anyway.
+pub async fn refresh_notes_in_tx(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+) -> Result<bool, CoupleRepoError> {
+    let deleted = sqlx::query!(
+        "DELETE FROM note_prompts WHERE user_id = $1 AND kind = 'refresh'",
+        user_id,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(database)?;
+    if deleted.rows_affected() == 0 {
+        return Ok(false);
+    }
+    // The other modules' errors are boxed as a storage error, whose `Debug`
+    // prints only the `Display` chain, never row values.
+    partner_notes::infrastructure::delete_all_for_author_in_tx(conn, user_id)
+        .await
+        .map_err(|error| CoupleRepoError::Database(Box::new(error)))?;
+    wishes::infrastructure::delete_all_for_owner_in_tx(conn, user_id)
+        .await
+        .map_err(|error| CoupleRepoError::Database(Box::new(error)))?;
+    // Plan 4: also delete this user's suggestion history here (roadmap).
+    Ok(true)
 }
 
 impl CoupleRepository for PgCoupleRepository {
@@ -437,6 +481,13 @@ impl CoupleRepository for PgCoupleRepository {
         .await
         .map_err(database)?;
         Ok(deleted.rows_affected() > 0)
+    }
+
+    async fn refresh_notes(&self, user_id: Uuid) -> Result<bool, CoupleRepoError> {
+        let mut tx = self.pool.begin().await.map_err(database)?;
+        let refreshed = refresh_notes_in_tx(&mut tx, user_id).await?;
+        tx.commit().await.map_err(database)?;
+        Ok(refreshed)
     }
 
     async fn partner_of(&self, user_id: Uuid) -> Result<Option<(Uuid, Uuid)>, CoupleRepoError> {

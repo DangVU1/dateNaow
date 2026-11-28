@@ -1,18 +1,23 @@
-//! HTTP handlers for `/api/v1/couple`. Thin: extract, delegate, shape the
-//! response. The user is always the one of the access token
-//! (`CurrentUser`), never an id from the client.
+//! HTTP handlers for `/api/v1/couple` and `/api/v1/note-prompts`. Thin:
+//! extract, delegate, shape the response. The user is always the one of the
+//! access token (`CurrentUser`), never an id from the client.
 
 use axum::Json;
-use axum::extract::State;
+use axum::extract::rejection::PathRejection;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
 
 use crate::modules::auth::presentation::extractors::CurrentUser;
+use crate::modules::couples::application::answer_note_prompt::AnswerNotePromptCommand;
 use crate::modules::couples::application::create_invite::CreateInviteCommand;
 use crate::modules::couples::application::get_my_couple::GetMyCoupleQuery;
+use crate::modules::couples::application::list_note_prompts::ListNotePromptsQuery;
 use crate::modules::couples::application::redeem_invite::RedeemInviteCommand;
 use crate::modules::couples::application::unlink::UnlinkCommand;
+use crate::modules::couples::domain::NotePromptKind;
 use crate::modules::couples::presentation::dto::{
-    CoupleResponse, InviteResponse, RedeemRequest, UpdateCoupleRequest,
+    AnswerNotePromptRequest, CoupleResponse, InviteResponse, NotePromptsResponse, RedeemRequest,
+    UpdateCoupleRequest,
 };
 use crate::shared::client_ip::ClientIp;
 use crate::shared::error::{ApiError, ErrorResponse};
@@ -146,6 +151,67 @@ pub async fn unlink(
         .couples
         .unlink
         .execute(UnlinkCommand { actor })
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/note-prompts",
+    tag = "couples",
+    security(("bearer_auth" = [])),
+    responses(
+        (status = 200, description = "The user's pending note questions, `refresh` first; `[]` when none", body = NotePromptsResponse),
+        (status = 401, description = "`unauthorized`", body = ErrorResponse),
+    )
+)]
+pub async fn list_note_prompts(
+    State(state): State<AppState>,
+    CurrentUser(actor): CurrentUser,
+) -> Result<Json<NotePromptsResponse>, ApiError> {
+    let prompts = state
+        .couples
+        .list_note_prompts
+        .execute(ListNotePromptsQuery { actor })
+        .await?;
+    Ok(Json(prompts.into()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/note-prompts/{kind}/answer",
+    tag = "couples",
+    security(("bearer_auth" = [])),
+    params(("kind" = String, Path, description = "`refresh` or `update`")),
+    request_body = AnswerNotePromptRequest,
+    responses(
+        (status = 204, description = "Answered. `refresh` with `accept: true` permanently deleted the user's own partner notes, partner birthday and wishes; every other answer only removed the question"),
+        (status = 400, description = "`invalid_json`: malformed JSON, missing or non-boolean `accept`, or unknown field", body = ErrorResponse),
+        (status = 401, description = "`unauthorized`", body = ErrorResponse),
+        (status = 404, description = "`not_found`: unknown `kind`, or no such question is pending (nothing is deleted)", body = ErrorResponse),
+    )
+)]
+pub async fn answer_note_prompt(
+    State(state): State<AppState>,
+    CurrentUser(actor): CurrentUser,
+    path: Result<Path<String>, PathRejection>,
+    body: Result<ValidatedJson<AnswerNotePromptRequest>, ApiError>,
+) -> Result<StatusCode, ApiError> {
+    // An unknown kind is 404 like an unknown route, whatever the body; only
+    // then is a body rejection (400) surfaced.
+    let kind = path
+        .ok()
+        .and_then(|Path(raw)| raw.parse::<NotePromptKind>().ok())
+        .ok_or(ApiError::NotFound)?;
+    let ValidatedJson(request) = body?;
+    state
+        .couples
+        .answer_note_prompt
+        .execute(AnswerNotePromptCommand {
+            actor,
+            kind,
+            accept: request.accept,
+        })
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

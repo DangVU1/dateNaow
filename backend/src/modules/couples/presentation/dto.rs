@@ -1,7 +1,8 @@
-//! Request and response shapes for `/api/v1/couple`. A linked user sees only
-//! the partner's email, the link date and the anniversary: never the
-//! partner's gender or any other module's data (P24). None of these types
-//! derive `Debug`, so an invite code cannot end up in a log by accident.
+//! Request and response shapes for `/api/v1/couple` and
+//! `/api/v1/note-prompts`. A linked user sees only the partner's email, the
+//! link date and the anniversary: never the partner's gender or any other
+//! module's data (P24). None of these types derive `Debug`, so an invite
+//! code cannot end up in a log by accident.
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -10,7 +11,7 @@ use validator::Validate;
 
 use crate::modules::couples::application::get_my_couple::MyCouple;
 use crate::modules::couples::application::update_anniversary::UpdateAnniversaryCommand;
-use crate::modules::couples::domain::{CoupleView, OpenInvite};
+use crate::modules::couples::domain::{CoupleView, NotePromptKind, OpenInvite};
 use crate::shared::actor::Actor;
 use crate::shared::error::{ApiError, FieldErrors};
 use crate::shared::extract::double_option;
@@ -127,6 +128,52 @@ impl UpdateCoupleRequest {
             anniversary_on,
         })
     }
+}
+
+/// One of the cat's questions about the user's notes (P25).
+#[derive(Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum NotePromptKindResponse {
+    /// After unlinking: start over with notes and wishes?
+    Refresh,
+    /// After linking again: update notes and wishes?
+    Update,
+}
+
+impl From<NotePromptKind> for NotePromptKindResponse {
+    fn from(kind: NotePromptKind) -> Self {
+        match kind {
+            NotePromptKind::Refresh => Self::Refresh,
+            NotePromptKind::Update => Self::Update,
+        }
+    }
+}
+
+/// Body of `GET /api/v1/note-prompts`.
+#[derive(Serialize, ToSchema)]
+pub struct NotePromptsResponse {
+    /// The signed-in user's pending questions, `refresh` first; empty when
+    /// there are none.
+    #[schema(example = json!(["refresh", "update"]))]
+    pub prompts: Vec<NotePromptKindResponse>,
+}
+
+impl From<Vec<NotePromptKind>> for NotePromptsResponse {
+    fn from(kinds: Vec<NotePromptKind>) -> Self {
+        Self {
+            prompts: kinds.into_iter().map(Into::into).collect(),
+        }
+    }
+}
+
+/// Body of `POST /api/v1/note-prompts/{kind}/answer`.
+#[derive(Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AnswerNotePromptRequest {
+    /// "Có" (`true`) or "Không" (`false`). `true` to `refresh` permanently
+    /// deletes the user's partner notes, partner birthday and wishes; the
+    /// frontend asks for a second confirmation first (P25).
+    pub accept: bool,
 }
 
 #[cfg(test)]

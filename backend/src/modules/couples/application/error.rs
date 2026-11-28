@@ -30,6 +30,9 @@ pub enum CouplesError {
     /// The actor is not in an active couple.
     #[error("user is not linked")]
     NotLinked,
+    /// The actor has no pending note prompt of the answered kind (P25).
+    #[error("no pending note prompt")]
+    NoPendingPrompt,
     /// Too many redeem attempts (P14).
     #[error("rate limited, retry after {retry_after_secs}s")]
     RateLimited { retry_after_secs: u64 },
@@ -59,6 +62,7 @@ impl fmt::Debug for CouplesError {
             Self::Validation(fields) => f.debug_tuple("Validation").field(fields).finish(),
             Self::AlreadyLinked => f.write_str("AlreadyLinked"),
             Self::NotLinked => f.write_str("NotLinked"),
+            Self::NoPendingPrompt => f.write_str("NoPendingPrompt"),
             Self::RateLimited { retry_after_secs } => f
                 .debug_struct("RateLimited")
                 .field("retry_after_secs", retry_after_secs)
@@ -116,6 +120,7 @@ impl From<CouplesError> for ApiError {
             CouplesError::Validation(fields) => Self::Validation(fields),
             CouplesError::AlreadyLinked => Self::Conflict("already_linked"),
             CouplesError::NotLinked => Self::NotFound,
+            CouplesError::NoPendingPrompt => Self::NotFound,
             CouplesError::RateLimited { retry_after_secs } => {
                 Self::RateLimited { retry_after_secs }
             }
@@ -164,6 +169,7 @@ mod tests {
             ),
             (CouplesError::AlreadyLinked, 409, "already_linked"),
             (CouplesError::NotLinked, 404, "not_found"),
+            (CouplesError::NoPendingPrompt, 404, "not_found"),
             (
                 CouplesError::RateLimited {
                     retry_after_secs: 3600,
