@@ -878,7 +878,7 @@ test('with ?from=update shows a link to the wish list')
 - **Một** ô một dòng (`<input>`, `maxLength=200`), placeholder "Ví dụ: Dạo này mệt quá, rất muốn có hộp nến thơm tầm 300k", Enter hoặc "Lưu" để lưu ngay; không có bước xem trước và không có trường nào khác (spec §2, §6.4).
 - Mỗi dòng có "Sửa" và "Xóa" như trang ghi chú. `limit_reached`: "Bạn đã có 100 mong muốn rồi. Xóa bớt rồi thêm nhé." Trống: "Chưa có mong muốn nào. Bạn muốn được tặng gì?"
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:**
 
 ```tsx
 test('the add form has exactly one text input')
@@ -887,8 +887,8 @@ test('edits and deletes a wish')
 test('shows the limit_reached message')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
-- [ ] **Step 3: Commit:** `feat(frontend): add one-line wish list page`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
+- [x] **Step 3: Commit:** `feat(frontend): add one-line wish list page`
 
 ---
 
