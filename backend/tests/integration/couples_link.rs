@@ -1,8 +1,9 @@
-//! Couples: invite codes, linking and unlinking (plan 2, Task 6: repository
-//! level). The API tests of Task 7 are added to this file later.
+//! Couples: invite codes, linking and unlinking. The first part tests the
+//! repository (plan 2, Task 6), the second the API (Task 7).
 
 use std::time::Duration as StdDuration;
 
+use axum::http::StatusCode;
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use sqlx::postgres::PgPoolOptions;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -14,6 +15,9 @@ use datenaow::modules::couples::domain::{
 use datenaow::modules::couples::infrastructure::PgCoupleRepository;
 use datenaow::modules::users::domain::{Email, NewUser, UserRepository};
 use datenaow::modules::users::infrastructure::PgUserRepository;
+use serde_json::{Value, json};
+
+use crate::common::{TestApp, TestRequest, TestResponse};
 
 const LOCK_WAIT_TIMEOUT: StdDuration = StdDuration::from_secs(10);
 
@@ -745,4 +749,592 @@ async fn set_anniversary_after_unlink_is_none(pool: PgPool) {
         .await
         .expect("read couple");
     assert_eq!(stored, None);
+}
+
+// ---------------------------------------------------------------------------
+// API (plan 2, Task 7)
+// ---------------------------------------------------------------------------
+
+const PASSWORD: &str = "correct horse battery";
+const COUPLE: &str = "/api/v1/couple";
+const INVITES: &str = "/api/v1/couple/invites";
+const REDEEM: &str = "/api/v1/couple/redeem";
+
+/// Registers `email` and returns its access token.
+async fn token_for(app: &TestApp, email: &str) -> String {
+    let res = app.register(email, PASSWORD).await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.text);
+    res.body["access_token"]
+        .as_str()
+        .expect("access_token is a string")
+        .to_owned()
+}
+
+/// Signs `email` in again (after the fake clock moved past the access token
+/// lifetime) and returns a fresh access token.
+async fn sign_in(app: &TestApp, email: &str) -> String {
+    let res = app
+        .post("/api/v1/auth/login")
+        .json(&json!({ "email": email, "password": PASSWORD }))
+        .send()
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    res.body["access_token"]
+        .as_str()
+        .expect("access_token is a string")
+        .to_owned()
+}
+
+async fn api_user_id(app: &TestApp, token: &str) -> Uuid {
+    let res = app.get("/api/v1/me").bearer(token).send().await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    res.body["id"]
+        .as_str()
+        .expect("id is a string")
+        .parse()
+        .expect("id is a UUID")
+}
+
+async fn status(app: &TestApp, token: &str) -> TestResponse {
+    let res = app.get(COUPLE).bearer(token).send().await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    res
+}
+
+/// `POST /couple/invites`; returns the code.
+async fn api_invite(app: &TestApp, token: &str) -> String {
+    let res = app.post(INVITES).bearer(token).send().await;
+    assert_eq!(res.status, StatusCode::CREATED, "{}", res.text);
+    res.body["code"].as_str().expect("code").to_owned()
+}
+
+fn redeem_request(app: &TestApp, token: &str, code: &str) -> TestRequest {
+    app.post(REDEEM)
+        .bearer(token)
+        .json(&json!({ "code": code }))
+}
+
+async fn redeem(app: &TestApp, token: &str, code: &str) -> TestResponse {
+    redeem_request(app, token, code).send().await
+}
+
+fn assert_code_error(res: &TestResponse, code: &str) {
+    assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{}", res.text);
+    assert_eq!(
+        res.body["error"]["fields"],
+        json!({ "code": [code] }),
+        "{}",
+        res.text
+    );
+}
+
+fn assert_error(res: &TestResponse, status: StatusCode, code: &str) {
+    assert_eq!(res.status, status, "{}", res.text);
+    assert_eq!(res.body["error"]["code"], code, "{}", res.text);
+}
+
+fn keys(value: &Value) -> Vec<&str> {
+    let mut keys: Vec<&str> = value
+        .as_object()
+        .expect("JSON object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    keys
+}
+
+fn assert_linked_with(res: &TestResponse, partner_email: &str) {
+    assert_eq!(
+        keys(&res.body),
+        ["anniversary_on", "linked_at", "partner_email", "status"],
+        "{}",
+        res.text
+    );
+    assert_eq!(res.body["status"], "linked");
+    assert_eq!(res.body["partner_email"], partner_email);
+}
+
+#[sqlx::test]
+async fn a_creates_code_b_redeems_both_see_linked_status(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let an = token_for(&app, "an@example.com").await;
+    let bo = token_for(&app, "bo@example.com").await;
+
+    let code = api_invite(&app, &an).await;
+    let linked = redeem(&app, &bo, &code).await;
+    assert_eq!(linked.status, StatusCode::CREATED, "{}", linked.text);
+    assert_linked_with(&linked, "an@example.com");
+    assert_eq!(linked.body["linked_at"], "2026-11-25T09:00:00Z");
+    assert_eq!(linked.body["anniversary_on"], Value::Null);
+
+    assert_linked_with(&status(&app, &an).await, "bo@example.com");
+    assert_linked_with(&status(&app, &bo).await, "an@example.com");
+    assert_eq!(couple_count(&pool).await, 1);
+
+    // The used code cannot link anyone else.
+    let chi = token_for(&app, "chi@example.com").await;
+    assert_code_error(&redeem(&app, &chi, &code).await, "invalid_or_expired");
+}
+
+#[sqlx::test]
+async fn status_shows_open_invite_and_its_link(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let an = token_for(&app, "an@example.com").await;
+
+    let single = status(&app, &an).await;
+    assert_eq!(single.body, json!({ "status": "single", "invite": null }));
+
+    let created = app.post(INVITES).bearer(&an).send().await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    assert_eq!(keys(&created.body), ["code", "expires_at", "link"]);
+    let code = created.body["code"].as_str().expect("code").to_owned();
+    InviteCode::from_stored(&code).expect("canonical MEO-XXXXXX");
+    assert_eq!(
+        created.body["link"],
+        format!("http://localhost:5173/link?code={code}")
+    );
+    assert_eq!(created.body["expires_at"], "2026-11-26T09:00:00Z");
+
+    let shown = status(&app, &an).await;
+    assert_eq!(keys(&shown.body), ["invite", "status"]);
+    assert_eq!(shown.body["status"], "single");
+    assert_eq!(shown.body["invite"], created.body);
+
+    // A new code replaces the old one, which stops working.
+    let newer = api_invite(&app, &an).await;
+    assert_ne!(newer, code);
+    assert_eq!(status(&app, &an).await.body["invite"]["code"], newer);
+    let bo = token_for(&app, "bo@example.com").await;
+    assert_code_error(&redeem(&app, &bo, &code).await, "invalid_or_expired");
+
+    // After 24 hours the code is gone from the status and cannot be used.
+    app.clock.advance(Duration::hours(24));
+    let an = sign_in(&app, "an@example.com").await;
+    let bo = sign_in(&app, "bo@example.com").await;
+    assert_eq!(
+        status(&app, &an).await.body,
+        json!({ "status": "single", "invite": null })
+    );
+    assert_code_error(&redeem(&app, &bo, &newer).await, "invalid_or_expired");
+}
+
+#[sqlx::test]
+async fn redeem_accepts_code_typed_loosely(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let an = token_for(&app, "an@example.com").await;
+    let bo = token_for(&app, "bo@example.com").await;
+
+    let code = api_invite(&app, &an).await;
+    let body = code.strip_prefix("MEO-").expect("prefix").to_lowercase();
+    let loose = format!("meo {}-{}", &body[..3], &body[3..]);
+    let linked = redeem(&app, &bo, &loose).await;
+    assert_eq!(linked.status, StatusCode::CREATED, "{}", linked.text);
+    assert_linked_with(&linked, "an@example.com");
+}
+
+#[sqlx::test]
+async fn redeem_error_codes_for_invalid_own_and_already_linked(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let an = token_for(&app, "an@example.com").await;
+    let bo = token_for(&app, "bo@example.com").await;
+    let chi = token_for(&app, "chi@example.com").await;
+
+    // Not a code, or too long to be one.
+    let too_long = "7".repeat(65);
+    for garbage in ["xin chào", "MEO-7K3QX0", "", too_long.as_str()] {
+        assert_code_error(&redeem(&app, &bo, garbage).await, "invalid_format");
+    }
+    // Well formed but unknown.
+    assert_code_error(&redeem(&app, &bo, "MEO-7K3QXD").await, "invalid_or_expired");
+
+    let an_code = api_invite(&app, &an).await;
+    assert_code_error(&redeem(&app, &an, &an_code).await, "own_code");
+
+    let linked = redeem(&app, &bo, &an_code).await;
+    assert_eq!(linked.status, StatusCode::CREATED, "{}", linked.text);
+
+    // Bo is linked now: redeeming Chi's code and opening a code both fail.
+    let chi_code = api_invite(&app, &chi).await;
+    assert_error(
+        &redeem(&app, &bo, &chi_code).await,
+        StatusCode::CONFLICT,
+        "already_linked",
+    );
+    for token in [&an, &bo] {
+        assert_error(
+            &app.post(INVITES).bearer(token).send().await,
+            StatusCode::CONFLICT,
+            "already_linked",
+        );
+    }
+    // The failed redeem left Chi's code open.
+    assert_eq!(status(&app, &chi).await.body["invite"]["code"], chi_code);
+
+    // A missing `code` is malformed JSON.
+    let missing = app.post(REDEEM).bearer(&bo).json(&json!({})).send().await;
+    assert_error(&missing, StatusCode::BAD_REQUEST, "invalid_json");
+}
+
+#[sqlx::test]
+async fn eleventh_redeem_in_an_hour_is_rate_limited(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let an = token_for(&app, "an@example.com").await;
+    let bo = token_for(&app, "bo@example.com").await;
+    let chi = token_for(&app, "chi@example.com").await;
+    let code = api_invite(&app, &an).await;
+
+    for _ in 0..10 {
+        assert_code_error(&redeem(&app, &bo, "rác").await, "invalid_format");
+    }
+    // The 11th attempt is refused even with a valid code.
+    let limited = redeem(&app, &bo, &code).await;
+    assert_error(&limited, StatusCode::TOO_MANY_REQUESTS, "rate_limited");
+    assert_eq!(
+        limited.headers.get("retry-after").map(|v| v.as_bytes()),
+        Some(&b"3600"[..])
+    );
+    assert_eq!(status(&app, &bo).await.body["status"], "single");
+
+    // The limit is per account: Chi, from the same address, still can.
+    let linked = redeem(&app, &chi, &code).await;
+    assert_eq!(linked.status, StatusCode::CREATED, "{}", linked.text);
+
+    // An hour later Bo may try again.
+    app.clock.advance(Duration::minutes(61));
+    let bo = sign_in(&app, "bo@example.com").await;
+    assert_code_error(&redeem(&app, &bo, "rác").await, "invalid_format");
+}
+
+#[sqlx::test]
+async fn thirty_first_redeem_from_one_ip_is_rate_limited(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let mut tokens = Vec::new();
+    for i in 0..4 {
+        tokens.push(token_for(&app, &format!("u{i}@example.com")).await);
+    }
+    // 3 accounts x 10 attempts = 30 from one address.
+    for token in &tokens[..3] {
+        for _ in 0..10 {
+            assert_code_error(&redeem(&app, token, "rác").await, "invalid_format");
+        }
+    }
+    let limited = redeem(&app, &tokens[3], "rác").await;
+    assert_error(&limited, StatusCode::TOO_MANY_REQUESTS, "rate_limited");
+}
+
+/// Holds the `users` rows of `ids` so redeems that need them wait, sends
+/// `requests` concurrently, releases the rows once all of them wait, and
+/// returns the responses in order.
+async fn run_while_users_locked(
+    pool: &PgPool,
+    ids: &[Uuid],
+    requests: Vec<TestRequest>,
+) -> Vec<TestResponse> {
+    let mut gate = pool.begin().await.expect("begin gate");
+    sqlx::query("SELECT 1 FROM users WHERE id = ANY($1) FOR UPDATE")
+        .bind(ids)
+        .execute(&mut *gate)
+        .await
+        .expect("lock users");
+    // `#[sqlx::test]` pools hold at most 5 connections: the gate, one per
+    // waiting redeem transaction and the `pg_stat_activity` poller. More
+    // than 3 requests would starve the poller and time out.
+    assert!(
+        requests.len() <= 3,
+        "the test pool fits at most 3 concurrent redeems"
+    );
+    let waiters = i64::try_from(requests.len()).expect("few requests");
+    let handles: Vec<_> = requests
+        .into_iter()
+        .map(|request| tokio::spawn(request.send()))
+        .collect();
+    wait_for_lock_waiters(pool, waiters).await;
+    gate.commit().await.expect("release gate");
+    let mut responses = Vec::new();
+    for handle in handles {
+        responses.push(handle.await.expect("request task runs"));
+    }
+    responses
+}
+
+/// Exactly one 201 and, for the others, 422 `invalid_or_expired`.
+fn assert_one_link_others_invalid(responses: &[TestResponse]) {
+    let created = responses
+        .iter()
+        .filter(|res| res.status == StatusCode::CREATED)
+        .count();
+    assert_eq!(created, 1, "{responses:?}");
+    for res in responses
+        .iter()
+        .filter(|res| res.status != StatusCode::CREATED)
+    {
+        assert_code_error(res, "invalid_or_expired");
+    }
+}
+
+#[sqlx::test]
+async fn concurrent_redeems_of_one_code_create_one_couple(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let an = token_for(&app, "an@example.com").await;
+    let bo = token_for(&app, "bo@example.com").await;
+    let chi = token_for(&app, "chi@example.com").await;
+    let an_id = api_user_id(&app, &an).await;
+    let code = api_invite(&app, &an).await;
+
+    let responses = run_while_users_locked(
+        &pool,
+        &[an_id],
+        vec![
+            redeem_request(&app, &bo, &code),
+            redeem_request(&app, &chi, &code),
+        ],
+    )
+    .await;
+    assert_one_link_others_invalid(&responses);
+    assert_eq!(couple_count(&pool).await, 1);
+    assert_eq!(status(&app, &an).await.body["status"], "linked");
+}
+
+#[sqlx::test]
+async fn crossed_redeems_create_one_couple(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let an = token_for(&app, "an@example.com").await;
+    let bo = token_for(&app, "bo@example.com").await;
+    let an_id = api_user_id(&app, &an).await;
+    let bo_id = api_user_id(&app, &bo).await;
+    let an_code = api_invite(&app, &an).await;
+    let bo_code = api_invite(&app, &bo).await;
+
+    // An enters Bo's code while Bo enters An's.
+    let responses = run_while_users_locked(
+        &pool,
+        &[an_id, bo_id],
+        vec![
+            redeem_request(&app, &an, &bo_code),
+            redeem_request(&app, &bo, &an_code),
+        ],
+    )
+    .await;
+    assert_one_link_others_invalid(&responses);
+    assert_eq!(couple_count(&pool).await, 1);
+    assert_linked_with(&status(&app, &an).await, "bo@example.com");
+    assert_linked_with(&status(&app, &bo).await, "an@example.com");
+}
+
+#[sqlx::test]
+async fn either_partner_can_set_and_clear_anniversary(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let an = token_for(&app, "an@example.com").await;
+    let bo = token_for(&app, "bo@example.com").await;
+    app.link(&an, &bo).await;
+
+    let set = app
+        .patch(COUPLE)
+        .bearer(&an)
+        .json(&json!({ "anniversary_on": "2024-02-14" }))
+        .send()
+        .await;
+    assert_eq!(set.status, StatusCode::OK, "{}", set.text);
+    assert_linked_with(&set, "bo@example.com");
+    assert_eq!(set.body["anniversary_on"], "2024-02-14");
+    assert_eq!(status(&app, &bo).await.body["anniversary_on"], "2024-02-14");
+
+    // The test clock is 2026-11-25 in Vietnam: today and 1950-01-01 are
+    // fine, tomorrow and 1949-12-31 are not.
+    for (date, ok) in [
+        ("2026-11-25", true),
+        ("2026-11-26", false),
+        ("1950-01-01", true),
+        ("1949-12-31", false),
+    ] {
+        let res = app
+            .patch(COUPLE)
+            .bearer(&bo)
+            .json(&json!({ "anniversary_on": date }))
+            .send()
+            .await;
+        if ok {
+            assert_eq!(res.status, StatusCode::OK, "{date}: {}", res.text);
+            assert_eq!(res.body["anniversary_on"], date);
+        } else {
+            assert_eq!(res.status, StatusCode::UNPROCESSABLE_ENTITY, "{date}");
+            assert_eq!(
+                res.body["error"]["fields"],
+                json!({ "anniversary_on": ["out_of_range"] })
+            );
+        }
+    }
+
+    let cleared = app
+        .patch(COUPLE)
+        .bearer(&bo)
+        .json(&json!({ "anniversary_on": null }))
+        .send()
+        .await;
+    assert_eq!(cleared.status, StatusCode::OK, "{}", cleared.text);
+    assert_eq!(cleared.body["anniversary_on"], Value::Null);
+    assert_eq!(status(&app, &an).await.body["anniversary_on"], Value::Null);
+
+    // Missing field, malformed date, unknown field.
+    let missing = app.patch(COUPLE).bearer(&an).json(&json!({})).send().await;
+    assert_eq!(missing.status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert_eq!(
+        missing.body["error"]["fields"],
+        json!({ "anniversary_on": ["required"] })
+    );
+    for body in [
+        json!({ "anniversary_on": "14/02/2024" }),
+        json!({ "anniversary_on": "2024-02-30" }),
+        json!({ "anniversary_on": null, "partner_id": "x" }),
+    ] {
+        let res = app.patch(COUPLE).bearer(&an).json(&body).send().await;
+        assert_error(&res, StatusCode::BAD_REQUEST, "invalid_json");
+    }
+
+    // A single user has no couple to change.
+    let chi = token_for(&app, "chi@example.com").await;
+    let single = app
+        .patch(COUPLE)
+        .bearer(&chi)
+        .json(&json!({ "anniversary_on": "2024-02-14" }))
+        .send()
+        .await;
+    assert_error(&single, StatusCode::NOT_FOUND, "not_found");
+}
+
+#[sqlx::test]
+async fn either_partner_can_unlink_and_both_become_single(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let an = token_for(&app, "an@example.com").await;
+    let bo = token_for(&app, "bo@example.com").await;
+    app.link(&an, &bo).await;
+
+    let unlinked = app.delete(COUPLE).bearer(&bo).send().await;
+    assert_eq!(unlinked.status, StatusCode::NO_CONTENT, "{}", unlinked.text);
+    for token in [&an, &bo] {
+        assert_eq!(
+            status(&app, token).await.body,
+            json!({ "status": "single", "invite": null })
+        );
+        assert_error(
+            &app.delete(COUPLE).bearer(token).send().await,
+            StatusCode::NOT_FOUND,
+            "not_found",
+        );
+    }
+
+    // They can link again, the other way round.
+    app.link(&bo, &an).await;
+    assert_linked_with(&status(&app, &an).await, "bo@example.com");
+}
+
+#[sqlx::test]
+async fn couple_response_never_contains_gender(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let an = token_for(&app, "an@example.com").await;
+    let bo = token_for(&app, "bo@example.com").await;
+    for (token, gender) in [(&an, "female"), (&bo, "prefer_not_to_say")] {
+        let res = app
+            .patch("/api/v1/me")
+            .bearer(token)
+            .json(&json!({ "gender": gender }))
+            .send()
+            .await;
+        assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    }
+    app.link(&an, &bo).await;
+
+    for (token, partner_gender) in [(&an, "prefer_not_to_say"), (&bo, "female")] {
+        let res = status(&app, token).await;
+        assert!(!res.text.contains("gender"), "{}", res.text);
+        assert!(!res.text.contains(partner_gender), "{}", res.text);
+        assert_eq!(
+            keys(&res.body),
+            ["anniversary_on", "linked_at", "partner_email", "status"]
+        );
+    }
+}
+
+#[sqlx::test]
+async fn routes_require_token_and_are_no_store(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let an = token_for(&app, "an@example.com").await;
+    let date = json!({ "anniversary_on": "2024-02-14" });
+    let code = json!({ "code": "MEO-7K3QXD" });
+
+    let anonymous = [
+        app.get(COUPLE).send().await,
+        app.post(INVITES).send().await,
+        app.post(REDEEM).json(&code).send().await,
+        app.patch(COUPLE).json(&date).send().await,
+        app.delete(COUPLE).send().await,
+        // A bad token is no better than none.
+        app.get(COUPLE).bearer("not-a-jwt").send().await,
+    ];
+    for res in &anonymous {
+        assert_error(res, StatusCode::UNAUTHORIZED, "unauthorized");
+    }
+
+    let signed_in = [
+        app.get(COUPLE).bearer(&an).send().await,
+        app.post(INVITES).bearer(&an).send().await,
+        app.post(REDEEM).bearer(&an).json(&code).send().await, // 422
+        app.patch(COUPLE).bearer(&an).json(&date).send().await, // 404
+        app.delete(COUPLE).bearer(&an).send().await,           // 404
+    ];
+    for res in anonymous.iter().chain(signed_in.iter()) {
+        assert_eq!(
+            res.headers.get("cache-control").map(|v| v.as_bytes()),
+            Some(&b"no-store"[..]),
+            "status {}: {}",
+            res.status,
+            res.text
+        );
+    }
+}
+
+#[sqlx::test]
+async fn openapi_documents_couples(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    for (path, method) in [
+        (COUPLE, "get"),
+        (COUPLE, "patch"),
+        (COUPLE, "delete"),
+        (INVITES, "post"),
+        (REDEEM, "post"),
+    ] {
+        assert!(
+            res.body["paths"][path][method].is_object(),
+            "missing {method} {path}"
+        );
+    }
+    // Nullable fields are still always present.
+    let variants = res.body["components"]["schemas"]["CoupleResponse"]["oneOf"]
+        .as_array()
+        .expect("CoupleResponse is a oneOf");
+    for (status, field) in [("single", "invite"), ("linked", "anniversary_on")] {
+        let variant = variants
+            .iter()
+            .find(|v| v["properties"]["status"]["enum"] == json!([status]))
+            .unwrap_or_else(|| panic!("no {status} variant: {variants:?}"));
+        let required = variant["required"].as_array().expect("required list");
+        assert!(required.contains(&json!(field)), "{status}: {required:?}");
+        assert!(
+            required.contains(&json!("status")),
+            "{status}: {required:?}"
+        );
+    }
+    for schema in [
+        "CoupleResponse",
+        "InviteResponse",
+        "RedeemRequest",
+        "UpdateCoupleRequest",
+    ] {
+        assert!(
+            res.body["components"]["schemas"][schema].is_object(),
+            "{schema} missing"
+        );
+    }
 }

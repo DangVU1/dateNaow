@@ -1,8 +1,7 @@
 //! "Về người ấy": private partner notes and the partner's birthday (plan 2,
 //! Task 4). Only the author ever sees them (spec §6.3, P23).
 //!
-//! The "linked partner" case over HTTP needs the couples tables (Task 6); it
-//! is tested in Task 7. Here the partner is covered at the use-case level.
+//! The linked partner is linked through the couples API (`TestApp::link`).
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -576,4 +575,56 @@ async fn nfd_note_is_stored_as_nfc(pool: PgPool) {
         .await
         .expect("read body");
     assert_eq!(stored, nfc);
+}
+
+#[sqlx::test]
+async fn linked_partner_cannot_list_update_or_delete_notes(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let an = token_for(&app, "an@example.com").await;
+    let bo = token_for(&app, "bo@example.com").await;
+    let an_id = user_id(&app, &an).await;
+
+    let note = create_note(&app, &an, "Bí mật của An về Bình: thích hoa hướng dương").await;
+    assert_eq!(note.status, StatusCode::CREATED, "{}", note.text);
+    let id = note.body["id"].as_str().expect("id").to_owned();
+    let birthday = app
+        .put(BIRTHDAY)
+        .bearer(&an)
+        .json(&json!({ "day": 29, "month": 11, "year": 1999 }))
+        .send()
+        .await;
+    assert_eq!(birthday.status, StatusCode::OK, "{}", birthday.text);
+
+    app.link(&an, &bo).await;
+
+    let listed = list(&app, &bo).await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.text);
+    assert_eq!(listed.body["notes"], json!([]));
+    assert_eq!(listed.body["birthday"], Value::Null);
+    assert!(!listed.text.contains("Bí mật"), "{}", listed.text);
+
+    let patched = app
+        .patch(&note_path(&id))
+        .bearer(&bo)
+        .json(&json!({ "body": "đã bị sửa" }))
+        .send()
+        .await;
+    assert_not_found(&patched);
+    assert!(!patched.text.contains("Bí mật"), "{}", patched.text);
+    assert_not_found(&app.delete(&note_path(&id)).bearer(&bo).send().await);
+    // Bo clearing "their" birthday leaves An's alone.
+    let cleared = app.delete(BIRTHDAY).bearer(&bo).send().await;
+    assert_eq!(cleared.status, StatusCode::NO_CONTENT);
+
+    // The couple page shows Bo nothing of An's notes either.
+    let couple = app.get("/api/v1/couple").bearer(&bo).send().await;
+    assert_eq!(couple.body["status"], "linked", "{}", couple.text);
+    assert!(!couple.text.contains("Bí mật"), "{}", couple.text);
+
+    assert_eq!(
+        bodies(&list(&app, &an).await),
+        ["Bí mật của An về Bình: thích hoa hướng dương"]
+    );
+    assert_eq!(stored_notes(&pool, an_id).await, 1);
+    assert_eq!(stored_birthdays(&pool, an_id).await, 1);
 }

@@ -630,7 +630,7 @@ async fn database_rejects_second_active_membership(pool: PgPool)       // INSERT
 
   `link` = `{APP_BASE_URL}/link?code=MEO-XXXXXX`. Phản hồi không bao giờ có giới tính hay bất kỳ dữ liệu nào của module khác (P24).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // unit (repo giả, FakeClock)
@@ -654,10 +654,10 @@ async fn linked_partner_cannot_list_update_or_delete_notes(pool: PgPool)      //
 async fn linked_partner_gets_only_own_wishes_and_404_on_others(pool: PgPool)  // trong tests/integration/wishes.rs
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare`.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(couples): add invite, redeem, anniversary and unlink api`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
+- [x] **Step 3:** Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare`.
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
+- [x] **Step 5: Commit:** `feat(couples): add invite, redeem, anniversary and unlink api`
 
 ---
 

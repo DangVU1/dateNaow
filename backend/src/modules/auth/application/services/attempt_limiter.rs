@@ -1,5 +1,5 @@
 //! Attempt limits for sign-in, password-reset requests (P5, as amended by
-//! DECISIONS #13) and sign-up (#17).
+//! DECISIONS #13), sign-up (#17) and invite-code redeems (P14, #19).
 //!
 //! Sign-up has a single counter per IP. Sign-in and reset requests have three
 //! counters: one per (email, IP) pair, one per IP and one global counter per
@@ -87,6 +87,21 @@ pub const RESET_PER_EMAIL: LimitPolicy = LimitPolicy {
 /// one address can create.
 pub const REGISTER_PER_IP: LimitPolicy = LimitPolicy {
     max: 10,
+    window: Duration::minutes(60),
+};
+
+/// Action prefix of the invite-code redeem counter keys
+/// (`couple_redeem:user:...`, `couple_redeem:ip:...`).
+pub const COUPLE_REDEEM_ACTION: &str = "couple_redeem";
+/// Invite-code redeems: 10 attempts per signed-in account in an hour (P14).
+pub const COUPLE_REDEEM_PER_USER: LimitPolicy = LimitPolicy {
+    max: 10,
+    window: Duration::minutes(60),
+};
+/// Invite-code redeems: 30 attempts per IP address (IPv6: per /64) in an
+/// hour (P14).
+pub const COUPLE_REDEEM_PER_IP: LimitPolicy = LimitPolicy {
+    max: 30,
     window: Duration::minutes(60),
 };
 
@@ -450,6 +465,9 @@ mod tests {
         assert_eq!(minutes(RESET_PER_IP), (10, 60));
         assert_eq!(minutes(RESET_PER_EMAIL), (10, 60));
         assert_eq!(minutes(REGISTER_PER_IP), (10, 60));
+        assert_eq!(minutes(COUPLE_REDEEM_PER_USER), (10, 60));
+        assert_eq!(minutes(COUPLE_REDEEM_PER_IP), (30, 60));
+        assert_eq!(COUPLE_REDEEM_ACTION, "couple_redeem");
         for policy in [
             LOGIN_PER_PAIR,
             LOGIN_PER_IP,
@@ -458,6 +476,8 @@ mod tests {
             RESET_PER_IP,
             RESET_PER_EMAIL,
             REGISTER_PER_IP,
+            COUPLE_REDEEM_PER_USER,
+            COUPLE_REDEEM_PER_IP,
         ] {
             assert!(policy.window <= PRUNE_AFTER);
         }

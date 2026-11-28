@@ -15,7 +15,7 @@ use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetReques
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::{Level, Span};
 
-use crate::modules::{auth, partner_notes, users, wishes};
+use crate::modules::{auth, couples, partner_notes, users, wishes};
 use crate::shared::error::ApiError;
 use crate::shared::{health, openapi};
 use crate::state::AppState;
@@ -34,6 +34,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(users::presentation::routes().layer(middleware::map_response(no_store)))
         .merge(partner_notes::presentation::routes().layer(middleware::map_response(no_store)))
         .merge(wishes::presentation::routes().layer(middleware::map_response(no_store)))
+        .merge(couples::presentation::routes().layer(middleware::map_response(no_store)))
         // Unknown paths under /api/v1 answer with the JSON envelope.
         .fallback(|| async { ApiError::NotFound })
         // So does a known path with the wrong method (#17); axum keeps the

@@ -1,8 +1,7 @@
 //! "Kho mong muốn": the private one-line wish list (plan 2, Task 5). Only the
 //! owner ever sees a wish (spec §6.4, P23).
 //!
-//! The "linked partner" case over HTTP needs the couples tables (Task 6); it
-//! is tested in Task 7. Here the partner is covered at the use-case level.
+//! The linked partner is linked through the couples API (`TestApp::link`).
 
 use axum::http::StatusCode;
 use serde_json::{Value, json};
@@ -536,4 +535,46 @@ async fn nfd_wish_is_stored_as_nfc(pool: PgPool) {
         .await
         .expect("read body");
     assert_eq!(stored, nfc);
+}
+
+#[sqlx::test]
+async fn linked_partner_gets_only_own_wishes_and_404_on_others(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let an = token_for(&app, "an@example.com").await;
+    let bo = token_for(&app, "bo@example.com").await;
+    let an_id = user_id(&app, &an).await;
+
+    let an_wish = create_wish(&app, &an, "Bí mật của An: muốn nến thơm").await;
+    assert_eq!(an_wish.status, StatusCode::CREATED, "{}", an_wish.text);
+    let an_wish_id = id_of(&an_wish);
+
+    app.link(&an, &bo).await;
+
+    let bo_wish = create_wish(&app, &bo, "Bình muốn tai nghe").await;
+    assert_eq!(bo_wish.status, StatusCode::CREATED, "{}", bo_wish.text);
+
+    let listed = list(&app, &bo).await;
+    assert_eq!(listed.status, StatusCode::OK, "{}", listed.text);
+    assert_eq!(bodies(&listed), ["Bình muốn tai nghe"]);
+    assert!(!listed.text.contains("Bí mật"), "{}", listed.text);
+
+    let patched = app
+        .patch(&wish_path(&an_wish_id))
+        .bearer(&bo)
+        .json(&json!({ "body": "đã bị sửa" }))
+        .send()
+        .await;
+    assert_not_found(&patched);
+    assert!(!patched.text.contains("Bí mật"), "{}", patched.text);
+    assert_not_found(&app.delete(&wish_path(&an_wish_id)).bearer(&bo).send().await);
+
+    let couple = app.get("/api/v1/couple").bearer(&bo).send().await;
+    assert_eq!(couple.body["status"], "linked", "{}", couple.text);
+    assert!(!couple.text.contains("Bí mật"), "{}", couple.text);
+
+    assert_eq!(
+        bodies(&list(&app, &an).await),
+        ["Bí mật của An: muốn nến thơm"]
+    );
+    assert_eq!(stored_wishes(&pool, an_id).await, 1);
 }

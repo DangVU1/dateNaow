@@ -19,6 +19,13 @@ use crate::modules::auth::application::services::{
 use crate::modules::auth::infrastructure::{
     PgAttemptRepository, PgPasswordResetRepository, PgRefreshTokenRepository,
 };
+use crate::modules::couples::application::create_invite::CreateInviteHandler;
+use crate::modules::couples::application::get_my_couple::GetMyCoupleHandler;
+use crate::modules::couples::application::get_partner::GetPartnerHandler;
+use crate::modules::couples::application::redeem_invite::RedeemInviteHandler;
+use crate::modules::couples::application::unlink::UnlinkHandler;
+use crate::modules::couples::application::update_anniversary::UpdateAnniversaryHandler;
+use crate::modules::couples::infrastructure::PgCoupleRepository;
 use crate::modules::partner_notes::application::clear_partner_birthday::ClearPartnerBirthdayHandler;
 use crate::modules::partner_notes::application::create_partner_note::CreatePartnerNoteHandler;
 use crate::modules::partner_notes::application::delete_partner_note::DeletePartnerNoteHandler;
@@ -88,6 +95,14 @@ pub type DeleteWish = DeleteWishHandler<PgWishRepository>;
 pub type GetAnalyzedWishes =
     GetAnalyzedWishesHandler<PgWishRepository, PgKeywordRepository, PgUnrecognizedRepository>;
 
+pub type GetMyCouple = GetMyCoupleHandler<PgCoupleRepository>;
+pub type CreateInvite = CreateInviteHandler<PgCoupleRepository>;
+pub type RedeemInvite = RedeemInviteHandler<PgCoupleRepository, PgAttemptRepository>;
+pub type UpdateAnniversary = UpdateAnniversaryHandler<PgCoupleRepository>;
+pub type Unlink = UnlinkHandler<PgCoupleRepository>;
+/// Internal only (no HTTP route): used by date plans and gift suggestions.
+pub type GetPartner = GetPartnerHandler<PgCoupleRepository>;
+
 /// The auth use cases, each shared behind an `Arc`.
 #[derive(Clone)]
 pub struct AuthHandlers {
@@ -155,6 +170,32 @@ impl WishesHandlers {
     }
 }
 
+/// The couples use cases, each shared behind an `Arc`.
+#[derive(Clone)]
+pub struct CouplesHandlers {
+    pub get_my_couple: Arc<GetMyCouple>,
+    pub create_invite: Arc<CreateInvite>,
+    pub redeem: Arc<RedeemInvite>,
+    pub update_anniversary: Arc<UpdateAnniversary>,
+    pub unlink: Arc<Unlink>,
+    pub get_partner: Arc<GetPartner>,
+}
+
+impl CouplesHandlers {
+    fn new(db: &PgPool, clock: &Arc<dyn Clock>) -> Self {
+        let repo = || PgCoupleRepository::new(db.clone());
+        let limiter = AttemptLimiter::new(PgAttemptRepository::new(db.clone()), clock.clone());
+        Self {
+            get_my_couple: Arc::new(GetMyCoupleHandler::new(repo(), clock.clone())),
+            create_invite: Arc::new(CreateInviteHandler::new(repo(), clock.clone())),
+            redeem: Arc::new(RedeemInviteHandler::new(repo(), limiter, clock.clone())),
+            update_anniversary: Arc::new(UpdateAnniversaryHandler::new(repo(), clock.clone())),
+            unlink: Arc::new(UnlinkHandler::new(repo(), clock.clone())),
+            get_partner: Arc::new(GetPartnerHandler::new(repo())),
+        }
+    }
+}
+
 #[derive(Clone)]
 pub struct AppState {
     pub db: PgPool,
@@ -168,6 +209,7 @@ pub struct AppState {
     pub text_analysis: TextAnalysisService,
     pub partner_notes: PartnerNotesHandlers,
     pub wishes: WishesHandlers,
+    pub couples: CouplesHandlers,
 }
 
 impl AppState {
@@ -230,6 +272,7 @@ impl AppState {
         let text_analysis = TextAnalysis::new(dictionary, record_unrecognized);
         let partner_notes = PartnerNotesHandlers::new(&db, clock.clone(), &text_analysis);
         let wishes = WishesHandlers::new(&db, &text_analysis);
+        let couples = CouplesHandlers::new(&db, &clock);
         let confirm_reset = Arc::new(ConfirmPasswordResetHandler::new(
             users_repo.clone(),
             PgPasswordResetRepository::new(db.clone()),
@@ -258,6 +301,7 @@ impl AppState {
             text_analysis,
             partner_notes,
             wishes,
+            couples,
         })
     }
 }

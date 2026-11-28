@@ -261,6 +261,29 @@ impl TestApp {
             .await
     }
 
+    /// Links two signed-in users through the API: `a_token`'s user creates
+    /// an invite (`POST /api/v1/couple/invites`) and `b_token`'s user redeems
+    /// it (`POST /api/v1/couple/redeem`). Panics unless both succeed.
+    pub async fn link(&self, a_token: &str, b_token: &str) {
+        let invite = self
+            .post("/api/v1/couple/invites")
+            .bearer(a_token)
+            .send()
+            .await;
+        assert_eq!(invite.status, StatusCode::CREATED, "{}", invite.text);
+        let code = invite.body["code"]
+            .as_str()
+            .expect("code is a string")
+            .to_owned();
+        let redeemed = self
+            .post("/api/v1/couple/redeem")
+            .bearer(b_token)
+            .json(&serde_json::json!({ "code": code }))
+            .send()
+            .await;
+        assert_eq!(redeemed.status, StatusCode::CREATED, "{}", redeemed.text);
+    }
+
     fn request(&self, method: Method, path: &str) -> TestRequest {
         TestRequest {
             router: self.router.clone(),

@@ -10,6 +10,10 @@ use crate::modules::auth::presentation::dto::{
     AuthResponse, LoginRequest, PasswordResetConfirmRequest, PasswordResetRequest, RegisterRequest,
 };
 use crate::modules::auth::presentation::handlers as auth;
+use crate::modules::couples::presentation::dto::{
+    CoupleResponse, InviteResponse, RedeemRequest, UpdateCoupleRequest,
+};
+use crate::modules::couples::presentation::handlers as couples;
 use crate::modules::partner_notes::presentation::dto::{
     PartnerBirthdayResponse, PartnerNoteRequest, PartnerNoteResponse, PartnerNotesResponse,
     SetPartnerBirthdayRequest,
@@ -44,7 +48,12 @@ use crate::shared::health;
         wishes::list_wishes,
         wishes::create_wish,
         wishes::update_wish,
-        wishes::delete_wish
+        wishes::delete_wish,
+        couples::get_my_couple,
+        couples::create_invite,
+        couples::redeem_invite,
+        couples::update_couple,
+        couples::unlink
     ),
     components(schemas(
         ErrorResponse,
@@ -63,7 +72,11 @@ use crate::shared::health;
         SetPartnerBirthdayRequest,
         WishesResponse,
         WishResponse,
-        WishRequest
+        WishRequest,
+        CoupleResponse,
+        InviteResponse,
+        RedeemRequest,
+        UpdateCoupleRequest
     )),
     modifiers(&BearerAuth)
 )]
