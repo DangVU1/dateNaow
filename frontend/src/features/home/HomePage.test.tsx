@@ -1,0 +1,64 @@
+import { screen } from '@testing-library/react';
+import { refreshAccessToken } from '../../shared/api/client';
+import { setAccessToken } from '../../shared/api/tokenStore';
+import { authResponse } from '../../test/fixtures';
+import { renderApp } from '../../test/renderApp';
+
+vi.mock('../auth/api', () => ({
+  login: vi.fn(),
+  register: vi.fn(),
+  logout: vi.fn(),
+}));
+
+vi.mock('../../shared/api/client', () => ({
+  refreshAccessToken: vi.fn(),
+  onSessionExpired: vi.fn(() => () => {}),
+  waitForPendingRefresh: vi.fn(() => Promise.resolve()),
+}));
+
+beforeEach(() => {
+  setAccessToken(null);
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
+
+test('home shows links to couple, partner notes and wishes', async () => {
+  vi.mocked(refreshAccessToken).mockResolvedValue(
+    authResponse('an@example.com', 'tok-1', { role: 'user' }),
+  );
+  renderApp('/');
+
+  expect(await screen.findByRole('link', { name: 'Người ấy' })).toHaveAttribute(
+    'href',
+    '/couple',
+  );
+  expect(screen.getByRole('link', { name: 'Về người ấy' })).toHaveAttribute(
+    'href',
+    '/partner-notes',
+  );
+  expect(
+    screen.getByRole('link', { name: 'Mong muốn của mình' }),
+  ).toHaveAttribute('href', '/wishes');
+});
+
+test('home shows the admin link only to admins', async () => {
+  vi.mocked(refreshAccessToken).mockResolvedValue(
+    authResponse('an@example.com', 'tok-1', { role: 'user' }),
+  );
+  const { unmount } = renderApp('/');
+  expect(await screen.findByRole('link', { name: 'Người ấy' })).toBeVisible();
+  expect(
+    screen.queryByRole('link', { name: 'Trang quản trị' }),
+  ).not.toBeInTheDocument();
+  unmount();
+
+  vi.mocked(refreshAccessToken).mockResolvedValue(
+    authResponse('admin@example.com', 'tok-2', { role: 'admin' }),
+  );
+  renderApp('/');
+  expect(
+    await screen.findByRole('link', { name: 'Trang quản trị' }),
+  ).toHaveAttribute('href', '/admin');
+});

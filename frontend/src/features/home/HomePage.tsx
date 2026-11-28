@@ -28,9 +28,24 @@ export function HomePage() {
     <section className={styles.page}>
       <h1 className={styles.title}>Xin chào, {user?.email}</h1>
       <nav className={styles.actions}>
+        <Link to="/couple" className={styles.link}>
+          Người ấy
+        </Link>
+        <Link to="/partner-notes" className={styles.link}>
+          Về người ấy
+        </Link>
+        <Link to="/wishes" className={styles.link}>
+          Mong muốn của mình
+        </Link>
         <Link to="/settings" className={styles.link}>
           Cài đặt
         </Link>
+        {/* A courtesy only: the admin API checks the role itself. */}
+        {user?.role === 'admin' && (
+          <Link to="/admin" className={styles.link}>
+            Trang quản trị
+          </Link>
+        )}
         <Button
           variant="secondary"
           onClick={() => {

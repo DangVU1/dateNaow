@@ -795,7 +795,7 @@ async fn openapi_lists_every_plan_2_path(pool: PgPool)
   - Route mới (P27) trong `RequireAuth`: `couple`, `link`, `partner-notes`, `wishes`; trong `RequireAdmin`: `admin/keywords`, `admin/unrecognized-keywords`. Tạm render trang rỗng có tiêu đề; các task sau thay bằng trang thật.
   - `HomePage`: thêm link "Người ấy" (`/couple`), "Về người ấy" (`/partner-notes`), "Mong muốn của mình" (`/wishes`); admin thấy thêm "Trang quản trị". `AdminHomePage`: link "Từ điển từ khóa" và "Từ khóa chưa nhận ra".
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:**
 
 ```tsx
 test('home shows links to couple, partner notes and wishes')
@@ -805,8 +805,8 @@ test('/link keeps ?code through the sign-in redirect')   // anonymous → /sign-
 test('/link keeps ?code through sign-up')                // phần lớn người được mời là người mới: /sign-in → /sign-up → đăng ký → /link?code=…
 ```
 
-- [ ] **Step 2:** Chạy `npm test`: FAIL. Viết code, chạy `npm test`: PASS. Chạy lint, format:check, typecheck.
-- [ ] **Step 3: Commit:** `feat(frontend): add plan 2 api client, types and routes`
+- [x] **Step 2:** Chạy `npm test`: FAIL. Viết code, chạy `npm test`: PASS. Chạy lint, format:check, typecheck.
+- [x] **Step 3: Commit:** `feat(frontend): add plan 2 api client, types and routes`
 
 ---
 

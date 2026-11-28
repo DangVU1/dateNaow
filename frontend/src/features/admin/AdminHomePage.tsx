@@ -1,9 +1,19 @@
-// Placeholder; admin sections arrive in later plans.
+import { Link } from 'react-router';
+
 export function AdminHomePage() {
   return (
     <section>
       <h1>Trang quản trị</h1>
-      <p>Các mục quản trị sẽ có ở các bản sau.</p>
+      <nav>
+        <ul>
+          <li>
+            <Link to="/admin/keywords">Từ điển từ khóa</Link>
+          </li>
+          <li>
+            <Link to="/admin/unrecognized-keywords">Từ khóa chưa nhận ra</Link>
+          </li>
+        </ul>
+      </nav>
     </section>
   );
 }
