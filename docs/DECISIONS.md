@@ -291,3 +291,19 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** stacked cards (chosen); a real `<table>` inside a horizontally scrolling box.
 - **Rationale:** the app is mobile-first (`.claude/CLAUDE.md` §18). At 375 px a five-column table needs horizontal scrolling, while cards wrap long phrases and tags and keep every value readable.
 - **Source:** owner's choice in chat on 2026-11-28, following Claude's recommendation; found while building plan 2 Task 16.
+
+## #30 — Unrecognised phrases get random ids and day-precision timestamps (addendum to #21 P15)
+
+- **Date:** 2026-11-28
+- **Decision:** a new migration changes `unrecognized_keywords.id` from `uuidv7()` to `gen_random_uuid()` (version 4) and stores the timestamps of unrecognised phrases rounded down to the day. Existing rows are cleared, since they were dev data only. The 90-day expiry still works, now counted in whole days. A phrase below the threshold may therefore expire up to one day early. In the same review fix, adding or editing a keyword now also removes the unaccented spelling of its phrase from the unrecognised list (the dictionary already matches it); an unaccented keyword removes only itself. The request log now records the path without the query string, so admin search text (and later coordinates) never reaches the logs (P23).
+- **Options considered:** random ids and day precision (chosen); keep `uuidv7()` and accept the risk.
+- **Rationale:** the whole-branch `code-reviewer` review of plan 2 found that a `uuidv7()` id carries its creation time to the millisecond. All new phrases from one text are inserted in one statement, so they got almost the same id and the same `created_at`. An admin reading `GET /admin/unrecognized-keywords` could then tell which phrases came from one sentence and when it was written. #20 and P15 exist to prevent exactly that.
+- **Source:** owner's choice in chat on 2026-11-28, following Claude's recommendation; whole-branch review of plan 2 (Task 17).
+
+## #31 — The 3-user threshold can be gamed with extra accounts: accepted risk for v1 (addendum to #20)
+
+- **Date:** 2026-11-28
+- **Decision:** the unrecognised list is left as it is. Anyone who creates two accounts and writes phrase X with both, then sees X listed with 3 users, learns that one real person also wrote X. Watching the count over time also tells them roughly when. This is accepted for v1 and should be looked at again once the app has many users. Possible fixes then: count only accounts older than some age, or raise the threshold.
+- **Options considered:** accept and record (chosen); count only accounts at least 7 days old.
+- **Rationale:** the app has few users and admins are trusted. The list still never shows sentences or user ids, and the learner only finds out about a phrase they wrote themselves.
+- **Source:** owner's choice in chat on 2026-11-28, following Claude's recommendation; whole-branch review of plan 2 (Task 17).

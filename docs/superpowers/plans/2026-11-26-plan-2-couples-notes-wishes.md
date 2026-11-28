@@ -958,8 +958,8 @@ test('never show again adds the phrase as a stopword')
 **Files:**
 - Modify: `README.md` (biến `KEYWORD_USER_SECRET`, trang mới), `.claude/CLAUDE.md` (§0.2 trạng thái: kế hoạch 2 đã làm xong trên nhánh `feat/plan-2-couples-notes-wishes`), `docs/DECISIONS.md` (quyết định phát sinh nếu có), lộ trình (đánh dấu kế hoạch 2 đã viết chi tiết)
 
-- [ ] **Step 1:** Chạy đủ kiểm tra backend (`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo check`, `cargo test`, `cargo build`, `cargo sqlx prepare --check`) và frontend (`npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`). Kiểm tra `cargo tree -d` và `npm ls` không khác `main`. Ghi output; lệnh nào lỗi thì báo nguyên văn.
-- [ ] **Step 2: Kiểm tra tay** ở khung 375×812, với hai trình duyệt (hoặc một cửa sổ ẩn danh) cho An và Bình:
+- [x] **Step 1:** Chạy đủ kiểm tra backend (`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo check`, `cargo test`, `cargo build`, `cargo sqlx prepare --check`) và frontend (`npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`). Kiểm tra `cargo tree -d` và `npm ls` không khác `main`. Ghi output; lệnh nào lỗi thì báo nguyên văn.
+- [x] **Step 2: Kiểm tra tay** ở khung 375×812, với hai trình duyệt (hoặc một cửa sổ ẩn danh) cho An và Bình:
   1. An tạo mã, sao chép link. Bình mở link khi chưa đăng nhập → đăng nhập → thấy mã, bấm "Liên kết" → cả hai thấy email của nhau.
   2. Bình nhập ngày bắt đầu yêu nhau; An tải lại trang thấy ngày đó.
   3. An ghi mong muốn bằng câu không dấu `"mun nen thom tam 300k"` và một ghi chú; Bình không thấy gì của An ở bất kỳ trang nào.
@@ -967,9 +967,9 @@ test('never show again adds the phrase as a stopword')
   5. Bình liên kết với Chi (lần đầu của Chi): chỉ Bình thấy câu "cập nhật ghi chú".
   6. Admin thêm từ khóa mới, rồi kiểm tra bằng `cargo test` hoặc thao tác ở bước 3 rằng câu cũ được hiểu theo từ khóa mới.
   7. Ba tài khoản cùng ghi một cụm lạ; trang "Từ khóa chưa nhận ra" hiện cụm đó với 3 người. Một câu riêng của một người không hiện.
-- [ ] **Step 3:** Nhờ subagent `code-reviewer` review toàn bộ nhánh, chú trọng: mọi truy vấn ghi chú/mong muốn lọc theo người đang đăng nhập, transaction liên kết và làm mới, giới hạn nhập mã, việc không log câu của người dùng, và việc danh sách từ chưa nhận ra không thể ghép lại câu. Sửa lỗi tìm được, kèm test.
-- [ ] **Step 4: Commit** (khi được đồng ý): `docs: record plan 2 state and run instructions`
-- [ ] **Step 5:** Báo cáo chủ dự án theo mẫu global CLAUDE.md §14. Hỏi có push hoặc mở PR không, và có bắt đầu viết kế hoạch 3 không.
+- [x] **Step 3:** Nhờ subagent `code-reviewer` review toàn bộ nhánh, chú trọng: mọi truy vấn ghi chú/mong muốn lọc theo người đang đăng nhập, transaction liên kết và làm mới, giới hạn nhập mã, việc không log câu của người dùng, và việc danh sách từ chưa nhận ra không thể ghép lại câu. Sửa lỗi tìm được, kèm test.
+- [x] **Step 4: Commit** (khi được đồng ý): `docs: record plan 2 state and run instructions`
+- [x] **Step 5:** Báo cáo chủ dự án theo mẫu global CLAUDE.md §14. Hỏi có push hoặc mở PR không, và có bắt đầu viết kế hoạch 3 không.
 
 ---
 

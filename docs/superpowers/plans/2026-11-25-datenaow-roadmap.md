@@ -2,7 +2,7 @@
 
 *Ngày: 2026-11-25 · Spec: `docs/superpowers/specs/2026-11-23-datenaow-design.md` (đã duyệt) · Quyết định chia kế hoạch: `docs/DECISIONS.md` #5*
 
-Bản đầu tiên được làm qua **bốn kế hoạch nối tiếp nhau**. Mỗi kế hoạch khi xong là một phần chạy được, có test, và dùng được trên điện thoại. Lúc này chỉ kế hoạch 1 được viết chi tiết. Mỗi kế hoạch sau sẽ được viết chi tiết ngay trước khi làm, dựa trên code thật của các kế hoạch trước, rồi review và trình chủ dự án duyệt giống kế hoạch 1.
+Bản đầu tiên được làm qua **bốn kế hoạch nối tiếp nhau**. Mỗi kế hoạch khi xong là một phần chạy được, có test, và dùng được trên điện thoại. Kế hoạch 1 và kế hoạch 2 đã được viết chi tiết (kế hoạch 1 đã vào `main`; kế hoạch 2 đã làm xong trên nhánh `feat/plan-2-couples-notes-wishes`). Mỗi kế hoạch sau sẽ được viết chi tiết ngay trước khi làm, dựa trên code thật của các kế hoạch trước, rồi review và trình chủ dự án duyệt giống kế hoạch 1.
 
 Ví dụ dễ hình dung: xây nhà thì đổ móng và làm cửa ra vào trước (kế hoạch 1), xong mới vẽ chi tiết từng phòng. Lúc đó đã biết móng nằm đâu, nên bản vẽ phòng không bị lệch.
 
@@ -35,6 +35,8 @@ Thứ tự này bắt buộc. Kế hoạch 3 cần cặp đôi và thẻ sở th
   - Toàn bộ test và lint của backend và frontend đều qua.
 
 ## Kế hoạch 2: Cặp đôi, "Về người ấy", mong muốn, bộ phân tích câu
+
+**File:** `2026-11-26-plan-2-couples-notes-wishes.md` (đã viết chi tiết, đã làm xong trên nhánh `feat/plan-2-couples-notes-wishes`)
 
 - **Mục tiêu:**
   - Liên kết hai người bằng mã mời hoặc link mời, và hủy liên kết, kèm câu hỏi làm mới hoặc cập nhật ghi chú.
@@ -97,6 +99,7 @@ Thứ tự này bắt buộc. Kế hoạch 3 cần cặp đôi và thẻ sở th
 - **Module:** `gifts`, và route quản trị kho quà.
 - **Spec:** §6.7, §7.3, §7.4, phần kho quà ở §6.8.
 - **Ghi chú phụ thuộc:** spec §6.2 nói "làm mới ghi chú" khi hủy liên kết thì xóa luôn lịch sử "đã gợi ý" của cặp cũ. Kế hoạch 2 làm luồng làm mới ghi chú, nhưng đến kế hoạch 4 mới có lịch sử gợi ý. Vì vậy kế hoạch 4 phải mở rộng luồng đó để xóa cả lịch sử, kèm test.
+- **Ghi chú từ review kế hoạch 2:** `wishes::get_analyzed_wishes` (và `partner_notes::get_partner_tags`) chưa tự kiểm tra quyền; hiện chưa có route nào gọi. Khi kế hoạch 4 dùng chúng để chọn quà, use case phải nhận người tặng và tự kiểm tra người kia đúng là người ấy đang liên kết, kèm test cho chủ sở hữu, người ấy và người lạ (`.claude/CLAUDE.md` §8).
 - **Các mục §9 sẽ đề xuất trước khi viết chi tiết:**
   - tên bảng và cột;
   - bộ mẫu câu thoại của mèo;

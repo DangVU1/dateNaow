@@ -30,6 +30,20 @@ npm run dev                                 # http://localhost:5173, proxies /ap
 - Make a user an admin (PostgreSQL must be up; run from `backend/`):
   `cargo run --bin make_admin -- <email>`, then sign out and in again.
 
+Pages (open http://localhost:5173 and sign in):
+
+| Page | What it does |
+|---|---|
+| `/couple` | Invite code and link, linking, anniversary date, unlinking |
+| `/link?code=…` | Invite link; signing in keeps the code, and nothing links until "Liên kết" is pressed |
+| `/partner-notes` | "Về người ấy": private notes and the partner's birthday (only the author sees them) |
+| `/wishes` | One-line wishes (only the author sees them) |
+| `/admin/keywords` | Admin only: keyword dictionary (filter, search, add, edit, delete) |
+| `/admin/unrecognized-keywords` | Admin only: phrases written by at least 3 users that the dictionary does not know |
+
+The placeholder cat on the home page asks about refreshing or updating notes after an
+unlink or a new link.
+
 Docker Compose is for local development only. Behind its published port every client
 appears to the backend with the same IP, so the per-IP limits are shared and the
 per-(email, IP) limits act like per-email limits (one person can lock out another); a real
