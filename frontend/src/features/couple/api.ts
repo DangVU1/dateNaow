@@ -1,4 +1,6 @@
+import type { QueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../../shared/api/client';
+import { notePromptsQueryKey } from '../cat/api';
 import type {
   CoupleStatus,
   InviteDto,
@@ -38,4 +40,13 @@ export function updateAnniversary(
 /** `DELETE /couple`. */
 export function unlink(): Promise<void> {
   return apiFetch<void>('/couple', { method: 'DELETE' });
+}
+
+/**
+ * Linking or unlinking changes the couple and may queue a cat question
+ * (P25), so both are fetched again.
+ */
+export function refreshAfterLinkChange(queryClient: QueryClient): void {
+  void queryClient.invalidateQueries({ queryKey: coupleQueryKey });
+  void queryClient.invalidateQueries({ queryKey: notePromptsQueryKey });
 }

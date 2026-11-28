@@ -823,7 +823,7 @@ test('/link keeps ?code through sign-up')                // phần lớn ngườ
 - `LinkPage` (`/link?code=`): "Liên kết với người ấy bằng mã {code}?" [Liên kết] [Không, quay về]. Không tự gửi khi mở trang (P14). Đã liên kết thì hiện "Bạn đang liên kết với một người rồi." kèm link `/couple`. Thành công thì chuyển sang `/couple`.
 - `messages.ts`: `invalid_or_expired`: "Mã này không đúng, đã hết hạn hoặc đã được dùng."; `own_code`: "Đây là mã của chính bạn. Gửi mã này cho người ấy nhé."; `invalid_format`: "Mã có dạng MEO- và 6 ký tự, ví dụ MEO-7K3QXD."; `already_linked`: "Bạn đang liên kết với một người rồi."; `anniversary_on` + `out_of_range`: "Ngày này chưa hợp lệ."; 429 dùng `errorMessage` của kế hoạch 1.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi** (giả `features/couple/api` bằng `vi.mock`):
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi** (giả `features/couple/api` bằng `vi.mock`):
 
 ```tsx
 test('single user creates a code and sees code, link and expiry')
@@ -836,8 +836,8 @@ test('LinkPage does not redeem until the button is pressed')
 test('LinkPage shows already linked message for a linked user')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
-- [ ] **Step 3: Commit:** `feat(frontend): add couple linking and invite link pages`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
+- [x] **Step 3: Commit:** `feat(frontend): add couple linking and invite link pages`
 
 ---
 
