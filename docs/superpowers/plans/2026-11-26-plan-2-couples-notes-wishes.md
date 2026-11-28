@@ -852,7 +852,7 @@ test('LinkPage shows already linked message for a linked user')
 - **Ghi chú:** ô "Thêm ghi chú" (placeholder "Ví dụ: Thích đồ ngọt, dị ứng tôm"), tối đa 500 ký tự, Enter hoặc nút "Thêm" để lưu. Mỗi ghi chú có "Sửa" (sửa tại chỗ, "Lưu"/"Thôi") và "Xóa" (hỏi "Xóa ghi chú này?"). `limit_reached`: "Bạn đã có 100 ghi chú rồi. Xóa bớt rồi thêm nhé." Danh sách trống: "Chưa có ghi chú nào."
 - Không hiện thẻ hay kết quả phân tích.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:**
 
 ```tsx
 test('adds a note with Enter and shows it in the list')
@@ -863,8 +863,8 @@ test('shows the limit_reached message')
 test('with ?from=update shows a link to the wish list')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
-- [ ] **Step 3: Commit:** `feat(frontend): add partner notes page`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
+- [x] **Step 3: Commit:** `feat(frontend): add partner notes page`
 
 ---
 
