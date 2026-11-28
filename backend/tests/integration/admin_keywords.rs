@@ -755,9 +755,11 @@ async fn adding_phrase_to_dictionary_removes_it_from_unrecognized(pool: PgPool) 
     let boss = admin(&app, &pool, "boss@example.com").await;
     three_users_write(&app, "a", "muốn nến sáp ong").await;
     three_users_write(&app, "b", "muon nen sap ong").await;
+    three_users_write(&app, "c", "muốn gối ôm").await;
     let res = unrecognized(&app, &boss.token).await;
     assert!(entry(&res, "nến sáp ong").is_some(), "{}", res.text);
     assert!(entry(&res, "nen sap ong").is_some(), "{}", res.text);
+    assert!(entry(&res, "gối ôm").is_some(), "{}", res.text);
 
     let res = create(
         &app,
@@ -769,9 +771,9 @@ async fn adding_phrase_to_dictionary_removes_it_from_unrecognized(pool: PgPool) 
 
     let res = unrecognized(&app, &boss.token).await;
     assert!(entry(&res, "nến sáp ong").is_none(), "{}", res.text);
-    // Only the exact phrase leaves; the unaccented spelling stays for the
-    // admin to dismiss.
-    assert!(entry(&res, "nen sap ong").is_some(), "{}", res.text);
+    // The unaccented spelling is now recognised too, so it leaves as well.
+    assert!(entry(&res, "nen sap ong").is_none(), "{}", res.text);
+    assert!(entry(&res, "gối ôm").is_some(), "{}", res.text);
 
     // Updating a keyword to a listed phrase removes that phrase too.
     let other = create(
@@ -784,7 +786,7 @@ async fn adding_phrase_to_dictionary_removes_it_from_unrecognized(pool: PgPool) 
     let res = app
         .patch(&format!("{KEYWORDS}/{id}"))
         .bearer(&boss.token)
-        .json(&json!({ "kind": "stopword", "phrase": "nen sap ong" }))
+        .json(&json!({ "kind": "stopword", "phrase": "gối ôm" }))
         .send()
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.text);

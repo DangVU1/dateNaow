@@ -4,6 +4,7 @@
 use sqlx::PgPool;
 use uuid::Uuid;
 
+use crate::modules::text_analysis::domain::services::normalize::strip_accents;
 use crate::modules::text_analysis::domain::{
     FieldErrors, Keyword, KeywordFilter, KeywordKind, KeywordRepoError, KeywordRepository,
     NewKeyword, Phrase,
@@ -203,7 +204,13 @@ impl KeywordRepository for PgKeywordRepository {
     }
 }
 
-/// A phrase that is now in the dictionary leaves the unrecognised list (P15).
+/// A phrase that is now in the dictionary leaves the unrecognised list (P15),
+/// together with its unaccented form: the dictionary matches an accented
+/// keyword from unaccented input too (`Dictionary::find`). An unaccented
+/// keyword does not match accented input, so only the phrase itself goes.
+/// Mixed runs are not covered: teencode output keeps its marks (`dc` →
+/// `được`), so "dc nen" is recorded as `được nen`, which matches neither
+/// form and stays listed until an admin dismisses it.
 ///
 /// Known gap, harmless: a `record` that loaded the old dictionary before this
 /// commit, but writes after it and before the caller's `invalidate()`, can
@@ -214,9 +221,14 @@ async fn forget_unrecognized(
     tx: &mut sqlx::PgTransaction<'_>,
     phrase: &str,
 ) -> Result<(), KeywordRepoError> {
+    let unaccented = strip_accents(phrase);
+    let mut phrases = vec![phrase.to_owned()];
+    if unaccented != phrase {
+        phrases.push(unaccented);
+    }
     sqlx::query!(
-        "DELETE FROM unrecognized_keywords WHERE phrase = $1",
-        phrase
+        "DELETE FROM unrecognized_keywords WHERE phrase = ANY($1)",
+        &phrases
     )
     .execute(&mut **tx)
     .await

@@ -69,6 +69,8 @@ pub fn with_middleware(routes: Router<AppState>, state: AppState) -> Router {
 }
 
 /// Span for each request, carrying the request id set by `SetRequestIdLayer`.
+/// Only the path is logged: the query string can hold search text or, later,
+/// coordinates.
 fn request_span(request: &Request<Body>) -> Span {
     let request_id = request
         .headers()
@@ -79,7 +81,7 @@ fn request_span(request: &Request<Body>) -> Span {
         "request",
         request_id = %request_id,
         method = %request.method(),
-        uri = %request.uri(),
+        path = %request.uri().path(),
     )
 }
 

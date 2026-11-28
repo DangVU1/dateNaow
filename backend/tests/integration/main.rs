@@ -17,6 +17,7 @@ mod openapi;
 mod partner_notes;
 mod password_reset;
 mod privacy_sweep;
+mod request_log;
 mod text_analysis_dictionary;
 mod users_repository;
 mod wishes;

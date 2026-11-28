@@ -424,6 +424,36 @@ async fn tables_never_store_user_id_or_sentence(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn phrases_of_one_text_cannot_be_grouped_by_id_or_time(pool: PgPool) {
+    // A uuidv7 id or a precise timestamp would show which phrases were
+    // written together, i.e. come from one sentence (P15, I1).
+    let analysis = text_analysis(pool.clone());
+    analysis
+        .record_unrecognized(Uuid::from_u128(1), "CANARY muốn nến sáp ong")
+        .await;
+    let phrases = unrecognized_phrases(&pool).await;
+    assert_eq!(phrases, ["canary", "nến sáp ong"]);
+
+    let rows = sqlx::query_as::<_, (String, i32, bool)>(
+        "SELECT phrase,
+                uuid_extract_version(id)::int4,
+                created_at = date_trunc('day', created_at, 'UTC')
+         FROM unrecognized_keywords",
+    )
+    .fetch_all(&pool)
+    .await
+    .expect("read ids and timestamps");
+    assert_eq!(rows.len(), phrases.len());
+    for (phrase, version, at_midnight_utc) in rows {
+        assert_eq!(version, 4, "id of {phrase:?} must be random (v4)");
+        assert!(
+            at_midnight_utc,
+            "created_at of {phrase:?} must be day precision"
+        );
+    }
+}
+
+#[sqlx::test]
 async fn record_prunes_phrases_below_threshold_older_than_90_days(pool: PgPool) {
     let analysis = text_analysis(pool.clone());
     analysis
@@ -512,6 +542,42 @@ async fn updating_keyword_removes_matching_unrecognized_entry(pool: PgPool) {
         .expect("update");
 
     assert!(unrecognized_phrases(&pool).await.is_empty());
+}
+
+#[sqlx::test]
+async fn creating_accented_keyword_also_removes_its_unaccented_entry(pool: PgPool) {
+    // The dictionary matches an accented keyword from unaccented input too,
+    // so "goi om" is recognised once "gối ôm" exists (M1).
+    let unrecognized = PgUnrecognizedRepository::new(pool.clone());
+    let records: Vec<UnrecognizedRecord> = ["gối ôm", "goi om", "len lông cừu", "len long cuu"]
+        .into_iter()
+        .flat_map(|phrase| {
+            (1..=3u8).map(move |user| UnrecognizedRecord {
+                phrase: phrase.to_owned(),
+                user_key: [user; 32],
+            })
+        })
+        .collect();
+    unrecognized.record(&records).await.expect("record");
+    for phrase in ["gối ôm", "goi om", "len lông cừu", "len long cuu"] {
+        assert_eq!(user_count(&pool, phrase).await, 3, "{phrase}");
+    }
+
+    let repo = PgKeywordRepository::new(pool.clone());
+    repo.create(gift("gối ôm", "Gối ôm", &["dễ thương"]))
+        .await
+        .expect("create accented");
+    assert_eq!(
+        unrecognized_phrases(&pool).await,
+        ["len long cuu", "len lông cừu"]
+    );
+
+    // An unaccented keyword does not match accented input, so the accented
+    // variant stays in the list.
+    repo.create(gift("len long cuu", "Len lông cừu", &["dễ thương"]))
+        .await
+        .expect("create unaccented");
+    assert_eq!(unrecognized_phrases(&pool).await, ["len lông cừu"]);
 }
 
 #[sqlx::test]
