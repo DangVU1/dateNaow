@@ -96,13 +96,6 @@
   font-size: 0.9375rem;
 }
 
-/* Buttons use `aria-disabled` so they keep focus; look inactive like
-   `:disabled` does in Button.module.css. */
-.page button[aria-disabled='true'] {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
 .addForm,
 .editForm {
   display: flex;

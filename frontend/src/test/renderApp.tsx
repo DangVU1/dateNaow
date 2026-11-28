@@ -27,6 +27,14 @@ export function renderApp(
   return render(strictMode ? <StrictMode>{app}</StrictMode> : app);
 }
 
+/** The router state, as shown by `LocationProbe`. */
+export function currentLocationState(): unknown {
+  const raw = document
+    .querySelector('[data-testid="location"]')
+    ?.getAttribute('data-state');
+  return raw == null ? undefined : (JSON.parse(raw) as unknown);
+}
+
 /** The path (with search) the router is on, as shown by `LocationProbe`. */
 export function currentLocation(): string | null {
   return (

@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import type { CoupleStatus } from '../../shared/api/types';
 import { Button } from '../../shared/ui/Button';
 import { FormMessage } from '../../shared/ui/FormMessage';
 import { LoadingStatus } from '../../shared/ui/LoadingStatus';
@@ -9,7 +8,9 @@ import {
   getCouple,
   redeemInvite,
   refreshAfterLinkChange,
+  storeCouple,
 } from './api';
+import type { CouplePageState } from './CouplePage';
 import {
   ALREADY_LINKED_MESSAGE,
   isAlreadyLinked,
@@ -33,9 +34,11 @@ export function LinkPage() {
   const redeem = useMutation({
     mutationFn: (value: string) => redeemInvite(value),
     onSuccess: async (linked) => {
-      queryClient.setQueryData<CoupleStatus>(coupleQueryKey, linked);
+      await storeCouple(queryClient, linked);
       refreshAfterLinkChange(queryClient);
-      await navigate('/couple');
+      // The button that had focus is gone: `/couple` focuses its heading.
+      const state: CouplePageState = { focusHeading: true };
+      await navigate('/couple', { state });
     },
     onError: (err) => {
       // Reload: the page then shows the "already linked" message.
@@ -78,19 +81,21 @@ export function LinkPage() {
         <p className={styles.partner}>Liên kết với người ấy bằng mã {code}?</p>
         <FormMessage message={errorText} />
         <div className={styles.row}>
+          {/* `aria-disabled`, not `disabled`: a disabled button drops
+              focus. */}
           <Button
-            disabled={redeem.isPending}
+            aria-disabled={redeem.isPending}
             onClick={() => {
-              redeem.mutate(code);
+              if (!redeem.isPending) redeem.mutate(code);
             }}
           >
             Liên kết
           </Button>
           <Button
             variant="secondary"
-            disabled={redeem.isPending}
+            aria-disabled={redeem.isPending}
             onClick={() => {
-              void navigate('/');
+              if (!redeem.isPending) void navigate('/');
             }}
           >
             Không, quay về

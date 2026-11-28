@@ -10,6 +10,11 @@
   line-height: 1.2;
 }
 
+/* Focused from code after linking or unlinking, not by the keyboard. */
+.title:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .card {
   display: flex;
   flex-direction: column;

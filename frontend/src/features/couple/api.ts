@@ -43,6 +43,18 @@ export function unlink(): Promise<void> {
 }
 
 /**
+ * Cancels running queries on `coupleQueryKey`, then stores `next`, so an
+ * older refetch cannot overwrite it.
+ */
+export async function storeCouple(
+  queryClient: QueryClient,
+  next: CoupleStatus,
+): Promise<void> {
+  await queryClient.cancelQueries({ queryKey: coupleQueryKey });
+  queryClient.setQueryData<CoupleStatus>(coupleQueryKey, next);
+}
+
+/**
  * Linking or unlinking changes the couple and may queue a cat question
  * (P25), so both are fetched again.
  */

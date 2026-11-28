@@ -71,6 +71,10 @@ test('LinkPage does not redeem until the button is pressed', async () => {
   });
   expect(redeemInvite).toHaveBeenCalledTimes(1);
   expect(redeemInvite).toHaveBeenCalledWith('MEO-7K3QXD');
+  // The new page's heading takes focus instead of the page body.
+  expect(
+    await screen.findByRole('heading', { name: 'Người ấy' }),
+  ).toHaveFocus();
 });
 
 test('LinkPage shows already linked message for a linked user', async () => {
@@ -156,4 +160,21 @@ test('LinkPage does not echo a code that cannot be an invite code', async () => 
   expect(
     screen.queryByRole('button', { name: 'Liên kết' }),
   ).not.toBeInTheDocument();
+});
+
+test('LinkPage while redeeming, the button keeps focus and sends once', async () => {
+  vi.mocked(getCouple).mockResolvedValue({ status: 'single', invite: null });
+  vi.mocked(redeemInvite).mockReturnValue(new Promise(() => {}));
+  renderApp('/link?code=MEO-7K3QXD');
+  const user = userEvent.setup();
+  const button = await screen.findByRole('button', { name: 'Liên kết' });
+
+  await user.click(button);
+  expect(button).toHaveFocus();
+  expect(button).toHaveAttribute('aria-disabled', 'true');
+  await user.click(button);
+  await user.click(screen.getByRole('button', { name: 'Không, quay về' }));
+
+  expect(redeemInvite).toHaveBeenCalledTimes(1);
+  expect(currentLocation()).toBe('/link?code=MEO-7K3QXD');
 });

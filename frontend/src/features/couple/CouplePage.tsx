@@ -1,11 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { Link } from 'react-router';
-import type {
-  CoupleStatus,
-  InviteDto,
-  LinkedCoupleDto,
-} from '../../shared/api/types';
+import { Link, useLocation, useNavigate } from 'react-router';
+import type { InviteDto, LinkedCoupleDto } from '../../shared/api/types';
 import { Button } from '../../shared/ui/Button';
 import { FormMessage } from '../../shared/ui/FormMessage';
 import { LoadingStatus } from '../../shared/ui/LoadingStatus';
@@ -17,6 +13,7 @@ import {
   getCouple,
   redeemInvite,
   refreshAfterLinkChange,
+  storeCouple,
   unlink,
   updateAnniversary,
 } from './api';
@@ -34,20 +31,57 @@ import {
 } from './messages';
 import styles from './CouplePage.module.css';
 
+/** Router state asking `/couple` to focus its heading (after `/link`). */
+export interface CouplePageState {
+  focusHeading?: boolean;
+}
+
 export function CouplePage() {
   const query = useQuery({ queryKey: coupleQueryKey, queryFn: getCouple });
+  const heading = useRef<HTMLHeadingElement>(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const focusHeadingOnOpen =
+    (location.state as CouplePageState | null)?.focusHeading === true;
+  // Linking or unlinking removes the control that had focus; the heading
+  // takes it so it never falls back to the page body.
+  const focusHeading = () => {
+    heading.current?.focus();
+  };
+
+  useEffect(() => {
+    if (!focusHeadingOnOpen) return;
+    heading.current?.focus();
+    // Asked once: Back or reload must not move focus again.
+    void navigate(
+      {
+        pathname: location.pathname,
+        search: location.search,
+        hash: location.hash,
+      },
+      { replace: true, state: null },
+    );
+  }, [
+    focusHeadingOnOpen,
+    navigate,
+    location.pathname,
+    location.search,
+    location.hash,
+  ]);
 
   return (
     <section className={styles.page}>
-      <h1 className={styles.title}>Người ấy</h1>
+      <h1 ref={heading} tabIndex={-1} className={styles.title}>
+        Người ấy
+      </h1>
       {query.isPending ? (
         <LoadingStatus />
       ) : query.isError ? (
         <FormMessage message={anyErrorMessage(query.error)} />
       ) : query.data.status === 'linked' ? (
-        <LinkedView couple={query.data} />
+        <LinkedView couple={query.data} onUnlinked={focusHeading} />
       ) : (
-        <SingleView invite={query.data.invite} />
+        <SingleView invite={query.data.invite} onLinked={focusHeading} />
       )}
       <p>
         <Link to="/" className={styles.link}>
@@ -58,13 +92,18 @@ export function CouplePage() {
   );
 }
 
-function SingleView({ invite }: { invite: InviteDto | null }) {
+function SingleView({
+  invite,
+  onLinked,
+}: {
+  invite: InviteDto | null;
+  onLinked: () => void;
+}) {
   const queryClient = useQueryClient();
   const create = useMutation({
     mutationFn: () => createInvite(),
-    onSuccess: (created) => {
-      const next: CoupleStatus = { status: 'single', invite: created };
-      queryClient.setQueryData(coupleQueryKey, next);
+    onSuccess: async (created) => {
+      await storeCouple(queryClient, { status: 'single', invite: created });
     },
     onError: (err) => {
       // Linked from another device or by the partner: show the couple.
@@ -82,9 +121,10 @@ function SingleView({ invite }: { invite: InviteDto | null }) {
         {invite !== null && <InviteDetails key={invite.code} invite={invite} />}
         <Button
           variant={invite === null ? 'primary' : 'secondary'}
-          disabled={create.isPending}
+          // `aria-disabled`, not `disabled`: a disabled button drops focus.
+          aria-disabled={create.isPending}
           onClick={() => {
-            create.mutate();
+            if (!create.isPending) create.mutate();
           }}
         >
           Tạo mã mời
@@ -95,7 +135,7 @@ function SingleView({ invite }: { invite: InviteDto | null }) {
           }
         />
       </div>
-      <RedeemForm />
+      <RedeemForm onLinked={onLinked} />
     </>
   );
 }
@@ -133,14 +173,15 @@ function InviteDetails({ invite }: { invite: InviteDto }) {
   );
 }
 
-function RedeemForm() {
+function RedeemForm({ onLinked }: { onLinked: () => void }) {
   const queryClient = useQueryClient();
   const [code, setCode] = useState('');
   const redeem = useMutation({
     mutationFn: (code: string) => redeemInvite(code),
-    onSuccess: (linked) => {
-      queryClient.setQueryData<CoupleStatus>(coupleQueryKey, linked);
+    onSuccess: async (linked) => {
+      await storeCouple(queryClient, linked);
       refreshAfterLinkChange(queryClient);
+      onLinked();
     },
     onError: (err) => {
       if (isAlreadyLinked(err)) {
@@ -155,7 +196,7 @@ function RedeemForm() {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (redeem.isPending) return;
+    if (redeem.isPending || code.trim() === '') return;
     redeem.mutate(code);
   };
 
@@ -168,22 +209,35 @@ function RedeemForm() {
         autoComplete="off"
         autoCapitalize="characters"
         spellCheck={false}
+        readOnly={redeem.isPending}
         value={code}
         onChange={(event) => {
+          if (redeem.isPending) return;
           setCode(event.target.value);
-          redeem.reset();
+          // Only a settled error: `reset()` while pending would detach the
+          // running request and let a second one through.
+          if (redeem.isError) redeem.reset();
         }}
         error={errors.field ?? undefined}
       />
       <FormMessage message={errors.form} />
-      <Button type="submit" disabled={redeem.isPending || code.trim() === ''}>
+      <Button
+        type="submit"
+        aria-disabled={redeem.isPending || code.trim() === ''}
+      >
         Liên kết
       </Button>
     </form>
   );
 }
 
-function LinkedView({ couple }: { couple: LinkedCoupleDto }) {
+function LinkedView({
+  couple,
+  onUnlinked,
+}: {
+  couple: LinkedCoupleDto;
+  onUnlinked: () => void;
+}) {
   return (
     <>
       <div className={styles.card}>
@@ -193,7 +247,10 @@ function LinkedView({ couple }: { couple: LinkedCoupleDto }) {
         <p className={styles.note}>{linkedSinceText(couple.linked_at)}</p>
       </div>
       <AnniversaryForm saved={couple.anniversary_on} />
-      <UnlinkSection partnerEmail={couple.partner_email} />
+      <UnlinkSection
+        partnerEmail={couple.partner_email}
+        onUnlinked={onUnlinked}
+      />
     </>
   );
 }
@@ -211,8 +268,8 @@ function AnniversaryForm({ saved }: { saved: string | null }) {
   }
   const save = useMutation({
     mutationFn: (date: string | null) => updateAnniversary(date),
-    onSuccess: (linked) => {
-      queryClient.setQueryData<CoupleStatus>(coupleQueryKey, linked);
+    onSuccess: async (linked) => {
+      await storeCouple(queryClient, linked);
     },
   });
   const today = vnTodayIso();
@@ -222,11 +279,11 @@ function AnniversaryForm({ saved }: { saved: string | null }) {
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (save.isPending) return;
+    if (save.isPending || value === '') return;
     // `YYYY-MM-DD` strings compare in date order. The browser does not stop a
     // typed date after `max`, and the server checks again (P24).
     if (value > today) {
-      save.reset();
+      if (save.isError) save.reset();
       setLocalError(INVALID_DATE_MESSAGE);
       return;
     }
@@ -241,22 +298,26 @@ function AnniversaryForm({ saved }: { saved: string | null }) {
         type="date"
         min="1950-01-01"
         max={today}
+        readOnly={save.isPending}
         value={value}
         onChange={(event) => {
+          if (save.isPending) return;
           setValue(event.target.value);
           setLocalError(null);
-          save.reset();
+          if (save.isError) save.reset();
         }}
         error={error ?? undefined}
       />
       <div className={styles.row}>
-        <Button type="submit" disabled={save.isPending || value === ''}>
+        {/* `aria-disabled`, not `disabled`: a disabled button drops focus. */}
+        <Button type="submit" aria-disabled={save.isPending || value === ''}>
           Lưu
         </Button>
         <Button
           variant="secondary"
-          disabled={save.isPending || saved === null}
+          aria-disabled={save.isPending || saved === null}
           onClick={() => {
+            if (save.isPending || saved === null) return;
             setLocalError(null);
             save.mutate(null);
           }}
@@ -268,7 +329,13 @@ function AnniversaryForm({ saved }: { saved: string | null }) {
   );
 }
 
-function UnlinkSection({ partnerEmail }: { partnerEmail: string }) {
+function UnlinkSection({
+  partnerEmail,
+  onUnlinked,
+}: {
+  partnerEmail: string;
+  onUnlinked: () => void;
+}) {
   const queryClient = useQueryClient();
   const [confirming, setConfirming] = useState(false);
   const questionId = useId();
@@ -277,11 +344,11 @@ function UnlinkSection({ partnerEmail }: { partnerEmail: string }) {
   const returnFocus = useRef(false);
   const remove = useMutation({
     mutationFn: () => unlink(),
-    onSuccess: () => {
+    onSuccess: async () => {
       // Single at once, so the dialog is gone even if the refetch is slow.
-      const next: CoupleStatus = { status: 'single', invite: null };
-      queryClient.setQueryData(coupleQueryKey, next);
+      await storeCouple(queryClient, { status: 'single', invite: null });
       refreshAfterLinkChange(queryClient);
+      onUnlinked();
     },
   });
 
@@ -301,7 +368,7 @@ function UnlinkSection({ partnerEmail }: { partnerEmail: string }) {
         <Button
           variant="secondary"
           onClick={() => {
-            remove.reset();
+            if (remove.isError) remove.reset();
             setConfirming(true);
           }}
         >
@@ -327,9 +394,9 @@ function UnlinkSection({ partnerEmail }: { partnerEmail: string }) {
       />
       <div className={styles.row}>
         <Button
-          disabled={remove.isPending}
+          aria-disabled={remove.isPending}
           onClick={() => {
-            remove.mutate();
+            if (!remove.isPending) remove.mutate();
           }}
         >
           Hủy liên kết
@@ -337,8 +404,9 @@ function UnlinkSection({ partnerEmail }: { partnerEmail: string }) {
         <div ref={cancelArea} className={styles.rowItem}>
           <Button
             variant="secondary"
-            disabled={remove.isPending}
+            aria-disabled={remove.isPending}
             onClick={() => {
+              if (remove.isPending) return;
               returnFocus.current = true;
               setConfirming(false);
             }}

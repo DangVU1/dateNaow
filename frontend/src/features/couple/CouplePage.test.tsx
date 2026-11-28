@@ -6,7 +6,11 @@ import { ApiError } from '../../shared/api/errors';
 import { setAccessToken } from '../../shared/api/tokenStore';
 import type { InviteDto, LinkedCoupleDto } from '../../shared/api/types';
 import { authResponse } from '../../test/fixtures';
-import { renderApp } from '../../test/renderApp';
+import {
+  currentLocation,
+  currentLocationState,
+  renderApp,
+} from '../../test/renderApp';
 import {
   createInvite,
   getCouple,
@@ -130,6 +134,8 @@ test('entering a code links and shows the partner email', async () => {
   expect(redeemInvite).toHaveBeenCalledWith('meo 7k3qxd');
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['couple'] });
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['note-prompts'] });
+  // The form that had focus is gone: focus goes to the page heading.
+  expect(screen.getByRole('heading', { name: 'Người ấy' })).toHaveFocus();
 });
 
 test('shows the own_code, invalid_or_expired and invalid_format messages', async () => {
@@ -243,6 +249,8 @@ test('unlink asks for confirmation and only then calls the api', async () => {
   expect(unlink).toHaveBeenCalledTimes(1);
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['couple'] });
   expect(invalidate).toHaveBeenCalledWith({ queryKey: ['note-prompts'] });
+  // The dialog that had focus is gone: focus goes to the page heading.
+  expect(screen.getByRole('heading', { name: 'Người ấy' })).toHaveFocus();
 });
 
 test('after unlinking the single view shows at once, even if the refetch hangs', async () => {
@@ -329,4 +337,162 @@ test('create invite answered already_linked says so and reloads the couple', asy
   await waitFor(() => {
     expect(getCouple).toHaveBeenCalledTimes(2);
   });
+});
+
+/** A request that never answers, to test what happens while it is pending. */
+function never<T>(): Promise<T> {
+  return new Promise<T>(() => {});
+}
+
+test('while an invite is being created, the button keeps focus and sends once', async () => {
+  vi.mocked(getCouple).mockResolvedValue({ status: 'single', invite: null });
+  vi.mocked(createInvite).mockReturnValue(never());
+  renderApp('/couple');
+  const user = userEvent.setup();
+  const button = await screen.findByRole('button', { name: 'Tạo mã mời' });
+
+  await user.click(button);
+  expect(button).toHaveAttribute('aria-disabled', 'true');
+  expect(button).toHaveFocus();
+  await user.click(button);
+
+  expect(createInvite).toHaveBeenCalledTimes(1);
+});
+
+test('while a code is being redeemed, typing and submitting again do nothing', async () => {
+  vi.mocked(getCouple).mockResolvedValue({ status: 'single', invite: null });
+  vi.mocked(redeemInvite).mockReturnValue(never());
+  renderApp('/couple');
+  const user = userEvent.setup();
+  const input = await screen.findByRole('textbox', {
+    name: 'Nhập mã của người ấy',
+  });
+  const submit = screen.getByRole('button', { name: 'Liên kết' });
+
+  await user.type(input, 'MEO-7K3QXD');
+  await user.click(submit);
+  expect(submit).toHaveFocus();
+  expect(submit).toHaveAttribute('aria-disabled', 'true');
+  expect(input).toHaveAttribute('readonly');
+  await user.type(input, 'X{Enter}');
+  await user.click(submit);
+
+  expect(redeemInvite).toHaveBeenCalledTimes(1);
+  expect(input).toHaveValue('MEO-7K3QXD');
+});
+
+test('while the anniversary is saving, changing and saving again do nothing', async () => {
+  vi.mocked(getCouple).mockResolvedValue({
+    ...LINKED,
+    anniversary_on: '2025-01-01',
+  });
+  vi.mocked(updateAnniversary).mockReturnValue(never());
+  renderApp('/couple');
+  const user = userEvent.setup();
+  const input = await screen.findByLabelText('Ngày bắt đầu yêu nhau');
+  const save = screen.getByRole('button', { name: 'Lưu' });
+
+  fireEvent.change(input, { target: { value: '2025-02-14' } });
+  await user.click(save);
+  expect(save).toHaveFocus();
+  expect(input).toHaveAttribute('readonly');
+  fireEvent.change(input, { target: { value: '2025-03-08' } });
+  await user.click(save);
+  await user.click(screen.getByRole('button', { name: 'Xóa ngày' }));
+
+  expect(updateAnniversary).toHaveBeenCalledTimes(1);
+  expect(updateAnniversary).toHaveBeenCalledWith('2025-02-14');
+  expect(input).toHaveValue('2025-02-14');
+});
+
+test('clearing the anniversary keeps focus on Xóa ngày', async () => {
+  vi.mocked(getCouple)
+    .mockResolvedValueOnce({ ...LINKED, anniversary_on: '2025-01-01' })
+    .mockResolvedValue(LINKED);
+  vi.mocked(updateAnniversary).mockResolvedValue(LINKED);
+  renderApp('/couple');
+  const user = userEvent.setup();
+  const clear = await screen.findByRole('button', { name: 'Xóa ngày' });
+
+  await user.click(clear);
+
+  await waitFor(() => {
+    expect(clear).toHaveAttribute('aria-disabled', 'true');
+  });
+  expect(clear).toHaveFocus();
+  expect(updateAnniversary).toHaveBeenCalledWith(null);
+  expect(screen.getByLabelText('Ngày bắt đầu yêu nhau')).toHaveValue('');
+});
+
+test('while unlinking, the confirm button keeps focus and sends once', async () => {
+  vi.mocked(getCouple).mockResolvedValue(LINKED);
+  vi.mocked(unlink).mockReturnValue(never());
+  renderApp('/couple');
+  const user = userEvent.setup();
+
+  await user.click(await screen.findByRole('button', { name: 'Hủy liên kết' }));
+  const confirm = within(screen.getByRole('alertdialog')).getByRole('button', {
+    name: 'Hủy liên kết',
+  });
+  await user.click(confirm);
+  expect(confirm).toHaveFocus();
+  expect(confirm).toHaveAttribute('aria-disabled', 'true');
+  await user.click(confirm);
+  await user.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', {
+      name: 'Thôi',
+    }),
+  );
+
+  expect(unlink).toHaveBeenCalledTimes(1);
+  expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+});
+
+test('an empty code is never sent and the button says it is inactive', async () => {
+  vi.mocked(getCouple).mockResolvedValue({ status: 'single', invite: null });
+  renderApp('/couple');
+  const user = userEvent.setup();
+  const input = await screen.findByRole('textbox', {
+    name: 'Nhập mã của người ấy',
+  });
+  const submit = screen.getByRole('button', { name: 'Liên kết' });
+
+  expect(submit).toHaveAttribute('aria-disabled', 'true');
+  await user.click(submit);
+  await user.type(input, '   {Enter}');
+  expect(submit).toHaveAttribute('aria-disabled', 'true');
+
+  expect(redeemInvite).not.toHaveBeenCalled();
+});
+
+test('a cleared anniversary date is never sent with Lưu', async () => {
+  vi.mocked(getCouple).mockResolvedValue({
+    ...LINKED,
+    anniversary_on: '2025-01-01',
+  });
+  renderApp('/couple');
+  const user = userEvent.setup();
+  const input = await screen.findByLabelText('Ngày bắt đầu yêu nhau');
+  const save = screen.getByRole('button', { name: 'Lưu' });
+
+  fireEvent.change(input, { target: { value: '' } });
+  expect(save).toHaveAttribute('aria-disabled', 'true');
+  await user.click(save);
+
+  expect(updateAnniversary).not.toHaveBeenCalled();
+});
+
+test('focusing the heading from router state clears that state', async () => {
+  vi.mocked(getCouple).mockResolvedValue(LINKED);
+  renderApp({ pathname: '/couple', state: { focusHeading: true } });
+
+  const heading = await screen.findByRole('heading', { name: 'Người ấy' });
+  await waitFor(() => {
+    expect(heading).toHaveFocus();
+  });
+  // Back or reload must not focus it again.
+  await waitFor(() => {
+    expect(currentLocationState()).toBeNull();
+  });
+  expect(currentLocation()).toBe('/couple');
 });
