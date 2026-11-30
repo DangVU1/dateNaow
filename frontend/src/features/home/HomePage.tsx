@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { SIGN_OUT_NOT_REACHED_MESSAGE } from '../auth/messages';
 import { useAuth } from '../auth/useAuth';
 import { Button } from '../../shared/ui/Button';
+import { NotePromptCat } from '../cat/NotePromptCat';
 import { FormMessage } from '../../shared/ui/FormMessage';
 import styles from './HomePage.module.css';
 
@@ -11,6 +12,10 @@ export function HomePage() {
   const { user, signOut } = useAuth();
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const focusHeading = useCallback(() => {
+    headingRef.current?.focus();
+  }, []);
 
   const handleSignOut = async () => {
     setSigningOut(true);
@@ -26,11 +31,29 @@ export function HomePage() {
 
   return (
     <section className={styles.page}>
-      <h1 className={styles.title}>Xin chào, {user?.email}</h1>
+      {/* Focusable from code only: takes focus when the cat goes away. */}
+      <h1 ref={headingRef} tabIndex={-1} className={styles.title}>
+        Xin chào, {user?.email}
+      </h1>
       <nav className={styles.actions}>
+        <Link to="/couple" className={styles.link}>
+          Người ấy
+        </Link>
+        <Link to="/partner-notes" className={styles.link}>
+          Về người ấy
+        </Link>
+        <Link to="/wishes" className={styles.link}>
+          Mong muốn của mình
+        </Link>
         <Link to="/settings" className={styles.link}>
           Cài đặt
         </Link>
+        {/* A courtesy only: the admin API checks the role itself. */}
+        {user?.role === 'admin' && (
+          <Link to="/admin" className={styles.link}>
+            Trang quản trị
+          </Link>
+        )}
         <Button
           variant="secondary"
           onClick={() => {
@@ -42,6 +65,8 @@ export function HomePage() {
         </Button>
         <FormMessage message={error} />
       </nav>
+      {/* Only here: the cat asks about notes from the home page (P26). */}
+      <NotePromptCat onGone={focusHeading} />
     </section>
   );
 }

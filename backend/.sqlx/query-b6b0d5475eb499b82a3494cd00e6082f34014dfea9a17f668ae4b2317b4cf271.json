@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT inviter_id FROM couple_invites WHERE code = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "inviter_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "couple_invites",
+            "name": "inviter_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b6b0d5475eb499b82a3494cd00e6082f34014dfea9a17f668ae4b2317b4cf271"
+}

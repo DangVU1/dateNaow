@@ -12,7 +12,7 @@
 //! warning once per process (without the header value): it usually means the
 //! app runs behind a proxy and every client shares the proxy's address in the
 //! attempt limits. Only routes that read the client IP (sign-up, sign-in,
-//! password reset) notice the header.
+//! password reset, invite redeem) notice the header.
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::atomic::{AtomicBool, Ordering};

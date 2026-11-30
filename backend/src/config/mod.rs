@@ -13,6 +13,8 @@ const DEFAULT_REQUEST_TIMEOUT_SECS: u64 = 15;
 const DEFAULT_ACCESS_TOKEN_TTL_SECS: i64 = 900;
 /// Shortest accepted `JWT_SECRET`, in bytes (the HS256 key size).
 use crate::modules::auth::application::services::jwt::MIN_SECRET_BYTES as MIN_JWT_SECRET_BYTES;
+/// Shortest accepted `KEYWORD_USER_SECRET`, in bytes (P15).
+const MIN_KEYWORD_USER_SECRET_BYTES: usize = 32;
 /// Marker of the placeholder secrets in `.env.example`; such a secret is
 /// public, so it is refused outside plain-HTTP development.
 const PLACEHOLDER_SECRET_MARKER: &str = "change-me";
@@ -67,6 +69,11 @@ pub struct Config {
     pub smtp_from: String,
     /// Password-reset link lifetime in minutes (P6). Default 30.
     pub reset_token_ttl_mins: i64,
+    /// Key of the per-phrase user hash in the unrecognised-phrase list (P15),
+    /// at least 32 bytes. Rotating it requires
+    /// `TRUNCATE unrecognized_keywords CASCADE` in the same deploy; otherwise
+    /// old and new keys add up and one person counts twice.
+    pub keyword_user_secret: String,
 }
 
 impl Config {
@@ -100,6 +107,12 @@ impl Config {
         if jwt_secret.len() < MIN_JWT_SECRET_BYTES {
             return Err(anyhow!(
                 "JWT_SECRET must be at least {MIN_JWT_SECRET_BYTES} bytes long"
+            ));
+        }
+        let keyword_user_secret = required("KEYWORD_USER_SECRET")?;
+        if keyword_user_secret.len() < MIN_KEYWORD_USER_SECRET_BYTES {
+            return Err(anyhow!(
+                "KEYWORD_USER_SECRET must be at least {MIN_KEYWORD_USER_SECRET_BYTES} bytes long"
             ));
         }
         let access_token_ttl_secs = optional_number(
@@ -136,15 +149,21 @@ impl Config {
         // `COOKIE_SECURE=false` is only for plain-HTTP development, so any
         // other configuration must not run with the committed dev secret.
         let cookie_secure = flag("COOKIE_SECURE", true)?;
-        if cookie_secure
-            && jwt_secret
-                .to_ascii_lowercase()
-                .contains(PLACEHOLDER_SECRET_MARKER)
-        {
-            return Err(anyhow!(
-                "JWT_SECRET is the development placeholder from .env.example; \
-                 set a long random secret (COOKIE_SECURE=false is for local development only)"
-            ));
+        if cookie_secure {
+            for (key, secret) in [
+                ("JWT_SECRET", &jwt_secret),
+                ("KEYWORD_USER_SECRET", &keyword_user_secret),
+            ] {
+                if secret
+                    .to_ascii_lowercase()
+                    .contains(PLACEHOLDER_SECRET_MARKER)
+                {
+                    return Err(anyhow!(
+                        "{key} is the development placeholder from .env.example; \
+                         set a long random secret (COOKIE_SECURE=false is for local development only)"
+                    ));
+                }
+            }
         }
 
         let config = Self {
@@ -178,6 +197,7 @@ impl Config {
                     "RESET_TOKEN_TTL_MINS must be a whole number from 1 to {MAX_RESET_TOKEN_TTL_MINS}"
                 )
             })?,
+            keyword_user_secret,
         };
         // Reject parameters Argon2 would refuse now, not at the first sign-up.
         config.argon2_params()?;
@@ -256,6 +276,7 @@ impl fmt::Debug for Config {
             .field("smtp_port", &self.smtp_port)
             .field("smtp_from", &self.smtp_from)
             .field("reset_token_ttl_mins", &self.reset_token_ttl_mins)
+            .field("keyword_user_secret", &"***")
             .finish()
     }
 }
@@ -267,8 +288,10 @@ mod tests {
     use super::*;
 
     const TEST_SECRET: &str = "test-jwt-secret-that-is-at-least-32-bytes";
+    const TEST_KEYWORD_SECRET: &str = "test-keyword-user-secret-at-least-32-bytes";
 
-    /// A lookup over `pairs`, with `JWT_SECRET` set unless `pairs` sets it.
+    /// A lookup over `pairs`, with `JWT_SECRET` and `KEYWORD_USER_SECRET` set
+    /// unless `pairs` sets them.
     fn lookup_from(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
         let mut map: HashMap<String, String> = pairs
             .iter()
@@ -276,6 +299,8 @@ mod tests {
             .collect();
         map.entry("JWT_SECRET".to_owned())
             .or_insert_with(|| TEST_SECRET.to_owned());
+        map.entry("KEYWORD_USER_SECRET".to_owned())
+            .or_insert_with(|| TEST_KEYWORD_SECRET.to_owned());
         move |key| map.get(key).cloned()
     }
 
@@ -452,6 +477,67 @@ mod tests {
         .unwrap();
         assert!(!config.cookie_secure);
         assert_eq!(config.jwt_secret, PLACEHOLDER_SECRET);
+    }
+
+    #[test]
+    fn missing_keyword_user_secret_is_an_error() {
+        let err = Config::from_lookup(lookup_from(&minimal_with(&[("KEYWORD_USER_SECRET", " ")])))
+            .unwrap_err();
+        assert!(err.to_string().contains("KEYWORD_USER_SECRET"));
+    }
+
+    #[test]
+    fn keyword_user_secret_shorter_than_32_bytes_is_rejected() {
+        let short = "k".repeat(31);
+        let pairs = [
+            ("DATABASE_URL", "postgres://localhost/db"),
+            ("APP_BASE_URL", "http://localhost:5173"),
+            ("KEYWORD_USER_SECRET", short.as_str()),
+        ];
+        let err = Config::from_lookup(lookup_from(&pairs)).unwrap_err();
+        assert!(err.to_string().contains("KEYWORD_USER_SECRET"), "{err}");
+        assert!(
+            !err.to_string().contains(&short),
+            "error must not echo the secret"
+        );
+
+        let exact = "k".repeat(32);
+        let pairs = [
+            ("DATABASE_URL", "postgres://localhost/db"),
+            ("APP_BASE_URL", "http://localhost:5173"),
+            ("KEYWORD_USER_SECRET", exact.as_str()),
+        ];
+        let config = Config::from_lookup(lookup_from(&pairs)).unwrap();
+        assert_eq!(config.keyword_user_secret, exact);
+    }
+
+    const PLACEHOLDER_KEYWORD_SECRET: &str =
+        "dev-only-insecure-keyword-secret-change-me-0123456789";
+
+    #[test]
+    fn placeholder_keyword_user_secret_is_rejected_when_cookies_are_secure() {
+        let err = Config::from_lookup(lookup_from(&minimal_with(&[(
+            "KEYWORD_USER_SECRET",
+            PLACEHOLDER_KEYWORD_SECRET,
+        )])))
+        .unwrap_err();
+        assert!(err.to_string().contains("KEYWORD_USER_SECRET"), "{err}");
+        assert!(!err.to_string().contains(PLACEHOLDER_KEYWORD_SECRET));
+
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[
+            ("KEYWORD_USER_SECRET", PLACEHOLDER_KEYWORD_SECRET),
+            ("COOKIE_SECURE", "false"),
+        ])))
+        .unwrap();
+        assert_eq!(config.keyword_user_secret, PLACEHOLDER_KEYWORD_SECRET);
+    }
+
+    #[test]
+    fn debug_hides_keyword_user_secret() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[]))).unwrap();
+        let debug = format!("{config:?}");
+        assert!(!debug.contains(TEST_KEYWORD_SECRET));
+        assert!(debug.contains("keyword_user_secret: \"***\""));
     }
 
     #[test]

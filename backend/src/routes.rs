@@ -15,7 +15,7 @@ use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetReques
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::{Level, Span};
 
-use crate::modules::{auth, users};
+use crate::modules::{admin, auth, couples, partner_notes, users, wishes};
 use crate::shared::error::ApiError;
 use crate::shared::{health, openapi};
 use crate::state::AppState;
@@ -32,6 +32,10 @@ pub fn build_router(state: AppState) -> Router {
             auth::presentation::routes().layer(middleware::map_response(no_store)),
         )
         .merge(users::presentation::routes().layer(middleware::map_response(no_store)))
+        .merge(partner_notes::presentation::routes().layer(middleware::map_response(no_store)))
+        .merge(wishes::presentation::routes().layer(middleware::map_response(no_store)))
+        .merge(couples::presentation::routes().layer(middleware::map_response(no_store)))
+        .merge(admin::presentation::routes().layer(middleware::map_response(no_store)))
         // Unknown paths under /api/v1 answer with the JSON envelope.
         .fallback(|| async { ApiError::NotFound })
         // So does a known path with the wrong method (#17); axum keeps the
@@ -65,6 +69,8 @@ pub fn with_middleware(routes: Router<AppState>, state: AppState) -> Router {
 }
 
 /// Span for each request, carrying the request id set by `SetRequestIdLayer`.
+/// Only the path is logged: the query string can hold search text or, later,
+/// coordinates.
 fn request_span(request: &Request<Body>) -> Span {
     let request_id = request
         .headers()
@@ -75,7 +81,7 @@ fn request_span(request: &Request<Body>) -> Span {
         "request",
         request_id = %request_id,
         method = %request.method(),
-        uri = %request.uri(),
+        path = %request.uri().path(),
     )
 }
 

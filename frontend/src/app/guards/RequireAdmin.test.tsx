@@ -54,9 +54,13 @@ test('RequireAdmin renders admin home for an admin user', async () => {
   expect(
     await screen.findByRole('heading', { name: 'Trang quản trị' }),
   ).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Từ điển từ khóa' })).toHaveAttribute(
+    'href',
+    '/admin/keywords',
+  );
   expect(
-    screen.getByText('Các mục quản trị sẽ có ở các bản sau.'),
-  ).toBeInTheDocument();
+    screen.getByRole('link', { name: 'Từ khóa chưa nhận ra' }),
+  ).toHaveAttribute('href', '/admin/unrecognized-keywords');
 });
 
 test('RequireAdmin sends anonymous users to /sign-in first', async () => {

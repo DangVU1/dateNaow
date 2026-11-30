@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT kind FROM note_prompts WHERE user_id = $1\n               ORDER BY CASE kind WHEN 'refresh' THEN 0 ELSE 1 END",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "note_prompts",
+            "name": "kind"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a311431b639003f5001b3a5b8197e1c453b14d0502789b3c60bbeaf3d2b04b14"
+}

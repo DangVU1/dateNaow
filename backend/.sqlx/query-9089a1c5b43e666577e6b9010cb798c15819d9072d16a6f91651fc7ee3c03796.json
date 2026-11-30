@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM note_prompts WHERE user_id = ANY($1) AND kind = 'update'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9089a1c5b43e666577e6b9010cb798c15819d9072d16a6f91651fc7ee3c03796"
+}

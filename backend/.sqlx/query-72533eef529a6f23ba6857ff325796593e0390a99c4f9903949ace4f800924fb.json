@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO partner_birthdays (author_id, day, month, year)\n               VALUES ($1, $2, $3, $4)\n               ON CONFLICT (author_id) DO UPDATE\n               SET day = EXCLUDED.day, month = EXCLUDED.month, year = EXCLUDED.year,\n                   updated_at = now()",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2",
+        "Int2",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "72533eef529a6f23ba6857ff325796593e0390a99c4f9903949ace4f800924fb"
+}

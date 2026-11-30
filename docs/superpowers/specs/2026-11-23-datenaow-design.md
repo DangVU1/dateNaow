@@ -92,6 +92,7 @@ Hai câu hỏi trung tâm là "đi đâu?" và "tặng gì?". Lời đáp đư�
 ### 6.2 Liên kết hai người
 - A bấm "Liên kết người ấy" và nhận một mã ngắn, ví dụ `MEO-4827`, cùng một link. **Mã hết hạn sau 24 giờ** và chỉ dùng được một lần.
 - B nhập mã hoặc mở link là hai tài khoản thành một cặp.
+  - *Sửa đổi 2026-11-26 (`docs/DECISIONS.md` #19, #21 P14):* mã có dạng `MEO-` + 6 ký tự, ví dụ `MEO-7K3QXD`, kèm giới hạn số lần nhập mã. Mở link không tự liên kết: B phải bấm "Liên kết".
 - Liên kết **giữ nguyên vĩnh viễn** cho đến khi một người bấm hủy. Hai người không phải liên kết lại khi đăng nhập lại hay đổi thiết bị.
 - Mỗi người chỉ thuộc tối đa **một** cặp tại một thời điểm. Nếu đang thuộc một cặp thì không tạo được mã mời mới và không nhập được mã của người khác.
 - **Một người hủy là hủy liên kết.** Ghi chú của mỗi bên vẫn là của riêng người đó.
@@ -230,6 +231,7 @@ Chỉ người dùng có vai trò `admin` mới vào được. Trang quản tr�
 5. **Thiếu giá:** dùng khoảng giá trung bình của loại quà đó trong kho ý tưởng quà.
 6. Những từ có nghĩa nhưng không có trong từ điển được ghi vào **danh sách từ khóa chưa nhận ra** để quản trị viên bổ sung dần.
    - Để bảo vệ quyền riêng tư, danh sách này chỉ lưu **từng từ hoặc cụm 1-3 từ riêng lẻ, kèm số lần xuất hiện**. Không lưu câu gốc, không lưu ngữ cảnh xung quanh, không gắn với người dùng nào. Quản trị viên không bao giờ thấy được nội dung câu riêng tư của người dùng.
+   - *Sửa đổi 2026-11-26 (`docs/DECISIONS.md` #20, #21 P15):* thay "số lần xuất hiện" bằng số người khác nhau đã viết cụm. Quản trị viên chỉ thấy cụm có từ 3 người trở lên; cụm chưa đủ 3 người bị xóa sau 90 ngày.
 
 - Từ điển lưu trong cơ sở dữ liệu để quản trị viên sửa được mà không phải deploy lại. Từ điển được nạp vào bộ nhớ lúc khởi động và nạp lại khi quản trị viên sửa.
 - Từ điển ban đầu cần **vài trăm từ khóa** cho các loại quà phổ biến.

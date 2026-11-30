@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO note_prompts (user_id, kind, created_at)\n               SELECT t.user_id, 'update', $2\n               FROM unnest($1::uuid[]) AS t (user_id)\n               WHERE EXISTS (\n                   SELECT 1 FROM couple_members m\n                   WHERE m.user_id = t.user_id AND m.left_at IS NOT NULL\n               )\n               ON CONFLICT (user_id, kind) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "acf143075529615428f1a2450ac6cfc32f501b2761d4a19a183d3eba83ff92e6"
+}

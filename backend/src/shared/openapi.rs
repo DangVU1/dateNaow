@@ -10,8 +10,25 @@ use crate::modules::auth::presentation::dto::{
     AuthResponse, LoginRequest, PasswordResetConfirmRequest, PasswordResetRequest, RegisterRequest,
 };
 use crate::modules::auth::presentation::handlers as auth;
+use crate::modules::couples::presentation::dto::{
+    AnswerNotePromptRequest, CoupleResponse, InviteResponse, NotePromptKindResponse,
+    NotePromptsResponse, RedeemRequest, UpdateCoupleRequest,
+};
+use crate::modules::couples::presentation::handlers as couples;
+use crate::modules::partner_notes::presentation::dto::{
+    PartnerBirthdayResponse, PartnerNoteRequest, PartnerNoteResponse, PartnerNotesResponse,
+    SetPartnerBirthdayRequest,
+};
+use crate::modules::partner_notes::presentation::handlers as partner_notes;
+use crate::modules::text_analysis::presentation::dto::{
+    KeywordKindSchema, KeywordListResponse, KeywordRequest, KeywordResponse,
+    UnrecognizedKeywordListResponse, UnrecognizedKeywordResponse,
+};
+use crate::modules::text_analysis::presentation::handlers as admin_keywords;
 use crate::modules::users::presentation::dto::{UpdateMeRequest, UserResponse};
 use crate::modules::users::presentation::handlers as users;
+use crate::modules::wishes::presentation::dto::{WishRequest, WishResponse, WishesResponse};
+use crate::modules::wishes::presentation::handlers as wishes;
 use crate::shared::error::{ErrorBody, ErrorResponse};
 use crate::shared::health;
 
@@ -27,7 +44,30 @@ use crate::shared::health;
         auth::request_password_reset,
         auth::confirm_password_reset,
         users::get_current_user,
-        users::update_gender
+        users::update_gender,
+        partner_notes::list_partner_notes,
+        partner_notes::create_partner_note,
+        partner_notes::update_partner_note,
+        partner_notes::delete_partner_note,
+        partner_notes::set_partner_birthday,
+        partner_notes::clear_partner_birthday,
+        wishes::list_wishes,
+        wishes::create_wish,
+        wishes::update_wish,
+        wishes::delete_wish,
+        couples::get_my_couple,
+        couples::create_invite,
+        couples::redeem_invite,
+        couples::update_couple,
+        couples::unlink,
+        couples::list_note_prompts,
+        couples::answer_note_prompt,
+        admin_keywords::list_keywords,
+        admin_keywords::create_keyword,
+        admin_keywords::update_keyword,
+        admin_keywords::delete_keyword,
+        admin_keywords::list_unrecognized_keywords,
+        admin_keywords::dismiss_unrecognized_keyword
     ),
     components(schemas(
         ErrorResponse,
@@ -38,7 +78,28 @@ use crate::shared::health;
         PasswordResetConfirmRequest,
         AuthResponse,
         UserResponse,
-        UpdateMeRequest
+        UpdateMeRequest,
+        PartnerNotesResponse,
+        PartnerNoteResponse,
+        PartnerBirthdayResponse,
+        PartnerNoteRequest,
+        SetPartnerBirthdayRequest,
+        WishesResponse,
+        WishResponse,
+        WishRequest,
+        CoupleResponse,
+        InviteResponse,
+        RedeemRequest,
+        UpdateCoupleRequest,
+        NotePromptsResponse,
+        NotePromptKindResponse,
+        AnswerNotePromptRequest,
+        KeywordKindSchema,
+        KeywordListResponse,
+        KeywordResponse,
+        KeywordRequest,
+        UnrecognizedKeywordListResponse,
+        UnrecognizedKeywordResponse
     )),
     modifiers(&BearerAuth)
 )]

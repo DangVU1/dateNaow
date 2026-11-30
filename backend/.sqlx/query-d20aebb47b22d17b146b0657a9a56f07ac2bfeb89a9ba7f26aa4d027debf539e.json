@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE couples SET anniversary_on = $2\n               WHERE unlinked_at IS NULL AND id = (\n                   SELECT couple_id FROM couple_members\n                   WHERE user_id = $1 AND left_at IS NULL\n               )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d20aebb47b22d17b146b0657a9a56f07ac2bfeb89a9ba7f26aa4d027debf539e"
+}

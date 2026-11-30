@@ -67,3 +67,88 @@ async fn openapi_documents_the_sign_up_limit(pool: PgPool) {
         );
     }
 }
+
+#[sqlx::test(migrations = false)]
+async fn openapi_documents_admin_keyword_types(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    let kinds = serde_json::json!([
+        "gift",
+        "context",
+        "intensity",
+        "negation",
+        "stopword",
+        "alias"
+    ]);
+    let schemas = &res.body["components"]["schemas"];
+    assert_eq!(schemas["KeywordKind"]["enum"], kinds, "{}", res.text);
+    for schema in ["KeywordResponse", "KeywordRequest"] {
+        assert_eq!(
+            schemas[schema]["properties"]["kind"]["$ref"], "#/components/schemas/KeywordKind",
+            "{schema}"
+        );
+    }
+
+    for path in [
+        "/api/v1/admin/keywords",
+        "/api/v1/admin/unrecognized-keywords",
+    ] {
+        let params = res.body["paths"][path]["get"]["parameters"]
+            .as_array()
+            .unwrap_or_else(|| panic!("{path} has no parameters"));
+        let param = |name: &str| {
+            params
+                .iter()
+                .find(|p| p["name"] == name)
+                .unwrap_or_else(|| panic!("{path}: no `{name}` parameter"))
+        };
+        assert_eq!(param("page")["schema"]["type"], "integer", "{path}");
+        assert_eq!(param("page")["schema"]["minimum"], 1, "{path}");
+        assert_eq!(param("per_page")["schema"]["type"], "integer", "{path}");
+        assert_eq!(param("per_page")["schema"]["maximum"], 100, "{path}");
+        if path == "/api/v1/admin/keywords" {
+            let kind = &param("kind")["schema"];
+            let refers = kind["$ref"] == "#/components/schemas/KeywordKind"
+                || kind["oneOf"].as_array().is_some_and(|alts| {
+                    alts.iter()
+                        .any(|a| a["$ref"] == "#/components/schemas/KeywordKind")
+                });
+            assert!(refers, "kind param: {kind}");
+        }
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn openapi_lists_every_plan_2_path(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    for (path, method) in [
+        ("/api/v1/partner-notes", "get"),
+        ("/api/v1/partner-notes", "post"),
+        ("/api/v1/partner-notes/{id}", "patch"),
+        ("/api/v1/partner-notes/{id}", "delete"),
+        ("/api/v1/partner-notes/birthday", "put"),
+        ("/api/v1/partner-notes/birthday", "delete"),
+        ("/api/v1/wishes", "get"),
+        ("/api/v1/wishes", "post"),
+        ("/api/v1/wishes/{id}", "patch"),
+        ("/api/v1/wishes/{id}", "delete"),
+        ("/api/v1/couple", "get"),
+        ("/api/v1/couple", "patch"),
+        ("/api/v1/couple", "delete"),
+        ("/api/v1/couple/invites", "post"),
+        ("/api/v1/couple/redeem", "post"),
+        ("/api/v1/note-prompts", "get"),
+        ("/api/v1/note-prompts/{kind}/answer", "post"),
+        ("/api/v1/admin/keywords", "get"),
+        ("/api/v1/admin/keywords", "post"),
+        ("/api/v1/admin/keywords/{id}", "patch"),
+        ("/api/v1/admin/keywords/{id}", "delete"),
+        ("/api/v1/admin/unrecognized-keywords", "get"),
+        ("/api/v1/admin/unrecognized-keywords/{id}", "delete"),
+    ] {
+        assert!(
+            res.body["paths"][path][method].is_object(),
+            "missing {method} {path}"
+        );
+    }
+}

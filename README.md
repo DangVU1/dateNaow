@@ -21,10 +21,28 @@ npm ci
 npm run dev                                 # http://localhost:5173, proxies /api to :8080
 ```
 
+- Already have a `backend/.env` from before plan 2? Add the new required variable
+  `KEYWORD_USER_SECRET` (copy its line from `backend/.env.example`); the backend does not
+  start without it. To rotate it later, run `TRUNCATE unrecognized_keywords CASCADE;` in the
+  same deploy, or old and new keys add up and one person counts twice.
 - Password-reset emails arrive in Mailpit: http://localhost:8025
 - API description: http://127.0.0.1:8080/api/v1/openapi.json
 - Make a user an admin (PostgreSQL must be up; run from `backend/`):
   `cargo run --bin make_admin -- <email>`, then sign out and in again.
+
+Pages (open http://localhost:5173 and sign in):
+
+| Page | What it does |
+|---|---|
+| `/couple` | Invite code and link, linking, anniversary date, unlinking |
+| `/link?code=…` | Invite link; signing in keeps the code, and nothing links until "Liên kết" is pressed |
+| `/partner-notes` | "Về người ấy": private notes and the partner's birthday (only the author sees them) |
+| `/wishes` | One-line wishes (only the author sees them) |
+| `/admin/keywords` | Admin only: keyword dictionary (filter, search, add, edit, delete) |
+| `/admin/unrecognized-keywords` | Admin only: phrases written by at least 3 users that the dictionary does not know |
+
+The placeholder cat on the home page asks about refreshing or updating notes after an
+unlink or a new link.
 
 Docker Compose is for local development only. Behind its published port every client
 appears to the backend with the same IP, so the per-IP limits are shared and the

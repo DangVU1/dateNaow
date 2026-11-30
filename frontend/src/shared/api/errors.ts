@@ -38,6 +38,11 @@ export class ApiError extends Error {
   }
 }
 
+/** True for a 404 answer from the API. */
+export function isNotFound(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404;
+}
+
 /** Wraps an exception thrown by `fetch` itself (offline, DNS, aborted). */
 export function networkError(cause: unknown): ApiError {
   return new ApiError(0, 'network_error', NETWORK_MESSAGE, { cause });

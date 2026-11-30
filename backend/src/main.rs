@@ -32,6 +32,8 @@ async fn main() -> anyhow::Result<()> {
     let bind_addr = config.bind_addr;
     let state = AppState::new(config, db, Arc::new(SystemClock), Arc::new(mailer))
         .context("failed to build application state")?;
+    // After the migrations, so the seeded dictionary exists (P19).
+    state.text_analysis.warm_up().await;
     let router = build_router(state);
 
     let listener = tokio::net::TcpListener::bind(bind_addr)

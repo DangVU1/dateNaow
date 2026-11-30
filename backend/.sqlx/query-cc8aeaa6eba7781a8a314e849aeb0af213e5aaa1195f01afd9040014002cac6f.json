@@ -1,0 +1,92 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO keywords (kind, phrase, gift_name, tags, replacement)\n               VALUES ($1, $2, $3, $4, $5)\n               RETURNING id, kind, phrase, gift_name, tags, replacement",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "keywords",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "keywords",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "phrase",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "keywords",
+            "name": "phrase"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "gift_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "keywords",
+            "name": "gift_name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "tags",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "keywords",
+            "name": "tags"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "replacement",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "keywords",
+            "name": "replacement"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "cc8aeaa6eba7781a8a314e849aeb0af213e5aaa1195f01afd9040014002cac6f"
+}

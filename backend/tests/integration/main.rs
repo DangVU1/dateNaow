@@ -4,12 +4,20 @@
 #[path = "../common/mod.rs"]
 mod common;
 
+mod admin_keywords;
 mod auth_refresh_logout;
 mod auth_register_login;
 mod auth_session_races;
+mod couples_link;
+mod couples_unlink_prompts;
 mod errors;
 mod health;
 mod me_and_admin;
 mod openapi;
+mod partner_notes;
 mod password_reset;
+mod privacy_sweep;
+mod request_log;
+mod text_analysis_dictionary;
 mod users_repository;
+mod wishes;

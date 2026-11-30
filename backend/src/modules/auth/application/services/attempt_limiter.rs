@@ -1,5 +1,5 @@
 //! Attempt limits for sign-in, password-reset requests (P5, as amended by
-//! DECISIONS #13) and sign-up (#17).
+//! DECISIONS #13), sign-up (#17) and invite-code redeems (P14, #19).
 //!
 //! Sign-up has a single counter per IP. Sign-in and reset requests have three
 //! counters: one per (email, IP) pair, one per IP and one global counter per
@@ -27,6 +27,7 @@ use std::sync::Arc;
 
 use chrono::{DateTime, Duration, Utc};
 use sha2::{Digest, Sha256};
+use uuid::Uuid;
 
 use crate::modules::auth::application::error::AuthError;
 use crate::modules::auth::domain::{AttemptRepoError, AttemptRepository};
@@ -89,6 +90,21 @@ pub const REGISTER_PER_IP: LimitPolicy = LimitPolicy {
     window: Duration::minutes(60),
 };
 
+/// Action prefix of the invite-code redeem counter keys
+/// (`couple_redeem:user:...`, `couple_redeem:ip:...`).
+pub const COUPLE_REDEEM_ACTION: &str = "couple_redeem";
+/// Invite-code redeems: 10 attempts per signed-in account in an hour (P14).
+pub const COUPLE_REDEEM_PER_USER: LimitPolicy = LimitPolicy {
+    max: 10,
+    window: Duration::minutes(60),
+};
+/// Invite-code redeems: 30 attempts per IP address (IPv6: per /64) in an
+/// hour (P14).
+pub const COUPLE_REDEEM_PER_IP: LimitPolicy = LimitPolicy {
+    max: 30,
+    window: Duration::minutes(60),
+};
+
 /// Rows older than this are deleted on every `acquire`. Must be at least the
 /// longest policy window.
 const PRUNE_AFTER: Duration = Duration::minutes(60);
@@ -128,6 +144,15 @@ impl LimitKey {
     pub fn pair(action: &str, email: &Email, ip: IpAddr, policy: LimitPolicy) -> Self {
         Self {
             label: format!("{action}:pair:{}|{}", email.as_str(), ip_scope(ip)),
+            policy,
+        }
+    }
+
+    /// `"{action}:user:{uuid}"`, e.g. `couple_redeem:user:0193…`: a counter
+    /// per signed-in account (P29).
+    pub fn user(action: &str, user_id: Uuid, policy: LimitPolicy) -> Self {
+        Self {
+            label: format!("{action}:user:{user_id}"),
             policy,
         }
     }
@@ -440,6 +465,9 @@ mod tests {
         assert_eq!(minutes(RESET_PER_IP), (10, 60));
         assert_eq!(minutes(RESET_PER_EMAIL), (10, 60));
         assert_eq!(minutes(REGISTER_PER_IP), (10, 60));
+        assert_eq!(minutes(COUPLE_REDEEM_PER_USER), (10, 60));
+        assert_eq!(minutes(COUPLE_REDEEM_PER_IP), (30, 60));
+        assert_eq!(COUPLE_REDEEM_ACTION, "couple_redeem");
         for policy in [
             LOGIN_PER_PAIR,
             LOGIN_PER_IP,
@@ -448,6 +476,8 @@ mod tests {
             RESET_PER_IP,
             RESET_PER_EMAIL,
             REGISTER_PER_IP,
+            COUPLE_REDEEM_PER_USER,
+            COUPLE_REDEEM_PER_IP,
         ] {
             assert!(policy.window <= PRUNE_AFTER);
         }
@@ -482,6 +512,30 @@ mod tests {
         ] {
             assert_ne!(pair.hash(), different.hash(), "{}", different.label);
         }
+    }
+
+    #[test]
+    fn user_key_uses_action_and_uuid_and_is_hashed_apart_from_other_kinds() {
+        let id: Uuid = "0193a8f2-7c1e-7d4b-9a6e-1f2b3c4d5e6f".parse().unwrap();
+        let key = LimitKey::user("couple_redeem", id, REGISTER_PER_IP);
+        assert_eq!(
+            key.label,
+            "couple_redeem:user:0193a8f2-7c1e-7d4b-9a6e-1f2b3c4d5e6f"
+        );
+        let expected: [u8; 32] =
+            Sha256::digest(b"couple_redeem:user:0193a8f2-7c1e-7d4b-9a6e-1f2b3c4d5e6f").into();
+        assert_eq!(key.hash(), expected);
+        let other_id: Uuid = "0193a8f2-7c1e-7d4b-9a6e-1f2b3c4d5e70".parse().unwrap();
+        for different in [
+            LimitKey::user("login", id, REGISTER_PER_IP),
+            LimitKey::user("couple_redeem", other_id, REGISTER_PER_IP),
+            LimitKey::ip("couple_redeem", ip("203.0.113.7"), REGISTER_PER_IP),
+        ] {
+            assert_ne!(key.hash(), different.hash(), "{}", different.label);
+        }
+        let debug = format!("{key:?}");
+        assert!(!debug.contains(&id.to_string()), "{debug}");
+        assert!(debug.contains("couple_redeem:user:***"), "{debug}");
     }
 
     #[test]

@@ -1,11 +1,17 @@
 import { Route, Routes } from 'react-router';
 import { AdminHomePage } from '../features/admin/AdminHomePage';
+import { KeywordsPage } from '../features/admin/KeywordsPage';
+import { UnrecognizedKeywordsPage } from '../features/admin/UnrecognizedKeywordsPage';
 import { ForgotPasswordPage } from '../features/auth/pages/ForgotPasswordPage';
 import { ResetPasswordPage } from '../features/auth/pages/ResetPasswordPage';
 import { SignInPage } from '../features/auth/pages/SignInPage';
 import { SignUpPage } from '../features/auth/pages/SignUpPage';
+import { CouplePage } from '../features/couple/CouplePage';
+import { LinkPage } from '../features/couple/LinkPage';
 import { HomePage } from '../features/home/HomePage';
+import { PartnerNotesPage } from '../features/partner-notes/PartnerNotesPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
+import { WishesPage } from '../features/wishes/WishesPage';
 import { GuestOnly } from './guards/GuestOnly';
 import { RequireAdmin } from './guards/RequireAdmin';
 import { RequireAuth } from './guards/RequireAuth';
@@ -28,8 +34,19 @@ export function AppRoutes() {
         <Route element={<RequireAuth />}>
           <Route index element={<HomePage />} />
           <Route path="settings" element={<SettingsPage />} />
+          <Route path="couple" element={<CouplePage />} />
+          {/* An anonymous visitor signs in or signs up first; `state.from`
+              keeps `?code=` for the way back (P14). */}
+          <Route path="link" element={<LinkPage />} />
+          <Route path="partner-notes" element={<PartnerNotesPage />} />
+          <Route path="wishes" element={<WishesPage />} />
           <Route element={<RequireAdmin />}>
             <Route path="admin" element={<AdminHomePage />} />
+            <Route path="admin/keywords" element={<KeywordsPage />} />
+            <Route
+              path="admin/unrecognized-keywords"
+              element={<UnrecognizedKeywordsPage />}
+            />
           </Route>
         </Route>
         {/* Outside both guards: an unknown path never needs a session. */}
