@@ -207,8 +207,8 @@ Mỗi module theo CLAUDE.md §4.1: mỗi use case một thư mục `{mod.rs, com
 - [x] **Step 2:** (Xong 2026-12-01: mọi phiên bản và feature khớp bảng; `ws` của axum 0.8.9 kéo `tokio-tungstenite` 0.29.0, `multipart` kéo `multer` 3.0.0.) Xác nhận phiên bản: `cargo info axum@0.8.9` (có feature `ws`, `multipart`), `cargo info tower-http@0.7.1` (`fs`, `set-header`), `cargo info tokio-tungstenite@0.29.0`, `npm view @playwright/test@1.65.1 version`. Khác bảng "Phiên bản và phụ thuộc" thì dừng lại báo chủ dự án.
 - [x] **Step 3:** (Xong 2026-12-01: DECISIONS #32-#39, hai ghi chú sửa đổi trong spec §7.1, CLAUDE.md §0.2 và §2.4.) Ghi các đề xuất P31-P48 đã được duyệt và câu trả lời O4-O8 vào `docs/DECISIONS.md` (#32 trở đi), kèm mục bị sửa hoặc từ chối. Nếu O5 chọn (b) hoặc (c), thêm một dòng ghi chú vào spec §7.1 trỏ về DECISIONS. Ghi chú P33 (hỏi quyền định vị khi bấm nút) vào spec §7.1 bước 1. Sửa `.claude/CLAUDE.md` §0.2 (kế hoạch 3 đã duyệt) và §2.4 (feature mới, `tokio-tungstenite`, `@playwright/test`, theo kết quả Step 2).
 - [x] **Step 4:** (Xong 2026-12-02: subagent-driven, DECISIONS #40; chủ dự án đồng ý trước bước Commit của mọi task, push vẫn cần duyệt riêng.) Hỏi chủ dự án chọn cách thực thi (subagent-driven như #10 và #22, hay một session làm hết). Ghi lựa chọn vào DECISIONS.
-- [ ] **Step 5:** Chạy toàn bộ kiểm tra của kế hoạch 2 trên nhánh mới để có mốc xuất phát: backend và frontend phải xanh.
-- [ ] **Step 6: Commit** (khi được đồng ý): `docs: add plan 3 (places, date plans, place-picking chat)`
+- [x] **Step 5:** (Xong 2026-12-02: backend fmt, clippy, `cargo test` 630 test, `sqlx prepare --check` xanh; frontend lint, format, typecheck, 198 test, build xanh.) Chạy toàn bộ kiểm tra của kế hoạch 2 trên nhánh mới để có mốc xuất phát: backend và frontend phải xanh.
+- [x] **Step 6: Commit** (Xong 2026-12-02: `94daceb`.) (khi được đồng ý): `docs: add plan 3 (places, date plans, place-picking chat)`
 
 ---
 
@@ -249,11 +249,12 @@ Mỗi module theo CLAUDE.md §4.1: mỗi use case một thư mục `{mod.rs, com
     ```
   - Thứ tự trong `recommend`: bỏ chỗ ẩn → bán kính 5 km → ngân sách → giờ mở cửa → nếu còn dưới 3 chỗ thì làm lại từ bán kính 10 km → ngưỡng đánh giá → tính điểm → sắp xếp (điểm giảm dần, rồi gần hơn, rồi tên, rồi id) → lấy 10.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```rust
 // geo.rs
-fn haversine_ben_thanh_to_notre_dame_is_about_1_2_km()   // hai tọa độ thật, sai số ±0.1 km
+fn haversine_ben_thanh_to_notre_dame_is_about_0_8_km()   // hai tọa độ thật, sai số ±0.1 km
+//   (sửa 2026-12-02: đường chim bay giữa hai tọa độ thật là 0,82 km; con số 1,2 km cũ là quãng đường đi bộ)
 fn haversine_is_zero_for_same_point()
 fn rejects_points_outside_saigon_box_and_nan()
 fn rounds_to_two_decimals()
@@ -276,7 +277,7 @@ fn step4_filters_by_opening_hours_at_start_time_in_vietnam_time()
 fn step4_keeps_place_without_hours()
 fn step5_rating_threshold_applies_only_with_three_good_places()
 fn step5_higher_rating_wins_over_one_tag_with_default_weights()
-//   dữ liệu cố định: cùng khoảng cách và giá, 1 thẻ thích; A = 4.8★ không khớp thẻ (3,2 + 0 = 3,2),
+//   dữ liệu cố định: cùng khoảng cách và giá, 1 thẻ thích; A = 4.8★ không khớp thẻ (3,8 + 0 = 3,8; sửa 2026-12-02, bản cũ ghi nhầm 3,2),
 //   B = 4.0★ khớp 1/1 thẻ (3,0 + 3,0 = 6,0) → B đứng trước; C = 5.0★ không khớp (4,0) đứng trước A.
 //   Test ghi rõ con số mong đợi; không chỉnh trọng số để test qua.
 fn step5_scores_match_hand_computed_values()             // một chỗ, mỗi phần tính tay, sai số 1e-9
@@ -289,10 +290,10 @@ fn returns_at_most_ten()
 fn empty_catalogue_returns_empty()
 ```
 
-- [ ] **Step 2:** Chạy `cargo test places`. Kết quả mong đợi: FAIL (chưa có module).
-- [ ] **Step 3:** Viết code. Không dùng `unwrap` trên phép so sánh số thực: sắp xếp bằng `f64::total_cmp`.
-- [ ] **Step 4:** Chạy `cargo test places`. Kết quả mong đợi: PASS. Chạy fmt và clippy.
-- [ ] **Step 5: Commit:** `feat(places): add place rules and pure recommendation service`
+- [x] **Step 2:** Chạy `cargo test places`. Kết quả mong đợi: FAIL (chưa có module).
+- [x] **Step 3:** Viết code. Không dùng `unwrap` trên phép so sánh số thực: sắp xếp bằng `f64::total_cmp`.
+- [x] **Step 4:** (Xong 2026-12-02: 44 test places, toàn bộ 674 test xanh; review `code-reviewer` không có lỗi blocking, đã thêm test bán kính 10 km, test nới do giờ mở cửa, so giờ theo giây và ẩn `distance_km` khỏi `Debug`.) Chạy `cargo test places`. Kết quả mong đợi: PASS. Chạy fmt và clippy.
+- [x] **Step 5: Commit:** `feat(places): add place rules and pure recommendation service`
 
 ---
 
@@ -350,7 +351,7 @@ fn empty_catalogue_returns_empty()
 
   Mỗi use case quản trị gọi `actor.require_admin()?` trước mọi việc khác (P29). `photo_url` = `/media/places/{photo_file}` hoặc `null`.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```rust
 // unit
@@ -391,7 +392,7 @@ async fn invalid_query_uses_decision_28_errors(pool: PgPool)   // per_page=0 →
 - `/media/places/*`: `ServeDir::new(upload_dir.join("places"))`, không có `no_store`, thêm `SetResponseHeaderLayer::overriding` cho `X-Content-Type-Options: nosniff` và `Cache-Control: public, max-age=31536000, immutable`. Không cần đăng nhập (ảnh quán là công khai; tên ngẫu nhiên). Tệp không có → 404.
 - Docker: `Dockerfile` chạy `mkdir -p /app/uploads/places && chown -R datenaow /app/uploads` trước dòng `USER datenaow`, để volume mới tạo thừa hưởng quyền. `docker-compose.yml` thêm volume `uploads:/app/uploads` và `UPLOAD_DIR=/app/uploads` cho backend. Vite thêm proxy `'/media': 'http://localhost:8080'` (ở Task 12).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```rust
 // photo_format.rs
@@ -518,7 +519,7 @@ async fn media_rejects_path_traversal(pool: PgPool)            // /media/places/
 
   Danh sách `scope=upcoming`: `status = 'active' AND starts_at > now`, sắp tăng dần; `scope=past`: còn lại, sắp giảm dần.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```rust
 // domain
@@ -570,7 +571,7 @@ async fn repo_delete_stale_locations_removes_only_past_and_cancelled(pool: PgPoo
 
   `PlanDetail` = `{"id","mode","starts_at","outing_budget_vnd","status","cancel_reason","my_gift_budget_vnd","partner_label","partner_area" (chỉ surprise, chỉ người tạo),"my_location_set","partner_location_set" (chỉ together),"items":[ChatItem],"pending_pick":{"id","item_id","proposed_by":"me"|"partner"}|null,"confirmed_item_id"}`. `ChatItem` = `{"id","seq","kind","author":"me"|"partner"|null,"place":PlaceCard+{"available":bool}|null,"custom":{"name","address"}|null,"quick_code","system_code","created_at"}`. `partner_label` là biệt danh (Task 10) hoặc `null` (frontend hiện "Người ấy"). Không bao giờ có `creator_id`, `couple_id`, id người dùng, tọa độ hay ngân sách quà của người kia.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```rust
 // unit (repo giả, FakeClock)
@@ -615,7 +616,7 @@ async fn routes_require_token_and_are_no_store(pool: PgPool)
 - `GetSuggestionsHandler` làm bước 1 của §7.1 (P34): đọc vị trí (together: của người xem + người kia nếu có; surprise: người tạo + tâm `partner_area` nếu có), tính `midpoint`; đọc thẻ bằng `GetPartnerTags { author_id: <id người xem> }`; đọc `PlaceCatalog::visible_places()`; gọi `recommend`; ghép `PlaceCard` theo thứ tự. Giờ hẹn đổi sang giờ VN bằng `chrono::FixedOffset` +07:00 (như `shared::time`).
 - `Config`: năm biến `PLACE_WEIGHT_*`, số thực 0-100, mặc định 4/3/2/1/3; giá trị sai → server không chạy, báo tên biến (giống cách kiểm tra biến của kế hoạch 1).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```rust
 // unit
@@ -660,7 +661,7 @@ fn config_rejects_negative_weight()
 
 - Chấp nhận: trong một transaction (khóa theo P41) đặt `status = 'accepted'`, `confirmed_item_id = item_id`, thêm dòng hệ thống `confirmed`. Từ chối: `declined` + dòng `pick_declined`. Rút lại: `withdrawn` + dòng `pick_withdrawn`. Thêm dòng và đề nghị đều tính vào `date_plan_chat`, ghi lần thử **trước** khi kiểm tra dữ liệu. Lỗi vi phạm `uq_date_plan_picks_pending` đổi thành `PickPending` (không phải 500). Mỗi thao tác thành công gọi `PlanEvents::changed(plan_id)` sau commit. Dòng hệ thống luôn ghi `author_id` = người vừa làm (người trả lời, người rút lại, người sửa). Task này thêm các route mới vào `privacy_sweep.rs` và `mod date_plan_chat;` vào `main.rs`; `{pick_id}` được thay bằng một id riêng (không dùng chung id với `{id}`).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```rust
 // unit
@@ -702,7 +703,7 @@ async fn custom_place_text_is_not_logged(pool: PgPool)
 - `couples/application/ports.rs`: `pub trait DatePlanEvents: Send + Sync { fn plans_cancelled(&self, plan_ids: &[Uuid]); }` và `NoopDatePlanEvents` (dùng tới Task 9). `UnlinkHandler::new(couples, clock, events: Arc<dyn DatePlanEvents>)` gọi `events.plans_cancelled(&ids)` sau commit (danh sách rỗng thì không gọi). Hub (Task 9) hiện thực `DatePlanEvents` bằng cách gọi `PlanEvents::cancelled`.
 - Tác vụ dọn trong `main.rs` (P48): `tokio::spawn` một vòng `interval(1 giờ)` (lần đầu chạy ngay khi khởi động) gọi `delete_stale_locations(now)` (đã viết ở Task 4); lỗi thì log `?error` rồi chạy tiếp; dừng khi server tắt (graceful shutdown).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```rust
 // unit
@@ -740,7 +741,7 @@ async fn stale_location_sweep_removes_past_plan_locations(pool: PgPool)
 - Route WebSocket nằm chung các lớp middleware như mọi route (`TimeoutLayer` chỉ áp tới phản hồi 101, không cắt kết nối đã nâng cấp); request log chỉ ghi đường dẫn.
 - `tests/common/ws.rs`: `spawn_server(app_state) -> SocketAddr` (bind `127.0.0.1:0`, `axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())` trong `tokio::spawn`, vì extractor IP của app cần `ConnectInfo`), `connect(addr, path, origin) -> WebSocketStream`, `auth(ws, token)`, `next_json(ws, timeout)`.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```rust
 // hub.rs
@@ -782,7 +783,7 @@ async fn events_carry_no_plan_data(pool: PgPool)                         // mọ
 - `PUT /api/v1/couple/partner-nickname` `{"nickname": "Gấu" | null}` → 200 dạng `linked`; không có cặp → 404; dài quá → 422 `too_long`. Dùng `clean_user_line`. Ghi vào dòng `couple_members` **của người gọi**. Biệt danh không bao giờ xuất hiện trong phản hồi của người kia. Cặp mới thì dòng mới, biệt danh cũ không theo sang.
 - `PlanDetail.partner_label` (together) = biệt danh người xem đặt; surprise → `null`.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```rust
 async fn each_partner_sets_own_nickname_and_never_sees_the_others(pool: PgPool)
@@ -841,7 +842,7 @@ async fn openapi_lists_every_plan_3_path(pool: PgPool)
 - `messages.ts`: `not_linked`: "Chế độ cùng chọn cần liên kết với người ấy trước."; `plan_closed`: "Buổi hẹn này đã qua hoặc đã hủy."; `pick_pending`: "Người ấy vừa chọn một chỗ, bạn xem nhé."; `place_unavailable`: "Chỗ này tạm ngưng, bạn chọn chỗ khác nhé."; `location_required`: "Cho mèo biết bạn đang ở đâu trước nhé."; `limit_reached`: "Khung chat đã đầy."; `not_your_turn`: "Đợi người ấy trả lời nhé."; `wrong_mode`: "Buổi hẹn này không dùng được thao tác đó."; 429 dùng `errorMessage` của kế hoạch 1; trả lời một lựa chọn nhận 404 (người ấy đã rút lại, hoặc đã có người trả lời) → không báo lỗi, đóng hộp thoại và tải lại buổi hẹn; lỗi trường như kế hoạch 2.
 - Router: `/date-plans`, `/date-plans/new`, `/date-plans/:id` trong `RequireAuth`; `/admin/places`, `/admin/places/new`, `/admin/places/:id` trong `RequireAdmin`. Trang chủ thêm link "Buổi hẹn"; trang quản trị thêm "Địa điểm".
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```tsx
 test('plan title names the part of day and weekday in Vietnam time')
@@ -867,7 +868,7 @@ test('home links to date plans')
 - `PlaceFormPage` (`/admin/places/new`, `/admin/places/:id`): các trường P39; "Quận" là ô chọn danh sách Phụ lục A kèm "Khác…" mở ô chữ; "Tọa độ" là một ô dán `10.7769, 106.7009` (dạng Google Maps "lat, lng") tách thành hai số, kèm link "Mở Google Maps" để admin kiểm tra; thẻ cách nhau bằng dấu phẩy; `OpeningHoursField`: mỗi thứ một dòng "Đóng cửa" hoặc 1-2 khoảng giờ (`<input type="time">`), nút "Áp dụng cho mọi ngày"; ghi chú "Giờ đóng nhỏ hơn giờ mở nghĩa là đóng sau nửa đêm."
 - `PlacePhotoField` (chỉ khi sửa): xem trước ảnh, `<input type="file" accept="image/jpeg,image/png,image/webp">`, kiểm tra ≤ 2 MiB ở trình duyệt trước khi gửi ("Ảnh lớn hơn 2 MB."), "Xóa ảnh". Dòng nhắc O8: "Nên dùng ảnh đã xuất lại hoặc chụp màn hình; ảnh gốc từ điện thoại có thể chứa vị trí nơi chụp." `unsupported_type`: "Chỉ nhận ảnh JPG, PNG hoặc WebP." 413: "Ảnh lớn hơn 2 MB."
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```tsx
 test('pasting "10.7769, 106.7009" fills latitude and longitude')
@@ -892,7 +893,7 @@ test('create then redirects to the edit page with the photo field')
 - `DatePlansPage` (`/date-plans`): hai tab "Sắp tới" / "Đã qua"; mỗi dòng: tiêu đề `planTitle`, ngày `dd/MM HH:mm`, nhãn "Cùng chọn" hoặc "Bất ngờ 🤫", ngân sách, tên chỗ đã chốt nếu có, nhãn "Đã hủy" (kèm "vì đã hủy liên kết" khi `cancel_reason = unlinked`). Trống: "Chưa có buổi hẹn nào. Tạo một buổi nhé!" Nút "Tạo buổi hẹn". Phân trang bằng `Pagination` của kế hoạch 2 (`per_page` 20).
 - `NewDatePlanPage` (`/date-plans/new`): "Ngày giờ" (`<input type="datetime-local">`, `min` = bây giờ; giá trị luôn được hiểu là **giờ Việt Nam** và gửi lên kèm `+07:00`, bất kể múi giờ của máy), "Ngân sách đi chơi (cho cả hai)" với nút nhanh 300k/500k/1tr, "Ngân sách quà của bạn (không bắt buộc)" với dòng "Chỉ mình bạn thấy, người ấy không bao giờ thấy số này.", chế độ: "Cùng chọn" ("Hai bạn cùng chọn chỗ trong khung chat") và "Bất ngờ" ("Chỉ mình bạn thấy buổi hẹn này, kể cả ngày giờ"). Chưa liên kết: "Cùng chọn" có `aria-disabled` kèm dòng "Liên kết với người ấy để dùng chế độ này" và link `/couple`. Chọn "Bất ngờ": thêm ô "Người ấy ở khu nào? (không bắt buộc)" (chọn quận). Tạo xong chuyển tới `/date-plans/:id`.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```tsx
 test('lists upcoming and past plans with surprise and cancelled labels')
@@ -984,7 +985,7 @@ test('refreshes the token once after 4401')
 - `SurprisePlan`: tiêu đề "Buổi hẹn bất ngờ 🤫 · {planTitle}", dòng "Chỉ mình bạn thấy buổi hẹn này. Muốn báo trước thì bạn tự nhắn người ấy nhé." Khu "Người ấy ở khu nào?" (sửa `partner_area`). `LocationPrompt` cho vị trí của mình. Danh sách gợi ý (thẻ như Task 15) với nút "Chốt chỗ này"; tab "Tìm trong kho" và "Tự nhập" như `AddPlaceSheet`. Đã chốt: thẻ chỗ đã chốt ở đầu trang, nút "Đổi chỗ". Không có khung chat, không có WebSocket.
 - `CouplePage` (đã liên kết): ô "Bạn gọi người ấy là gì? (chỉ mình bạn thấy)", tối đa 30 ký tự, "Lưu" / "Xóa".
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-02: 39 test đỏ với thân `todo!()`.)
 
 ```tsx
 test('surprise plan explains that only you can see it')
