@@ -1,10 +1,13 @@
-//! A hand-written in-memory `PlaceRepository` for the use-case unit tests.
-//! It records every call, so tests can prove that nothing reached storage.
+//! Hand-written in-memory fakes for the use-case unit tests: a
+//! `PlaceRepository` and a `PhotoFiles`. Both record every call, so tests
+//! can prove that nothing reached storage.
 
 use std::sync::{Arc, Mutex};
 
 use uuid::Uuid;
 
+use crate::modules::places::application::photo_format::PhotoFormat;
+use crate::modules::places::application::ports::PhotoFiles;
 use crate::modules::places::domain::{
     Place, PlaceFields, PlaceFilter, PlaceRepoError, PlaceRepository,
 };
@@ -14,6 +17,9 @@ use crate::shared::pagination::Page;
 pub struct FakePlaces {
     places: Mutex<Vec<Place>>,
     calls: Mutex<Vec<&'static str>>,
+    /// When set, `set_photo` applies the change and then fails with
+    /// `Unconfirmed`, like a commit whose reply was lost.
+    set_photo_unconfirmed: std::sync::atomic::AtomicBool,
 }
 
 impl FakePlaces {
@@ -29,6 +35,13 @@ impl FakePlaces {
     /// Adds a place directly, bypassing the use cases.
     pub fn insert(&self, place: Place) {
         self.places.lock().expect("places mutex").push(place);
+    }
+
+    /// Makes every later `set_photo` store the change, then report
+    /// `Unconfirmed`.
+    pub fn fail_set_photo_after_storing(&self) {
+        self.set_photo_unconfirmed
+            .store(true, std::sync::atomic::Ordering::SeqCst);
     }
 
     fn record(&self, call: &'static str) {
@@ -124,5 +137,65 @@ impl PlaceRepository for Arc<FakePlaces> {
             .ok_or(PlaceRepoError::NotFound)?;
         place.hidden = hidden;
         Ok(place.clone())
+    }
+
+    async fn set_photo(
+        &self,
+        id: Uuid,
+        photo_file: Option<&str>,
+    ) -> Result<(Place, Option<String>), PlaceRepoError> {
+        self.record("set_photo");
+        let mut places = self.places.lock().expect("places mutex");
+        let place = places
+            .iter_mut()
+            .find(|p| p.id == id)
+            .ok_or(PlaceRepoError::NotFound)?;
+        let previous = std::mem::replace(&mut place.photo_file, photo_file.map(str::to_owned));
+        if self
+            .set_photo_unconfirmed
+            .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return Err(PlaceRepoError::Unconfirmed("commit reply lost".into()));
+        }
+        Ok((place.clone(), previous))
+    }
+}
+
+/// Photo files in memory, named `photo-{n}.{ext}` in save order.
+#[derive(Default)]
+pub struct FakePhotoFiles {
+    saved: Mutex<Vec<String>>,
+    deleted: Mutex<Vec<String>>,
+}
+
+impl FakePhotoFiles {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    /// Every name handed out by `save`, in order.
+    pub fn saved(&self) -> Vec<String> {
+        self.saved.lock().expect("saved mutex").clone()
+    }
+
+    /// Every name passed to `delete`, in order.
+    pub fn deleted(&self) -> Vec<String> {
+        self.deleted.lock().expect("deleted mutex").clone()
+    }
+}
+
+impl PhotoFiles for Arc<FakePhotoFiles> {
+    async fn save(&self, _bytes: &[u8], format: PhotoFormat) -> std::io::Result<String> {
+        let mut saved = self.saved.lock().expect("saved mutex");
+        let name = format!("photo-{}.{}", saved.len() + 1, format.extension());
+        saved.push(name.clone());
+        Ok(name)
+    }
+
+    async fn delete(&self, name: &str) {
+        self.deleted
+            .lock()
+            .expect("deleted mutex")
+            .push(name.to_owned());
     }
 }

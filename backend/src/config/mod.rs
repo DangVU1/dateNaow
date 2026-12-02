@@ -2,6 +2,7 @@
 
 use std::fmt;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Context, anyhow};
@@ -33,6 +34,8 @@ const DEFAULT_SMTP_FROM: &str = "dateNaow <no-reply@datenaow.local>";
 const DEFAULT_RESET_TOKEN_TTL_MINS: i64 = 30;
 /// Upper bound for the reset link lifetime (one day).
 const MAX_RESET_TOKEN_TTL_MINS: i64 = 1_440;
+/// Default directory of uploaded files (P39); `/app/uploads` in Docker.
+const DEFAULT_UPLOAD_DIR: &str = "./uploads";
 
 /// Runtime configuration. `Debug` is written by hand so secrets never reach logs.
 #[derive(Clone)]
@@ -74,6 +77,9 @@ pub struct Config {
     /// `TRUNCATE unrecognized_keywords CASCADE` in the same deploy; otherwise
     /// old and new keys add up and one person counts twice.
     pub keyword_user_secret: String,
+    /// Directory of uploaded files (P39). Place photos live in its `places`
+    /// subdirectory, created on the first upload. Default `./uploads`.
+    pub upload_dir: PathBuf,
 }
 
 impl Config {
@@ -198,6 +204,7 @@ impl Config {
                 )
             })?,
             keyword_user_secret,
+            upload_dir: PathBuf::from(optional_text(&lookup, "UPLOAD_DIR", DEFAULT_UPLOAD_DIR)),
         };
         // Reject parameters Argon2 would refuse now, not at the first sign-up.
         config.argon2_params()?;
@@ -277,6 +284,7 @@ impl fmt::Debug for Config {
             .field("smtp_from", &self.smtp_from)
             .field("reset_token_ttl_mins", &self.reset_token_ttl_mins)
             .field("keyword_user_secret", &"***")
+            .field("upload_dir", &self.upload_dir)
             .finish()
     }
 }
@@ -417,6 +425,19 @@ mod tests {
                 assert!(result.is_err(), "{key}={value} should be rejected");
             }
         }
+    }
+
+    #[test]
+    fn upload_dir_defaults_and_can_be_set() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[]))).unwrap();
+        assert_eq!(config.upload_dir, PathBuf::from("./uploads"));
+
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[(
+            "UPLOAD_DIR",
+            " /app/uploads ",
+        )])))
+        .unwrap();
+        assert_eq!(config.upload_dir, PathBuf::from("/app/uploads"));
     }
 
     #[test]

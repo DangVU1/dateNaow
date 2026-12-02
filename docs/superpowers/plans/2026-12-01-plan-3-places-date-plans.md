@@ -392,7 +392,7 @@ async fn invalid_query_uses_decision_28_errors(pool: PgPool)   // per_page=0 →
 - `/media/places/*`: `ServeDir::new(upload_dir.join("places"))`, không có `no_store`, thêm `SetResponseHeaderLayer::overriding` cho `X-Content-Type-Options: nosniff` và `Cache-Control: public, max-age=31536000, immutable`. Không cần đăng nhập (ảnh quán là công khai; tên ngẫu nhiên). Tệp không có → 404.
 - Docker: `Dockerfile` chạy `mkdir -p /app/uploads/places && chown -R datenaow /app/uploads` trước dòng `USER datenaow`, để volume mới tạo thừa hưởng quyền. `docker-compose.yml` thêm volume `uploads:/app/uploads` và `UPLOAD_DIR=/app/uploads` cho backend. Vite thêm proxy `'/media': 'http://localhost:8080'` (ở Task 12).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // photo_format.rs
@@ -412,10 +412,10 @@ async fn non_admin_cannot_upload(pool: PgPool)
 async fn media_rejects_path_traversal(pool: PgPool)            // /media/places/..%2F..%2Fetc → 404
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Thêm feature theo P45 (`cargo add axum@=0.8.9 --features ws,multipart`, `cargo add tower-http@=0.7.1 --features fs,set-header`, `cargo add tokio@=1.54.1 --features fs`; bật luôn `ws` ở đây để chỉ sửa `Cargo.toml` một lần). Chạy `cargo tree -d` và ghi lại: không được có crate trùng mới. Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare -- --all-targets`.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. `docker compose build backend && docker compose up -d`, tải một ảnh bằng `curl` với token admin, mở `/media/places/...` (qua cổng 8080). Kết quả mong đợi: PASS, ảnh hiện, `docker compose restart backend` xong ảnh vẫn còn.
-- [ ] **Step 5: Commit:** `feat(places): upload place photos and serve them from /media`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
+- [x] **Step 3:** Thêm feature theo P45 (`cargo add axum@=0.8.9 --features ws,multipart`, `cargo add tower-http@=0.7.1 --features fs,set-header`, `cargo add tokio@=1.54.1 --features fs`; bật luôn `ws` ở đây để chỉ sửa `Cargo.toml` một lần). Chạy `cargo tree -d` và ghi lại: không được có crate trùng mới. Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare -- --all-targets`. *Đã làm (2026-12-02): feature `ws` **chưa** bật ở task này, vì nó kéo thêm bản trùng (`sha1` → `digest 0.10`; `tungstenite` → `rand 0.9`/`getrandom 0.3`); bật ở Task 9, nơi cần quyết chuyện bản trùng. `multipart`, `fs`, `set-header`, tokio `fs` không thêm bản trùng nào.*
+- [x] **Step 4:** Chạy đủ kiểm tra backend. `docker compose build backend && docker compose up -d`, tải một ảnh bằng `curl` với token admin, mở `/media/places/...` (qua cổng 8080). Kết quả mong đợi: PASS, ảnh hiện, `docker compose restart backend` xong ảnh vẫn còn.
+- [x] **Step 5: Commit:** `feat(places): upload place photos and serve them from /media`
 
 ---
 

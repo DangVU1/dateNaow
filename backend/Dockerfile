@@ -32,7 +32,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --uid 10001 --no-create-home --shell /usr/sbin/nologin datenaow
 COPY --from=build /app/target/release/datenaow /usr/local/bin/datenaow
+# Uploaded place photos (UPLOAD_DIR). Created and owned here so a new named
+# volume mounted on /app/uploads inherits the owner and stays writable.
+RUN mkdir -p /app/uploads/places && chown -R datenaow /app/uploads
 USER datenaow
 ENV BIND_ADDR=0.0.0.0:8080
+ENV UPLOAD_DIR=/app/uploads
 EXPOSE 8080
 CMD ["datenaow"]

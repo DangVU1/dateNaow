@@ -129,10 +129,10 @@ Backend versions verified on 2026-11-25 (plan 1, Task 1) with `cargo search` / `
 | Component | Version | Features | In Cargo.toml |
 |---|---|---|---|
 | Rust toolchain | 1.100.0 stable (`rust-version = "1.94"`, required by sqlx 0.9) | | |
-| axum | 0.8.9 | default; later: ws, multipart (plan 3 Task 3; `ws` pulls `tokio-tungstenite` 0.29.0, `multipart` pulls `multer` 3.0.0; #37 P45) | yes |
-| tokio | 1.54.1 | macros, rt-multi-thread, net, signal, time, sync (Argon2 concurrency semaphore); later: fs (plan 3 Task 3) | yes |
+| axum | 0.8.9 | default, multipart (plan 3 Task 3; pulls `multer` 3.1.0); later: ws (plan 3 Task 9; pulls `tokio-tungstenite` 0.29.0 and adds duplicate `digest` 0.10 / `rand` 0.9 lines, to be settled then; #37 P45) | yes |
+| tokio | 1.54.1 | macros, rt-multi-thread, net, signal, time, sync (Argon2 concurrency semaphore), fs (place photos, plan 3 Task 3) | yes |
 | tower | 0.5.3 | timeout, util | yes |
-| tower-http | 0.7.1 (uses `http` 1 and `tower` 0.5, same as axum 0.8.9; no duplicates in `cargo tree -d`) | trace, request-id; later: fs, set-header (plan 3 Task 3) | yes |
+| tower-http | 0.7.1 (uses `http` 1 and `tower` 0.5, same as axum 0.8.9; no duplicates in `cargo tree -d`) | trace, request-id, fs, set-header (`/media`, plan 3 Task 3) | yes |
 | sqlx | 0.9.1 (no default features) | runtime-tokio, postgres, uuid, chrono, migrate, macros | yes |
 | serde / serde_json | 1.0.229 / 1.0.154 | serde: derive | yes |
 | anyhow | 1.0.105 | | yes |

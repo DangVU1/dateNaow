@@ -93,30 +93,7 @@ impl PlaceRow {
 impl PgPlaceRepository {
     /// The opening ranges of these places, by place id, in one query.
     async fn hours_of(&self, ids: &[Uuid]) -> Result<HashMap<Uuid, Vec<DayRange>>, PlaceRepoError> {
-        let mut by_place: HashMap<Uuid, Vec<DayRange>> = HashMap::new();
-        if ids.is_empty() {
-            return Ok(by_place);
-        }
-        let rows = sqlx::query_as!(
-            HoursRow,
-            r#"SELECT place_id, weekday, opens_at, closes_at
-               FROM place_opening_hours
-               WHERE place_id = ANY($1)
-               ORDER BY place_id, weekday, opens_at"#,
-            ids,
-        )
-        .fetch_all(&self.pool)
-        .await
-        .map_err(database)?;
-        for row in rows {
-            let weekday = u8::try_from(row.weekday).map_err(corrupt)?;
-            by_place.entry(row.place_id).or_default().push(DayRange {
-                weekday,
-                opens_at: row.opens_at,
-                closes_at: row.closes_at,
-            });
-        }
-        Ok(by_place)
+        hours_of(&self.pool, ids).await
     }
 
     /// Loads the hours of `rows` and maps every row; a row the domain
@@ -358,6 +335,82 @@ impl PlaceRepository for PgPlaceRepository {
             .pop()
             .ok_or(PlaceRepoError::NotFound)
     }
+
+    async fn set_photo(
+        &self,
+        id: Uuid,
+        photo_file: Option<&str>,
+    ) -> Result<(Place, Option<String>), PlaceRepoError> {
+        let mut tx = self.pool.begin().await.map_err(database)?;
+        // The old name is read under the row lock: a concurrent upload waits
+        // here and then sees this call's file as its old one, so neither
+        // deletes a file the database still points at.
+        let previous =
+            sqlx::query_scalar!("SELECT photo_file FROM places WHERE id = $1 FOR UPDATE", id,)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(database)?
+                .ok_or(PlaceRepoError::NotFound)?;
+        let row = sqlx::query_as!(
+            PlaceRow,
+            r#"UPDATE places
+               SET photo_file = $2,
+                   updated_at = CASE WHEN photo_file IS NOT DISTINCT FROM $2
+                                     THEN updated_at ELSE now() END
+               WHERE id = $1
+               RETURNING id, name, address, district, lat, lng, price_min_vnd, price_max_vnd,
+                         rating_x10, category, tags, photo_file,
+                         hidden_at IS NOT NULL AS "hidden!""#,
+            id,
+            photo_file,
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(database)?;
+        // Built before the commit: once committed, the only error left is
+        // the commit's own, so an `Err` never hides a saved change.
+        let ranges = hours_of(&mut *tx, &[row.id])
+            .await?
+            .remove(&row.id)
+            .unwrap_or_default();
+        let place = row.into_place(ranges).map_err(corrupt)?;
+        tx.commit()
+            .await
+            .map_err(|error| PlaceRepoError::Unconfirmed(Box::new(error)))?;
+        Ok((place, previous))
+    }
+}
+
+/// Opening ranges of places `ids`, by place, through `executor` (the pool,
+/// or a transaction that must see its own writes).
+async fn hours_of<'e>(
+    executor: impl sqlx::PgExecutor<'e>,
+    ids: &[Uuid],
+) -> Result<HashMap<Uuid, Vec<DayRange>>, PlaceRepoError> {
+    let mut by_place: HashMap<Uuid, Vec<DayRange>> = HashMap::new();
+    if ids.is_empty() {
+        return Ok(by_place);
+    }
+    let rows = sqlx::query_as!(
+        HoursRow,
+        r#"SELECT place_id, weekday, opens_at, closes_at
+               FROM place_opening_hours
+               WHERE place_id = ANY($1)
+               ORDER BY place_id, weekday, opens_at"#,
+        ids,
+    )
+    .fetch_all(executor)
+    .await
+    .map_err(database)?;
+    for row in rows {
+        let weekday = u8::try_from(row.weekday).map_err(corrupt)?;
+        by_place.entry(row.place_id).or_default().push(DayRange {
+            weekday,
+            opens_at: row.opens_at,
+            closes_at: row.closes_at,
+        });
+    }
+    Ok(by_place)
 }
 
 /// Writes the opening ranges of `fields` for place `id`, in one statement.

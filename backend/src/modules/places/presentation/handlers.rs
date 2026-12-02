@@ -5,8 +5,9 @@
 //! again (P29).
 
 use axum::Json;
+use axum::extract::multipart::{MultipartError, MultipartRejection};
 use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
+use axum::extract::{Multipart, Path, State};
 use axum::http::StatusCode;
 use uuid::Uuid;
 
@@ -15,15 +16,17 @@ use crate::modules::auth::presentation::extractors::CurrentUser;
 use crate::modules::places::application::create_place::CreatePlaceCommand;
 use crate::modules::places::application::get_place_admin::GetPlaceAdminQuery;
 use crate::modules::places::application::list_places_admin::ListPlacesAdminQuery;
+use crate::modules::places::application::photo_format::MAX_PHOTO_BYTES;
 use crate::modules::places::application::search_places::SearchPlacesQuery;
 use crate::modules::places::application::set_place_hidden::SetPlaceHiddenCommand;
+use crate::modules::places::application::set_place_photo::SetPlacePhotoCommand;
 use crate::modules::places::application::update_place::UpdatePlaceCommand;
 use crate::modules::places::presentation::dto::{
     AdminPlaceListResponse, AdminPlaceResponse, AdminPlacesParams, PlaceCardListResponse,
-    PlaceRequest, SearchPlacesParams,
+    PlacePhotoUpload, PlaceRequest, SearchPlacesParams,
 };
 use crate::shared::actor::Actor;
-use crate::shared::error::{ApiError, ErrorResponse};
+use crate::shared::error::{ApiError, ErrorResponse, FieldErrors};
 use crate::shared::extract::{QueryParams, ValidatedJson};
 use crate::state::AppState;
 
@@ -251,4 +254,118 @@ pub async fn unhide_place(
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Json<AdminPlaceResponse>, ApiError> {
     set_hidden(&state, actor, path, false).await
+}
+
+/// Name of the only part of a photo upload.
+const PHOTO_PART: &str = "photo";
+
+/// Any malformed upload: not `multipart/form-data`, a broken body, a part
+/// other than one `photo`.
+const INVALID_MULTIPART: ApiError = ApiError::BadRequest("invalid_multipart");
+
+fn multipart_error(error: MultipartError) -> ApiError {
+    // Over the route's body limit (`DefaultBodyLimit`): axum reports 413.
+    if error.status() == StatusCode::PAYLOAD_TOO_LARGE {
+        ApiError::PayloadTooLarge
+    } else {
+        INVALID_MULTIPART
+    }
+}
+
+/// Reads the single `photo` part, counting its bytes as they arrive: 413 as
+/// soon as it passes `MAX_PHOTO_BYTES`, without reading the rest.
+async fn read_photo(multipart: Result<Multipart, MultipartRejection>) -> Result<Vec<u8>, ApiError> {
+    let mut multipart = multipart.map_err(|_| INVALID_MULTIPART)?;
+    let mut photo = Vec::new();
+    {
+        let Some(mut field) = multipart.next_field().await.map_err(multipart_error)? else {
+            let mut fields = FieldErrors::new();
+            fields.insert(PHOTO_PART.to_owned(), vec!["required".to_owned()]);
+            return Err(ApiError::Validation(fields));
+        };
+        if field.name() != Some(PHOTO_PART) {
+            return Err(INVALID_MULTIPART);
+        }
+        while let Some(chunk) = field.chunk().await.map_err(multipart_error)? {
+            if photo.len() + chunk.len() > MAX_PHOTO_BYTES {
+                return Err(ApiError::PayloadTooLarge);
+            }
+            photo.extend_from_slice(&chunk);
+        }
+    }
+    if multipart
+        .next_field()
+        .await
+        .map_err(multipart_error)?
+        .is_some()
+    {
+        return Err(INVALID_MULTIPART);
+    }
+    Ok(photo)
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/admin/places/{id}/photo",
+    tag = "admin",
+    security(("bearer_auth" = [])),
+    params(("id" = String, Path, description = "Place id (UUID)")),
+    request_body(content = PlacePhotoUpload, content_type = "multipart/form-data"),
+    responses(
+        (status = 200, description = "Photo stored under a new random name, served at `photo_url` (`/media/places/{uuid}.{jpg|png|webp}`, cached for a year). The previous photo file is deleted", body = AdminPlaceResponse),
+        (status = 400, description = "`invalid_multipart`: not `multipart/form-data`, a malformed body, or any part besides one `photo`", body = ErrorResponse),
+        (status = 401, description = "`unauthorized`", body = ErrorResponse),
+        (status = 403, description = "`forbidden`: checked before the body is read", body = ErrorResponse),
+        (status = 404, description = "`not_found`", body = ErrorResponse),
+        (status = 413, description = "`payload_too_large`: the photo is over 2 MiB", body = ErrorResponse),
+        (status = 422, description = "`photo`: `required` (no part), `unsupported_type` (not JPEG, PNG or WebP by its first bytes)", body = ErrorResponse),
+    )
+)]
+pub async fn set_place_photo(
+    State(state): State<AppState>,
+    AdminActor(actor): AdminActor,
+    path: Result<Path<String>, PathRejection>,
+    multipart: Result<Multipart, MultipartRejection>,
+) -> Result<Json<AdminPlaceResponse>, ApiError> {
+    let photo = read_photo(multipart).await?;
+    let place = state
+        .admin_places
+        .set_photo
+        .execute(SetPlacePhotoCommand {
+            actor,
+            id: place_id(path),
+            photo: Some(photo),
+        })
+        .await?;
+    Ok(Json(place.into()))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/api/v1/admin/places/{id}/photo",
+    tag = "admin",
+    security(("bearer_auth" = [])),
+    params(("id" = String, Path, description = "Place id (UUID)")),
+    responses(
+        (status = 200, description = "Photo removed (`photo_url` is `null`) and its file deleted. Removing a missing photo changes nothing", body = AdminPlaceResponse),
+        (status = 401, description = "`unauthorized`", body = ErrorResponse),
+        (status = 403, description = "`forbidden`", body = ErrorResponse),
+        (status = 404, description = "`not_found`", body = ErrorResponse),
+    )
+)]
+pub async fn remove_place_photo(
+    State(state): State<AppState>,
+    AdminActor(actor): AdminActor,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Json<AdminPlaceResponse>, ApiError> {
+    let place = state
+        .admin_places
+        .set_photo
+        .execute(SetPlacePhotoCommand {
+            actor,
+            id: place_id(path),
+            photo: None,
+        })
+        .await?;
+    Ok(Json(place.into()))
 }

@@ -17,11 +17,15 @@ use crate::modules::places::application::get_place_admin::{
 use crate::modules::places::application::list_places_admin::{
     ListPlacesAdminHandler, ListPlacesAdminQuery,
 };
+use crate::modules::places::application::photo_format::MAX_PHOTO_BYTES;
 use crate::modules::places::application::search_places::{SearchPlacesHandler, SearchPlacesQuery};
 use crate::modules::places::application::set_place_hidden::{
     SetPlaceHiddenCommand, SetPlaceHiddenHandler,
 };
-use crate::modules::places::application::test_support::FakePlaces;
+use crate::modules::places::application::set_place_photo::{
+    SetPlacePhotoCommand, SetPlacePhotoHandler,
+};
+use crate::modules::places::application::test_support::{FakePhotoFiles, FakePlaces};
 use crate::modules::places::application::update_place::{UpdatePlaceCommand, UpdatePlaceHandler};
 use crate::modules::places::domain::Place;
 use crate::shared::actor::{Actor, Role};
@@ -308,4 +312,144 @@ async fn catalog_hides_hidden_places_except_by_ids() {
     let before = places.calls().len();
     assert!(catalog.by_ids(&[]).await.expect("empty").is_empty());
     assert_eq!(places.calls().len(), before, "no query for no ids");
+}
+
+const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0x00];
+const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0];
+
+fn photo_command(actor: Actor, id: u128, photo: Option<&[u8]>) -> SetPlacePhotoCommand {
+    SetPlacePhotoCommand {
+        actor,
+        id: Uuid::from_u128(id),
+        photo: photo.map(<[u8]>::to_vec),
+    }
+}
+
+#[tokio::test]
+async fn set_photo_rejects_non_admin_before_touching_files_or_storage() {
+    let places = FakePlaces::new();
+    places.insert(place(1, "Quán Một", false));
+    let files = FakePhotoFiles::new();
+    let handler = SetPlacePhotoHandler::new(places.clone(), files.clone());
+
+    // A valid photo, an invalid one and a removal alike.
+    for photo in [Some(PNG), Some(&b"<html>"[..]), None] {
+        let result = handler
+            .execute(photo_command(actor(Role::User), 1, photo))
+            .await;
+        assert!(matches!(result, Err(PlacesError::Forbidden)), "{result:?}");
+    }
+    assert!(places.calls().is_empty(), "{:?}", places.calls());
+    assert!(files.saved().is_empty() && files.deleted().is_empty());
+}
+
+#[tokio::test]
+async fn set_photo_checks_size_and_format_before_saving() {
+    let places = FakePlaces::new();
+    places.insert(place(1, "Quán Một", false));
+    let files = FakePhotoFiles::new();
+    let handler = SetPlacePhotoHandler::new(places.clone(), files.clone());
+
+    let result = handler
+        .execute(photo_command(admin(), 1, Some(b"GIF89a")))
+        .await;
+    let Err(PlacesError::Validation(errors)) = result else {
+        panic!("expected validation error: {result:?}");
+    };
+    assert_eq!(errors["photo"], ["unsupported_type"]);
+
+    let mut big = vec![0_u8; MAX_PHOTO_BYTES + 1];
+    big[..PNG.len()].copy_from_slice(PNG);
+    let result = handler.execute(photo_command(admin(), 1, Some(&big))).await;
+    assert!(
+        matches!(result, Err(PlacesError::PhotoTooLarge)),
+        "{result:?}"
+    );
+
+    assert!(places.calls().is_empty(), "{:?}", places.calls());
+    assert!(files.saved().is_empty(), "{:?}", files.saved());
+}
+
+#[tokio::test]
+async fn set_photo_replaces_and_removes_deleting_the_old_file_after_storage() {
+    let places = FakePlaces::new();
+    places.insert(place(1, "Quán Một", false));
+    let files = FakePhotoFiles::new();
+    let handler = SetPlacePhotoHandler::new(places.clone(), files.clone());
+
+    let first = handler
+        .execute(photo_command(admin(), 1, Some(PNG)))
+        .await
+        .expect("first photo");
+    assert_eq!(first.photo_file.as_deref(), Some("photo-1.png"));
+    assert!(files.deleted().is_empty(), "{:?}", files.deleted());
+
+    let second = handler
+        .execute(photo_command(admin(), 1, Some(JPEG)))
+        .await
+        .expect("second photo");
+    assert_eq!(second.photo_file.as_deref(), Some("photo-2.jpg"));
+    assert_eq!(files.deleted(), ["photo-1.png"]);
+
+    let removed = handler
+        .execute(photo_command(admin(), 1, None))
+        .await
+        .expect("removed");
+    assert_eq!(removed.photo_file, None);
+    assert_eq!(files.deleted(), ["photo-1.png", "photo-2.jpg"]);
+
+    // Removing again succeeds and deletes nothing more.
+    let again = handler
+        .execute(photo_command(admin(), 1, None))
+        .await
+        .expect("removed again");
+    assert_eq!(again.photo_file, None);
+    assert_eq!(files.deleted().len(), 2);
+}
+
+#[tokio::test]
+async fn set_photo_on_unknown_place_deletes_the_new_file() {
+    let places = FakePlaces::new();
+    let files = FakePhotoFiles::new();
+    let handler = SetPlacePhotoHandler::new(places.clone(), files.clone());
+
+    let result = handler.execute(photo_command(admin(), 9, Some(PNG))).await;
+    assert!(matches!(result, Err(PlacesError::NotFound)), "{result:?}");
+    assert_eq!(files.saved(), ["photo-1.png"]);
+    assert_eq!(files.deleted(), ["photo-1.png"]);
+
+    let result = handler.execute(photo_command(admin(), 9, None)).await;
+    assert!(matches!(result, Err(PlacesError::NotFound)), "{result:?}");
+    assert_eq!(files.deleted().len(), 1);
+}
+
+/// Review fix: when storage may already hold the new name (the commit's
+/// reply was lost), neither file is deleted. An orphan file is harmless; a
+/// place pointing at a deleted file is a broken photo.
+#[tokio::test]
+async fn set_photo_keeps_both_files_when_storage_outcome_is_unknown() {
+    let places = FakePlaces::new();
+    places.insert(place(1, "Quán Một", false));
+    let files = FakePhotoFiles::new();
+    let handler = SetPlacePhotoHandler::new(places.clone(), files.clone());
+    handler
+        .execute(photo_command(admin(), 1, Some(PNG)))
+        .await
+        .expect("first photo");
+
+    places.fail_set_photo_after_storing();
+    let result = handler.execute(photo_command(admin(), 1, Some(JPEG))).await;
+    assert!(
+        matches!(result, Err(PlacesError::Internal(_))),
+        "{result:?}"
+    );
+    assert_eq!(files.saved(), ["photo-1.png", "photo-2.jpg"]);
+    assert!(files.deleted().is_empty(), "{:?}", files.deleted());
+
+    let result = handler.execute(photo_command(admin(), 1, None)).await;
+    assert!(
+        matches!(result, Err(PlacesError::Internal(_))),
+        "{result:?}"
+    );
+    assert!(files.deleted().is_empty(), "{:?}", files.deleted());
 }

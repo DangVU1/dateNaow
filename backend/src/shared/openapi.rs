@@ -22,7 +22,7 @@ use crate::modules::partner_notes::presentation::dto::{
 use crate::modules::partner_notes::presentation::handlers as partner_notes;
 use crate::modules::places::presentation::dto::{
     AdminPlaceListResponse, AdminPlaceResponse, OpeningHoursEntry, PlaceCardListResponse,
-    PlaceCardResponse, PlaceCategorySchema, PlaceRequest,
+    PlaceCardResponse, PlaceCategorySchema, PlacePhotoUpload, PlaceRequest,
 };
 use crate::modules::places::presentation::handlers as places;
 use crate::modules::text_analysis::presentation::dto::{
@@ -79,7 +79,9 @@ use crate::shared::health;
         places::get_place,
         places::update_place,
         places::hide_place,
-        places::unhide_place
+        places::unhide_place,
+        places::set_place_photo,
+        places::remove_place_photo
     ),
     components(schemas(
         ErrorResponse,
@@ -118,6 +120,7 @@ use crate::shared::health;
         AdminPlaceListResponse,
         AdminPlaceResponse,
         PlaceRequest,
+        PlacePhotoUpload,
         OpeningHoursEntry
     )),
     modifiers(&BearerAuth)

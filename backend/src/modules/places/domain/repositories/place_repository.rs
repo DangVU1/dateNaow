@@ -16,6 +16,11 @@ pub enum PlaceRepoError {
     /// Any storage failure. The source is kept for logs, never sent to clients.
     #[error("place storage error")]
     Database(#[source] Box<dyn std::error::Error + Send + Sync>),
+    /// The write may or may not have been saved (for example, the commit's
+    /// reply was lost). Callers must not undo side effects that the saved
+    /// state could depend on.
+    #[error("place storage outcome unknown")]
+    Unconfirmed(#[source] Box<dyn std::error::Error + Send + Sync>),
 }
 
 /// Filter of the place lists. Every field `None` means "no filter".
@@ -93,4 +98,18 @@ pub trait PlaceRepository: Send + Sync + 'static {
         id: Uuid,
         hidden: bool,
     ) -> impl Future<Output = Result<Place, PlaceRepoError>> + Send;
+
+    /// Points the place at photo file `photo_file` (`None`: no photo) and
+    /// returns the place with the file name it pointed at before. The old
+    /// name is read under a row lock in the same transaction, so two
+    /// concurrent calls each get the name the other one replaced, and every
+    /// replaced file is reported exactly once. `updated_at` moves only on a
+    /// real change. Fails with `NotFound`, `Database` when nothing was saved,
+    /// or `Unconfirmed` when the commit itself failed and the change may
+    /// have been saved.
+    fn set_photo(
+        &self,
+        id: Uuid,
+        photo_file: Option<&str>,
+    ) -> impl Future<Output = Result<(Place, Option<String>), PlaceRepoError>> + Send;
 }

@@ -1,10 +1,11 @@
-//! Top-level router: every API route lives under `/api/v1`, wrapped in the
-//! shared middleware stack.
+//! Top-level router: every API route lives under `/api/v1`, and uploaded
+//! place photos under `/media/places`, all wrapped in the shared middleware
+//! stack.
 
 use axum::body::Body;
 use axum::error_handling::HandleErrorLayer;
 use axum::extract::DefaultBodyLimit;
-use axum::http::{HeaderValue, Request, header};
+use axum::http::{HeaderValue, Request, StatusCode, header};
 use axum::response::Response;
 use axum::routing::get;
 use axum::{BoxError, Router, middleware};
@@ -12,9 +13,12 @@ use tower::ServiceBuilder;
 use tower::timeout::TimeoutLayer;
 use tower::timeout::error::Elapsed;
 use tower_http::request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer};
+use tower_http::services::ServeDir;
+use tower_http::set_header::SetResponseHeaderLayer;
 use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::{Level, Span};
 
+use crate::modules::places::infrastructure::PLACE_PHOTOS_SUBDIR;
 use crate::modules::{admin, auth, couples, partner_notes, places, users, wishes};
 use crate::shared::error::ApiError;
 use crate::shared::{health, openapi};
@@ -22,6 +26,10 @@ use crate::state::AppState;
 
 /// Maximum request body size (P9). Routes that accept uploads raise it locally.
 const MAX_BODY_BYTES: usize = 65_536;
+
+/// Cache rule of photo files: a file never changes under its name (every
+/// upload gets a new random name), so browsers may keep it for a year.
+const MEDIA_CACHE_CONTROL: &str = "public, max-age=31536000, immutable";
 
 pub fn build_router(state: AppState) -> Router {
     let api = Router::new()
@@ -43,7 +51,35 @@ pub fn build_router(state: AppState) -> Router {
         // `Allow` header. Applies only to routes added above, so it stays last.
         .method_not_allowed_fallback(|| async { ApiError::MethodNotAllowed });
 
-    with_middleware(Router::new().nest("/api/v1", api), state)
+    // Place photos from `UPLOAD_DIR/places` (P39), served without signing
+    // in: they show public places, under random names. `ServeDir` answers
+    // 404 for a missing file and for any path that leaves the directory
+    // (`..`, encoded or not). Every response gets `nosniff`, so a browser
+    // never treats a file as anything but its image type; only found files
+    // (2xx, 304) get the long cache rule. No `no_store` here.
+    let media = ServiceBuilder::new()
+        .layer(SetResponseHeaderLayer::overriding(
+            header::X_CONTENT_TYPE_OPTIONS,
+            HeaderValue::from_static("nosniff"),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
+            header::CACHE_CONTROL,
+            |response: &Response<_>| {
+                let status = response.status();
+                (status.is_success() || status == StatusCode::NOT_MODIFIED)
+                    .then(|| HeaderValue::from_static(MEDIA_CACHE_CONTROL))
+            },
+        ))
+        .service(ServeDir::new(
+            state.config.upload_dir.join(PLACE_PHOTOS_SUBDIR),
+        ));
+
+    with_middleware(
+        Router::new()
+            .nest("/api/v1", api)
+            .nest_service("/media/places", media),
+        state,
+    )
 }
 
 /// Wraps `routes` in the shared middleware stack and attaches the state.

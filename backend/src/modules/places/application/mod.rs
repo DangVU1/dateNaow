@@ -10,11 +10,14 @@ pub mod error;
 mod filters;
 pub mod get_place_admin;
 pub mod list_places_admin;
+pub mod photo_format;
+pub mod ports;
 pub mod search_places;
 pub mod services {
     pub mod place_catalog;
 }
 pub mod set_place_hidden;
+pub mod set_place_photo;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod update_place;

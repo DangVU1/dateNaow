@@ -71,6 +71,20 @@ pub struct AdminPlacesParams {
     pub per_page: Option<String>,
 }
 
+/// Body of `PUT /api/v1/admin/places/{id}/photo` (`multipart/form-data`),
+/// for the OpenAPI document only: the handler reads the parts itself.
+#[derive(ToSchema)]
+#[allow(dead_code)]
+pub struct PlacePhotoUpload {
+    /// The only part. JPEG, PNG or WebP, at most 2 MiB (2 097 152 bytes).
+    /// The format is recognised from the first bytes; the file name and the
+    /// part's `Content-Type` are ignored. Stored as uploaded: photos straight
+    /// from a phone can carry the location where they were taken (EXIF), so
+    /// prefer an exported copy or a screenshot.
+    #[schema(value_type = String, format = Binary)]
+    pub photo: Vec<u8>,
+}
+
 /// One opening range. A range with `closes_at` at or before `opens_at`
 /// ends after midnight, on the next day (`18:00`-`02:00`).
 #[derive(Serialize, Deserialize, ToSchema)]

@@ -18,6 +18,9 @@ pub enum PlacesError {
     /// No place has this id.
     #[error("not found")]
     NotFound,
+    /// The photo is over `MAX_PHOTO_BYTES` (P39).
+    #[error("photo too large")]
+    PhotoTooLarge,
     /// Any unexpected failure. Only its `Display` chain is ever logged.
     #[error("internal places error")]
     Internal(#[source] Box<dyn std::error::Error + Send + Sync>),
@@ -31,6 +34,7 @@ impl fmt::Debug for PlacesError {
             Self::Validation(fields) => f.debug_tuple("Validation").field(fields).finish(),
             Self::Forbidden => f.write_str("Forbidden"),
             Self::NotFound => f.write_str("NotFound"),
+            Self::PhotoTooLarge => f.write_str("PhotoTooLarge"),
             Self::Internal(error) => f
                 .debug_tuple("Internal")
                 .field(&display_chain(error.as_ref()))
@@ -43,7 +47,9 @@ impl From<PlaceRepoError> for PlacesError {
     fn from(error: PlaceRepoError) -> Self {
         match error {
             PlaceRepoError::NotFound => Self::NotFound,
-            other @ PlaceRepoError::Database(_) => Self::Internal(Box::new(other)),
+            other @ (PlaceRepoError::Database(_) | PlaceRepoError::Unconfirmed(_)) => {
+                Self::Internal(Box::new(other))
+            }
         }
     }
 }
@@ -60,6 +66,7 @@ impl From<PlacesError> for ApiError {
             PlacesError::Validation(fields) => Self::Validation(fields),
             PlacesError::Forbidden => Self::Forbidden,
             PlacesError::NotFound => Self::NotFound,
+            PlacesError::PhotoTooLarge => Self::PayloadTooLarge,
             PlacesError::Internal(source) => {
                 Self::Internal(anyhow::anyhow!(display_chain(source.as_ref())))
             }
@@ -85,6 +92,7 @@ mod tests {
                 404,
                 "not_found",
             ),
+            (PlacesError::PhotoTooLarge, 413, "payload_too_large"),
         ];
         for (error, status, code) in cases {
             let label = format!("{error:?}");

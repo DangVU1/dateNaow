@@ -16,7 +16,7 @@ use datenaow::modules::users::domain::{Email, UserRepository};
 use datenaow::modules::users::infrastructure::PgUserRepository;
 use datenaow::shared::actor::Role;
 
-use crate::common::{TestApp, TestResponse};
+use crate::common::{Part, TestApp, TestResponse};
 
 const PASSWORD: &str = "correct horse battery";
 const NOTE: &str = "CANARYNOTE thích nến thơm";
@@ -41,20 +41,36 @@ const FORBIDDEN_TEXT: [&str; 5] = [
 /// and Chi (an admin) gets 404 because no keyword, unrecognised phrase or
 /// place has that id. Listed explicitly so a new admin route is a conscious
 /// decision, not a silent skip.
-const ADMIN_ROUTES: [(&str, &str); 6] = [
+const ADMIN_ROUTES: [(&str, &str); 8] = [
     ("PATCH", "/api/v1/admin/keywords/{id}"),
     ("DELETE", "/api/v1/admin/keywords/{id}"),
     ("DELETE", "/api/v1/admin/unrecognized-keywords/{id}"),
     ("PATCH", "/api/v1/admin/places/{id}"),
     ("POST", "/api/v1/admin/places/{id}/hide"),
     ("POST", "/api/v1/admin/places/{id}/unhide"),
+    ("PUT", "/api/v1/admin/places/{id}/photo"),
+    ("DELETE", "/api/v1/admin/places/{id}/photo"),
 ];
 
+/// A 1x1-PNG-shaped photo for `PUT /api/v1/admin/places/{id}/photo`: the
+/// PNG signature is all the server checks.
+const SWEEP_PHOTO: [u8; 16] = [
+    0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0x0D, b'I', b'H', b'D', b'R',
+];
+
+/// The body of a write request in the sweep.
+enum WriteBody {
+    Empty,
+    Json(Value),
+    /// One valid `photo` part (multipart/form-data).
+    Photo,
+}
+
 /// A valid body per `POST`/`PUT`/`PATCH` route with a path parameter, so a
-/// 404 comes from the ownership check and not from validation. `Some(None)`:
-/// the route takes no body. A write route with a path parameter that is
-/// missing here fails the sweep: add a body for it.
-fn write_body(method: &str, path: &str) -> Option<Option<Value>> {
+/// 404 comes from the ownership check and not from validation. A write route
+/// with a path parameter that is missing here fails the sweep: add a body
+/// for it.
+fn write_body(method: &str, path: &str) -> Option<WriteBody> {
     let body = match (method, path) {
         ("PATCH", "/api/v1/partner-notes/{id}") => json!({ "body": "Bình sửa thử ghi chú" }),
         ("PATCH", "/api/v1/wishes/{id}") => json!({ "body": "Bình sửa thử mong muốn" }),
@@ -78,11 +94,12 @@ fn write_body(method: &str, path: &str) -> Option<Option<Value>> {
             "opening_hours": []
         }),
         ("POST", "/api/v1/admin/places/{id}/hide" | "/api/v1/admin/places/{id}/unhide") => {
-            return Some(None);
+            return Some(WriteBody::Empty);
         }
+        ("PUT", "/api/v1/admin/places/{id}/photo") => return Some(WriteBody::Photo),
         _ => return None,
     };
-    Some(Some(body))
+    Some(WriteBody::Json(body))
 }
 
 struct User {
@@ -429,7 +446,7 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
              and add it to ADMIN_ROUTES"
         );
         let body = if method == "DELETE" {
-            None
+            WriteBody::Empty
         } else {
             write_body(&method, &template).unwrap_or_else(|| {
                 panic!("no valid body for {method} {template}: add one to write_body()")
@@ -462,9 +479,13 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
                     other => panic!("unexpected method {other}"),
                 };
                 req = req.bearer(&caller.token);
-                if let Some(body) = &body {
-                    req = req.json(body);
-                }
+                req = match &body {
+                    WriteBody::Empty => req,
+                    WriteBody::Json(body) => req.json(body),
+                    WriteBody::Photo => {
+                        req.multipart(&[Part::photo("anh.png", "image/png", &SWEEP_PHOTO)])
+                    }
+                };
                 let res = req.send().await;
                 assert_eq!(res.status, expected, "{who} {method} {path}: {}", res.text);
             }

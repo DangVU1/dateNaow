@@ -42,8 +42,9 @@ use crate::modules::places::application::get_place_admin::GetPlaceAdminHandler;
 use crate::modules::places::application::list_places_admin::ListPlacesAdminHandler;
 use crate::modules::places::application::search_places::SearchPlacesHandler;
 use crate::modules::places::application::set_place_hidden::SetPlaceHiddenHandler;
+use crate::modules::places::application::set_place_photo::SetPlacePhotoHandler;
 use crate::modules::places::application::update_place::UpdatePlaceHandler;
-use crate::modules::places::infrastructure::PgPlaceRepository;
+use crate::modules::places::infrastructure::{PLACE_PHOTOS_SUBDIR, PgPlaceRepository, PhotoStore};
 use crate::modules::text_analysis::application::create_keyword::CreateKeywordHandler;
 use crate::modules::text_analysis::application::delete_keyword::DeleteKeywordHandler;
 use crate::modules::text_analysis::application::dismiss_unrecognized::DismissUnrecognizedHandler;
@@ -135,6 +136,7 @@ pub type GetPlaceAdmin = GetPlaceAdminHandler<PgPlaceRepository>;
 pub type CreatePlace = CreatePlaceHandler<PgPlaceRepository>;
 pub type UpdatePlace = UpdatePlaceHandler<PgPlaceRepository>;
 pub type SetPlaceHidden = SetPlaceHiddenHandler<PgPlaceRepository>;
+pub type SetPlacePhoto = SetPlacePhotoHandler<PgPlaceRepository, PhotoStore>;
 
 /// The auth use cases, each shared behind an `Arc`.
 #[derive(Clone)]
@@ -248,6 +250,7 @@ pub struct AdminPlacesHandlers {
     pub create: Arc<CreatePlace>,
     pub update: Arc<UpdatePlace>,
     pub set_hidden: Arc<SetPlaceHidden>,
+    pub set_photo: Arc<SetPlacePhoto>,
 }
 
 impl PlacesHandlers {
@@ -261,14 +264,16 @@ impl PlacesHandlers {
 }
 
 impl AdminPlacesHandlers {
-    fn new(db: &PgPool) -> Self {
+    fn new(db: &PgPool, config: &Config) -> Self {
         let repo = || PgPlaceRepository::new(db.clone());
+        let photos = PhotoStore::new(config.upload_dir.join(PLACE_PHOTOS_SUBDIR));
         Self {
             list: Arc::new(ListPlacesAdminHandler::new(repo())),
             get: Arc::new(GetPlaceAdminHandler::new(repo())),
             create: Arc::new(CreatePlaceHandler::new(repo())),
             update: Arc::new(UpdatePlaceHandler::new(repo())),
             set_hidden: Arc::new(SetPlaceHiddenHandler::new(repo())),
+            set_photo: Arc::new(SetPlacePhotoHandler::new(repo(), photos)),
         }
     }
 }
@@ -385,7 +390,7 @@ impl AppState {
         let wishes = WishesHandlers::new(&db, &text_analysis);
         let couples = CouplesHandlers::new(&db, &clock);
         let places = PlacesHandlers::new(&db);
-        let admin_places = AdminPlacesHandlers::new(&db);
+        let admin_places = AdminPlacesHandlers::new(&db, &config);
         let confirm_reset = Arc::new(ConfirmPasswordResetHandler::new(
             users_repo.clone(),
             PgPasswordResetRepository::new(db.clone()),

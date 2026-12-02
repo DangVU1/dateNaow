@@ -2,3 +2,5 @@
 .env
 .env.*
 !.env.example
+# Uploaded place photos (UPLOAD_DIR default with `cargo run`).
+backend/uploads/

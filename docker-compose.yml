@@ -15,6 +15,10 @@ services:
       BIND_ADDR: 0.0.0.0:8080
       # Local HTTP only; a TLS deployment keeps the default (true).
       COOKIE_SECURE: "false"
+      # Place photos, kept in the `uploads` volume across restarts.
+      UPLOAD_DIR: /app/uploads
+    volumes:
+      - uploads:/app/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -47,3 +51,4 @@ services:
 
 volumes:
   postgres-data:
+  uploads:
