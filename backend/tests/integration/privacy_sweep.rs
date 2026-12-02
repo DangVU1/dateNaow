@@ -3,8 +3,8 @@
 //! The list of endpoints is read from `/api/v1/openapi.json` at run time, so
 //! endpoints added by later plans are swept automatically. Bình (An's linked
 //! partner) and Chi (an admin outside the couple) call every `GET`, and every
-//! `PATCH`/`DELETE` that takes a path parameter, and must never see or change
-//! An's notes, partner birthday, wishes or gender.
+//! `POST`/`PUT`/`PATCH`/`DELETE` that takes a path parameter, and must never
+//! see or change An's notes, partner birthday, wishes or gender.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -34,28 +34,55 @@ const FORBIDDEN_TEXT: [&str; 5] = [
     "29/11/1987",
 ];
 
-/// `PATCH`/`DELETE` routes with a path parameter that act on the admin
-/// keyword dictionary, not on any user's data. They are still called with
-/// An's ids, but the expected answer differs: the admin guard rejects Bình
-/// with 403 before any lookup, and Chi (an admin) gets 404 because no keyword
-/// or unrecognised phrase has that id. Listed explicitly so a new admin
-/// route is a conscious decision, not a silent skip.
-const ADMIN_DICTIONARY_ROUTES: [(&str, &str); 3] = [
+/// Write routes (`POST`/`PUT`/`PATCH`/`DELETE`) with a path parameter that
+/// act on admin data (the keyword dictionary, the place catalogue), not on
+/// any user's data. They are still called with An's ids, but the expected
+/// answer differs: the admin guard rejects Bình with 403 before any lookup,
+/// and Chi (an admin) gets 404 because no keyword, unrecognised phrase or
+/// place has that id. Listed explicitly so a new admin route is a conscious
+/// decision, not a silent skip.
+const ADMIN_ROUTES: [(&str, &str); 6] = [
     ("PATCH", "/api/v1/admin/keywords/{id}"),
     ("DELETE", "/api/v1/admin/keywords/{id}"),
     ("DELETE", "/api/v1/admin/unrecognized-keywords/{id}"),
+    ("PATCH", "/api/v1/admin/places/{id}"),
+    ("POST", "/api/v1/admin/places/{id}/hide"),
+    ("POST", "/api/v1/admin/places/{id}/unhide"),
 ];
 
-/// A valid `PATCH` body per route, so a 404 comes from the ownership check
-/// and not from validation. A `PATCH` route with a path parameter that is
+/// A valid body per `POST`/`PUT`/`PATCH` route with a path parameter, so a
+/// 404 comes from the ownership check and not from validation. `Some(None)`:
+/// the route takes no body. A write route with a path parameter that is
 /// missing here fails the sweep: add a body for it.
-fn patch_body(path: &str) -> Option<Value> {
-    match path {
-        "/api/v1/partner-notes/{id}" => Some(json!({ "body": "Bình sửa thử ghi chú" })),
-        "/api/v1/wishes/{id}" => Some(json!({ "body": "Bình sửa thử mong muốn" })),
-        "/api/v1/admin/keywords/{id}" => Some(json!({ "kind": "stopword", "phrase": "zzq quét" })),
-        _ => None,
-    }
+fn write_body(method: &str, path: &str) -> Option<Option<Value>> {
+    let body = match (method, path) {
+        ("PATCH", "/api/v1/partner-notes/{id}") => json!({ "body": "Bình sửa thử ghi chú" }),
+        ("PATCH", "/api/v1/wishes/{id}") => json!({ "body": "Bình sửa thử mong muốn" }),
+        ("PATCH", "/api/v1/admin/keywords/{id}") => {
+            json!({ "kind": "stopword", "phrase": "zzq quét" })
+        }
+        // `accept: false` only removes a question, and the path is not a
+        // question kind anyway.
+        ("POST", "/api/v1/note-prompts/{kind}/answer") => json!({ "accept": false }),
+        ("PATCH", "/api/v1/admin/places/{id}") => json!({
+            "name": "Quán quét thử",
+            "address": "1 Pasteur",
+            "district": "Quận 1",
+            "lat": 10.7725,
+            "lng": 106.698,
+            "price_min_vnd": 50000,
+            "price_max_vnd": 120000,
+            "rating": 4.3,
+            "category": "cafe",
+            "tags": [],
+            "opening_hours": []
+        }),
+        ("POST", "/api/v1/admin/places/{id}/hide" | "/api/v1/admin/places/{id}/unhide") => {
+            return Some(None);
+        }
+        _ => return None,
+    };
+    Some(Some(body))
 }
 
 struct User {
@@ -281,6 +308,10 @@ fn expected_get_status(caller_is_admin: bool, template: &str) -> Option<StatusCo
     if !caller_is_admin && template.starts_with("/api/v1/admin/") {
         return Some(StatusCode::FORBIDDEN);
     }
+    // Called with An's note and wish ids: no place has them.
+    if caller_is_admin && template == "/api/v1/admin/places/{id}" {
+        return Some(StatusCode::NOT_FOUND);
+    }
     None
 }
 
@@ -386,24 +417,27 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
     let before = an_private_data(&f).await;
 
     let mut user_data_routes = BTreeSet::new();
+    let mut admin_routes = BTreeSet::new();
     for (method, template) in operations(&f.app).await {
-        if !(method == "PATCH" || method == "DELETE") || !has_path_param(&template) {
+        if method == "GET" || !has_path_param(&template) {
             continue;
         }
-        let admin_route = ADMIN_DICTIONARY_ROUTES.contains(&(method.as_str(), template.as_str()));
+        let admin_route = ADMIN_ROUTES.contains(&(method.as_str(), template.as_str()));
         assert!(
             admin_route || !template.starts_with("/api/v1/admin/"),
             "new admin route {method} {template}: decide how the sweep treats it \
-             and add it to ADMIN_DICTIONARY_ROUTES"
+             and add it to ADMIN_ROUTES"
         );
-        let body = if method == "PATCH" {
-            Some(patch_body(&template).unwrap_or_else(|| {
-                panic!("no valid PATCH body for {template}: add one to patch_body()")
-            }))
-        } else {
+        let body = if method == "DELETE" {
             None
+        } else {
+            write_body(&method, &template).unwrap_or_else(|| {
+                panic!("no valid body for {method} {template}: add one to write_body()")
+            })
         };
-        if !admin_route {
+        if admin_route {
+            admin_routes.insert(format!("{method} {template}"));
+        } else {
             user_data_routes.insert(format!("{method} {template}"));
         }
 
@@ -420,10 +454,12 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
                 ),
                 ("Chi", &f.chi, StatusCode::NOT_FOUND),
             ] {
-                let mut req = if method == "PATCH" {
-                    f.app.patch(&path)
-                } else {
-                    f.app.delete(&path)
+                let mut req = match method.as_str() {
+                    "POST" => f.app.post(&path),
+                    "PUT" => f.app.put(&path),
+                    "PATCH" => f.app.patch(&path),
+                    "DELETE" => f.app.delete(&path),
+                    other => panic!("unexpected method {other}"),
                 };
                 req = req.bearer(&caller.token);
                 if let Some(body) = &body {
@@ -441,10 +477,19 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
         "DELETE /api/v1/partner-notes/{id}",
         "PATCH /api/v1/wishes/{id}",
         "DELETE /api/v1/wishes/{id}",
+        "POST /api/v1/note-prompts/{kind}/answer",
     ] {
         assert!(
             user_data_routes.contains(route),
             "{route} not swept: {user_data_routes:?}"
+        );
+    }
+    // So is every listed admin route.
+    for (method, template) in ADMIN_ROUTES {
+        let route = format!("{method} {template}");
+        assert!(
+            admin_routes.contains(&route),
+            "{route} not swept: {admin_routes:?}"
         );
     }
 
@@ -473,6 +518,9 @@ async fn sweep_covers_at_least_the_known_get_paths(pool: PgPool) {
         "/api/v1/note-prompts",
         "/api/v1/admin/keywords",
         "/api/v1/admin/unrecognized-keywords",
+        "/api/v1/places",
+        "/api/v1/admin/places",
+        "/api/v1/admin/places/{id}",
     ] {
         assert!(gets.contains(path), "GET {path} not in OpenAPI: {gets:?}");
     }

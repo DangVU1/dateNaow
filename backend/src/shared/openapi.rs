@@ -20,6 +20,11 @@ use crate::modules::partner_notes::presentation::dto::{
     SetPartnerBirthdayRequest,
 };
 use crate::modules::partner_notes::presentation::handlers as partner_notes;
+use crate::modules::places::presentation::dto::{
+    AdminPlaceListResponse, AdminPlaceResponse, OpeningHoursEntry, PlaceCardListResponse,
+    PlaceCardResponse, PlaceCategorySchema, PlaceRequest,
+};
+use crate::modules::places::presentation::handlers as places;
 use crate::modules::text_analysis::presentation::dto::{
     KeywordKindSchema, KeywordListResponse, KeywordRequest, KeywordResponse,
     UnrecognizedKeywordListResponse, UnrecognizedKeywordResponse,
@@ -67,7 +72,14 @@ use crate::shared::health;
         admin_keywords::update_keyword,
         admin_keywords::delete_keyword,
         admin_keywords::list_unrecognized_keywords,
-        admin_keywords::dismiss_unrecognized_keyword
+        admin_keywords::dismiss_unrecognized_keyword,
+        places::search_places,
+        places::list_places,
+        places::create_place,
+        places::get_place,
+        places::update_place,
+        places::hide_place,
+        places::unhide_place
     ),
     components(schemas(
         ErrorResponse,
@@ -99,7 +111,14 @@ use crate::shared::health;
         KeywordResponse,
         KeywordRequest,
         UnrecognizedKeywordListResponse,
-        UnrecognizedKeywordResponse
+        UnrecognizedKeywordResponse,
+        PlaceCategorySchema,
+        PlaceCardListResponse,
+        PlaceCardResponse,
+        AdminPlaceListResponse,
+        AdminPlaceResponse,
+        PlaceRequest,
+        OpeningHoursEntry
     )),
     modifiers(&BearerAuth)
 )]

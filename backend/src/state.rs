@@ -36,6 +36,14 @@ use crate::modules::partner_notes::application::list_partner_notes::ListPartnerN
 use crate::modules::partner_notes::application::set_partner_birthday::SetPartnerBirthdayHandler;
 use crate::modules::partner_notes::application::update_partner_note::UpdatePartnerNoteHandler;
 use crate::modules::partner_notes::infrastructure::PgPartnerNoteRepository;
+use crate::modules::places::application::PlaceCatalog;
+use crate::modules::places::application::create_place::CreatePlaceHandler;
+use crate::modules::places::application::get_place_admin::GetPlaceAdminHandler;
+use crate::modules::places::application::list_places_admin::ListPlacesAdminHandler;
+use crate::modules::places::application::search_places::SearchPlacesHandler;
+use crate::modules::places::application::set_place_hidden::SetPlaceHiddenHandler;
+use crate::modules::places::application::update_place::UpdatePlaceHandler;
+use crate::modules::places::infrastructure::PgPlaceRepository;
 use crate::modules::text_analysis::application::create_keyword::CreateKeywordHandler;
 use crate::modules::text_analysis::application::delete_keyword::DeleteKeywordHandler;
 use crate::modules::text_analysis::application::dismiss_unrecognized::DismissUnrecognizedHandler;
@@ -118,6 +126,15 @@ pub type ListNotePrompts = ListNotePromptsHandler<PgCoupleRepository>;
 pub type AnswerNotePrompt = AnswerNotePromptHandler<PgCoupleRepository>;
 /// Internal only (no HTTP route): used by date plans and gift suggestions.
 pub type GetPartner = GetPartnerHandler<PgCoupleRepository>;
+
+pub type SearchPlaces = SearchPlacesHandler<PgPlaceRepository>;
+/// Internal only (no HTTP route): how `date_plans` reads the catalogue (P44).
+pub type PlaceCatalogService = PlaceCatalog<PgPlaceRepository>;
+pub type ListPlacesAdmin = ListPlacesAdminHandler<PgPlaceRepository>;
+pub type GetPlaceAdmin = GetPlaceAdminHandler<PgPlaceRepository>;
+pub type CreatePlace = CreatePlaceHandler<PgPlaceRepository>;
+pub type UpdatePlace = UpdatePlaceHandler<PgPlaceRepository>;
+pub type SetPlaceHidden = SetPlaceHiddenHandler<PgPlaceRepository>;
 
 /// The auth use cases, each shared behind an `Arc`.
 #[derive(Clone)]
@@ -214,6 +231,48 @@ impl AdminKeywordsHandlers {
     }
 }
 
+/// The places services for signed-in users and other modules, each shared
+/// behind an `Arc`.
+#[derive(Clone)]
+pub struct PlacesHandlers {
+    pub search: Arc<SearchPlaces>,
+    pub catalog: Arc<PlaceCatalogService>,
+}
+
+/// The admin use cases of the place catalogue (plan 3 Task 2), each shared
+/// behind an `Arc`.
+#[derive(Clone)]
+pub struct AdminPlacesHandlers {
+    pub list: Arc<ListPlacesAdmin>,
+    pub get: Arc<GetPlaceAdmin>,
+    pub create: Arc<CreatePlace>,
+    pub update: Arc<UpdatePlace>,
+    pub set_hidden: Arc<SetPlaceHidden>,
+}
+
+impl PlacesHandlers {
+    fn new(db: &PgPool) -> Self {
+        let repo = || PgPlaceRepository::new(db.clone());
+        Self {
+            search: Arc::new(SearchPlacesHandler::new(repo())),
+            catalog: Arc::new(PlaceCatalog::new(repo())),
+        }
+    }
+}
+
+impl AdminPlacesHandlers {
+    fn new(db: &PgPool) -> Self {
+        let repo = || PgPlaceRepository::new(db.clone());
+        Self {
+            list: Arc::new(ListPlacesAdminHandler::new(repo())),
+            get: Arc::new(GetPlaceAdminHandler::new(repo())),
+            create: Arc::new(CreatePlaceHandler::new(repo())),
+            update: Arc::new(UpdatePlaceHandler::new(repo())),
+            set_hidden: Arc::new(SetPlaceHiddenHandler::new(repo())),
+        }
+    }
+}
+
 /// The couples use cases, each shared behind an `Arc`.
 #[derive(Clone)]
 pub struct CouplesHandlers {
@@ -259,6 +318,8 @@ pub struct AppState {
     pub wishes: WishesHandlers,
     pub couples: CouplesHandlers,
     pub admin_keywords: AdminKeywordsHandlers,
+    pub places: PlacesHandlers,
+    pub admin_places: AdminPlacesHandlers,
 }
 
 impl AppState {
@@ -323,6 +384,8 @@ impl AppState {
         let partner_notes = PartnerNotesHandlers::new(&db, clock.clone(), &text_analysis);
         let wishes = WishesHandlers::new(&db, &text_analysis);
         let couples = CouplesHandlers::new(&db, &clock);
+        let places = PlacesHandlers::new(&db);
+        let admin_places = AdminPlacesHandlers::new(&db);
         let confirm_reset = Arc::new(ConfirmPasswordResetHandler::new(
             users_repo.clone(),
             PgPasswordResetRepository::new(db.clone()),
@@ -353,6 +416,8 @@ impl AppState {
             wishes,
             couples,
             admin_keywords,
+            places,
+            admin_places,
         })
     }
 }

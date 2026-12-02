@@ -16,6 +16,8 @@ mod me_and_admin;
 mod openapi;
 mod partner_notes;
 mod password_reset;
+mod places_admin;
+mod places_search;
 mod privacy_sweep;
 mod request_log;
 mod text_analysis_dictionary;

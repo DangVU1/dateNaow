@@ -12,6 +12,7 @@ use crate::modules::places::domain::enums::category::Category;
 use crate::modules::places::domain::value_objects::geo::{GeoPoint, valid_lat, valid_lng};
 use crate::modules::places::domain::value_objects::opening_hours::{DayRange, OpeningHours};
 use crate::modules::text_analysis::domain::Phrase;
+use crate::modules::text_analysis::domain::services::normalize::{normalize, strip_accents};
 use crate::shared::text::clean_user_line;
 
 pub const MAX_NAME_CHARS: usize = 100;
@@ -146,6 +147,24 @@ impl PlaceFields {
     pub fn rating(&self) -> f64 {
         f64::from(self.rating_x10) / 10.0
     }
+
+    /// What place search matches against: name, address and area, as one
+    /// [`search_key`]. Stored with the place on every write.
+    pub fn search_text(&self) -> String {
+        search_key(&format!("{} {} {}", self.name, self.address, self.area))
+    }
+}
+
+/// The accent-insensitive form used by place search, for stored texts and
+/// queries alike: normalised like a sentence (NFC, lower case, punctuation
+/// turned into spaces, single spaces), then without accents (`đ` → `d`).
+/// `Phở Hòa` and `pho  hoa!` both give `pho hoa`.
+///
+/// `places.search_text` stores this value when a place is written, so a
+/// change to this function (or to `normalize` / `strip_accents`) needs a
+/// backfill of existing rows, or old places stop matching searches.
+pub fn search_key(text: &str) -> String {
+    strip_accents(&normalize(text))
 }
 
 /// Cleans one line of text and checks it is 1..=`max_chars` characters.
@@ -358,6 +377,16 @@ mod tests {
             closes_at: NaiveTime::from_hms_opt(23, 0, 0).expect("time"),
         });
         assert_eq!(codes(&errors_of(&input), "hours"), ["overlapping_hours"]);
+    }
+
+    #[test]
+    fn search_text_joins_name_address_and_area_without_accents() {
+        let fields = PlaceFields::validate(&valid_input()).expect("valid place");
+        assert_eq!(fields.search_text(), "ca phe may 12 le loi ben nghe quan 1");
+        assert_eq!(search_key("  Phở   HÒA!! "), "pho hoa");
+        assert_eq!(search_key("Đà Lạt"), "da lat");
+        assert_eq!(search_key("100%_\\"), "100");
+        assert_eq!(search_key("%_"), "");
     }
 
     #[test]
