@@ -1,0 +1,137 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.creator_id, p.couple_id, p.mode, p.starts_at,\n                      p.outing_budget_vnd, p.partner_area, p.status, p.cancel_reason,\n                      p.confirmed_item_id\n               FROM date_plans p\n               WHERE p.id = $1 AND (\n                 (p.mode = 'surprise' AND p.creator_id = $2)\n                 OR (p.mode = 'together' AND EXISTS (\n                     SELECT 1 FROM couple_members m\n                     WHERE m.couple_id = p.couple_id AND m.user_id = $2)))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "creator_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "creator_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "couple_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "couple_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "starts_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "starts_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "outing_budget_vnd",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "outing_budget_vnd"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "partner_area",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "partner_area"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "cancel_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "cancel_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "confirmed_item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "confirmed_item_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "553dd1ca1ecc9602366eceac77cb0e560d73ecb188d516cb6d4f39a247979a1e"
+}

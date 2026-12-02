@@ -1,0 +1,164 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.creator_id, p.couple_id, p.mode, p.starts_at,\n                      p.outing_budget_vnd, p.partner_area, p.status, p.cancel_reason,\n                      p.confirmed_item_id,\n                      i.place_id AS \"confirmed_place_id?\",\n                      i.custom_name AS \"confirmed_custom_name?\"\n               FROM date_plans p\n               LEFT JOIN date_plan_items i ON i.plan_id = p.id AND i.id = p.confirmed_item_id\n               WHERE ((p.mode = 'surprise' AND p.creator_id = $1)\n                      OR (p.mode = 'together' AND p.couple_id IN (\n                          SELECT m.couple_id FROM couple_members m WHERE m.user_id = $1)))\n                 AND ((p.status = 'active' AND p.starts_at > $2) = $3)\n               ORDER BY CASE WHEN $3 THEN p.starts_at END ASC,\n                        CASE WHEN NOT $3 THEN p.starts_at END DESC,\n                        p.id\n               LIMIT $4 OFFSET $5",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "creator_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "creator_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "couple_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "couple_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "starts_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "starts_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "outing_budget_vnd",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "outing_budget_vnd"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "partner_area",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "partner_area"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "cancel_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "cancel_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "confirmed_item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "confirmed_item_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "confirmed_place_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "place_id"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "confirmed_custom_name?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "custom_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Bool",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "b22d2a73c888aad69afab2c03659f9205d59b68fcae6e0f8e60ffd8be6fe476e"
+}

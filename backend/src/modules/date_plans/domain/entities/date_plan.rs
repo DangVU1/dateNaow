@@ -1,0 +1,216 @@
+//! A date plan, its lifecycle and who may see it (P31).
+
+use std::fmt;
+
+use chrono::{DateTime, Utc};
+use uuid::Uuid;
+
+use crate::modules::date_plans::domain::enums::mode::Mode;
+
+code_enum! {
+    /// Stored status. "Past" is not stored: it follows from the start time.
+    pub enum PlanStatus / ParsePlanStatusError ("plan status") {
+        Active => "active",
+        /// Kept as history with the label "Đã hủy" (P31).
+        Cancelled => "cancelled",
+    }
+}
+
+code_enum! {
+    /// Why a plan was cancelled.
+    pub enum CancelReason / ParseCancelReasonError ("cancel reason") {
+        /// A person who sees the plan cancelled it.
+        ByUser => "by_user",
+        /// The couple unlinked before the plan started (P41).
+        Unlinked => "unlinked",
+    }
+}
+
+/// Where a plan is in its life at a given time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// Not cancelled and its start time is still ahead: the only phase
+    /// that accepts writes.
+    Upcoming,
+    /// Not cancelled and its start time has come: read-only history.
+    Past,
+    /// Cancelled, whatever the time: read-only history.
+    Cancelled,
+}
+
+/// How the person asking relates to a plan they may see.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Viewer {
+    /// The person who created the plan.
+    Creator,
+    /// The other member of the plan's couple (together plans only).
+    CouplePartner,
+}
+
+/// A stored date plan.
+///
+/// `Debug` is written by hand: it prints only the id, mode and status,
+/// never the time, budget, area or the people (P43).
+#[derive(Clone, PartialEq, Eq)]
+pub struct DatePlan {
+    pub id: Uuid,
+    pub creator_id: Uuid,
+    /// Together: always set. Surprise: the creator's couple when the plan
+    /// was created while linked (so unlinking cancels it, P41), else `None`.
+    pub couple_id: Option<Uuid>,
+    pub mode: Mode,
+    pub starts_at: DateTime<Utc>,
+    pub outing_budget_vnd: i64,
+    /// Surprise only: the partner's area (plan 3 Appendix A), chosen by
+    /// the creator.
+    pub partner_area: Option<String>,
+    pub status: PlanStatus,
+    pub cancel_reason: Option<CancelReason>,
+    /// The chat line of the chosen place, if one was confirmed.
+    pub confirmed_item_id: Option<Uuid>,
+}
+
+impl DatePlan {
+    /// `Cancelled` wins over the time; otherwise the plan is `Past` from
+    /// its start time on (P31: "tới giờ thì thành lịch sử").
+    pub fn phase(&self, now: DateTime<Utc>) -> Phase {
+        if self.status == PlanStatus::Cancelled {
+            Phase::Cancelled
+        } else if now >= self.starts_at {
+            Phase::Past
+        } else {
+            Phase::Upcoming
+        }
+    }
+}
+
+impl fmt::Debug for DatePlan {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DatePlan")
+            .field("id", &self.id)
+            .field("mode", &self.mode)
+            .field("status", &self.status)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Who may see `plan` (P31). Surprise: only its creator. Together: anyone
+/// who has ever been a member of the plan's couple, still linked or not
+/// (`member_of_plan_couple`, history stays with both). Every use case calls
+/// this first; `None` means 404, the same answer as a plan that does not
+/// exist.
+pub fn visibility(plan: &DatePlan, user_id: Uuid, member_of_plan_couple: bool) -> Option<Viewer> {
+    let creator = plan.creator_id == user_id;
+    match plan.mode {
+        Mode::Surprise => creator.then_some(Viewer::Creator),
+        Mode::Together if !member_of_plan_couple || plan.couple_id.is_none() => None,
+        Mode::Together if creator => Some(Viewer::Creator),
+        Mode::Together => Some(Viewer::CouplePartner),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use chrono::Duration;
+
+    use super::*;
+
+    fn start() -> DateTime<Utc> {
+        "2026-12-14T12:00:00Z".parse().expect("valid timestamp")
+    }
+
+    fn plan(mode: Mode) -> DatePlan {
+        DatePlan {
+            id: Uuid::new_v4(),
+            creator_id: Uuid::new_v4(),
+            couple_id: Some(Uuid::new_v4()),
+            mode,
+            starts_at: start(),
+            outing_budget_vnd: 500_000,
+            partner_area: None,
+            status: PlanStatus::Active,
+            cancel_reason: None,
+            confirmed_item_id: None,
+        }
+    }
+
+    #[test]
+    fn surprise_is_visible_only_to_creator() {
+        let plan = plan(Mode::Surprise);
+        assert_eq!(
+            visibility(&plan, plan.creator_id, false),
+            Some(Viewer::Creator)
+        );
+        assert_eq!(
+            visibility(&plan, plan.creator_id, true),
+            Some(Viewer::Creator)
+        );
+        // The partner is a member of the couple, and still cannot see it.
+        let partner = Uuid::new_v4();
+        assert_eq!(visibility(&plan, partner, true), None);
+        assert_eq!(visibility(&plan, partner, false), None);
+    }
+
+    #[test]
+    fn together_is_visible_to_current_and_former_members() {
+        let plan = plan(Mode::Together);
+        // "Member" includes members who have left the couple since.
+        assert_eq!(
+            visibility(&plan, plan.creator_id, true),
+            Some(Viewer::Creator)
+        );
+        let partner = Uuid::new_v4();
+        assert_eq!(
+            visibility(&plan, partner, true),
+            Some(Viewer::CouplePartner)
+        );
+        assert_eq!(visibility(&plan, Uuid::new_v4(), false), None);
+        // Membership is what counts, not having created it.
+        assert_eq!(visibility(&plan, plan.creator_id, false), None);
+        // A together plan always has a couple; without one nobody sees it.
+        let broken = DatePlan {
+            couple_id: None,
+            ..plan.clone()
+        };
+        assert_eq!(visibility(&broken, broken.creator_id, true), None);
+    }
+
+    #[test]
+    fn phase_is_past_from_start_time_and_cancelled_wins() {
+        let mut plan = plan(Mode::Together);
+        assert_eq!(
+            plan.phase(start() - Duration::microseconds(1)),
+            Phase::Upcoming
+        );
+        assert_eq!(plan.phase(start()), Phase::Past);
+        assert_eq!(plan.phase(start() + Duration::days(1)), Phase::Past);
+
+        plan.status = PlanStatus::Cancelled;
+        plan.cancel_reason = Some(CancelReason::ByUser);
+        assert_eq!(plan.phase(start() - Duration::days(1)), Phase::Cancelled);
+        assert_eq!(plan.phase(start() + Duration::days(1)), Phase::Cancelled);
+    }
+
+    #[test]
+    fn status_and_reason_codes_round_trip() {
+        for status in PlanStatus::ALL {
+            assert_eq!(status.as_str().parse::<PlanStatus>(), Ok(*status));
+        }
+        for reason in CancelReason::ALL {
+            assert_eq!(reason.as_str().parse::<CancelReason>(), Ok(*reason));
+        }
+        assert_eq!(CancelReason::ByUser.as_str(), "by_user");
+    }
+
+    #[test]
+    fn debug_hides_time_budget_and_area() {
+        let mut plan = plan(Mode::Surprise);
+        plan.outing_budget_vnd = 4_444_444;
+        plan.partner_area = Some("Quận 3".to_owned());
+        let debug = format!("{plan:?}");
+        assert!(!debug.contains("4444444"), "{debug}");
+        assert!(!debug.contains("Quận"), "{debug}");
+        assert!(!debug.contains("2026"), "{debug}");
+        assert!(!debug.contains(&plan.creator_id.to_string()), "{debug}");
+    }
+}

@@ -519,7 +519,7 @@ async fn media_rejects_path_traversal(pool: PgPool)            // /media/places/
 
   Danh sách `scope=upcoming`: `status = 'active' AND starts_at > now`, sắp tăng dần; `scope=past`: còn lại, sắp giảm dần.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // domain
@@ -537,10 +537,10 @@ async fn repo_location_upsert_keeps_one_row_per_user(pool: PgPool)
 async fn repo_delete_stale_locations_removes_only_past_and_cancelled(pool: PgPool)
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Kiểm tra từng tâm quận của Phụ lục A trên OpenStreetMap (sai lệch dưới khoảng 1 km; riêng Quận 8 có vẻ lệch về phía tây, xem kỹ), sửa bảng trong kế hoạch nếu sai, rồi mới đưa vào `areas.rs`. Viết code, chạy `cargo sqlx prepare -- --all-targets`.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(date-plans): add date plan tables, rules and repository`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
+- [x] **Step 3:** Kiểm tra từng tâm quận của Phụ lục A trên OpenStreetMap (sai lệch dưới khoảng 1 km; riêng Quận 8 có vẻ lệch về phía tây, xem kỹ), sửa bảng trong kế hoạch nếu sai, rồi mới đưa vào `areas.rs`. Viết code, chạy `cargo sqlx prepare -- --all-targets`. *Đã làm (2026-12-02): OSM qua Overpass (tâm khung bao, không phải trọng tâm); sửa Quận 8, Bình Tân, Thủ Đức, Nhà Bè (lệch 1,4-5 km), các quận khác giữ nguyên (lệch ≤ 1 km).*
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
+- [x] **Step 5: Commit:** `feat(date-plans): add date plan tables, rules and repository`
 
 ---
 
@@ -1055,9 +1055,9 @@ Dùng cho ô "Chọn quận" (vị trí dự phòng, quận của người ấy 
 | Quận 5 | 10.756, 106.667 | Phú Nhuận | 10.800, 106.680 |
 | Quận 6 | 10.748, 106.635 | Gò Vấp | 10.839, 106.665 |
 | Quận 7 | 10.734, 106.722 | Tân Bình | 10.802, 106.652 |
-| Quận 8 | 10.724, 106.628 | Tân Phú | 10.791, 106.628 |
-| Quận 10 | 10.773, 106.668 | Bình Tân | 10.765, 106.603 |
-| Thủ Đức (Quận 2, 9 cũ) | 10.850, 106.770 | Nhà Bè | 10.695, 106.740 |
+| Quận 8 | 10.721, 106.644 | Tân Phú | 10.791, 106.628 |
+| Quận 10 | 10.773, 106.668 | Bình Tân | 10.770, 106.592 |
+| Thủ Đức (Quận 2, 9 cũ) | 10.820, 106.790 | Nhà Bè | 10.651, 106.729 |
 
 ## Phụ lục B: Việc cố ý để lại cho kế hoạch sau
 

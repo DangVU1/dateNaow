@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM date_plan_gift_budgets WHERE plan_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7e8d55178974dc6935a1f66c8c308e26f36a382de9f1cb17cdcbc762a5ee4c73"
+}

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT amount_vnd FROM date_plan_gift_budgets\n               WHERE plan_id = $1 AND user_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "amount_vnd",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "date_plan_gift_budgets",
+            "name": "amount_vnd"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "aa8545df9316336339585c950798a2679e09fa6893861c4a94f7ee24e5f3d24e"
+}

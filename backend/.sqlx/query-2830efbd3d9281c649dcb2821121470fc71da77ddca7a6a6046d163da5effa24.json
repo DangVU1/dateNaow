@@ -1,0 +1,140 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE date_plans\n               SET starts_at = $2, outing_budget_vnd = $3, partner_area = $4, updated_at = $5\n               WHERE id = $1\n               RETURNING id, creator_id, couple_id, mode, starts_at, outing_budget_vnd,\n                         partner_area, status, cancel_reason, confirmed_item_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "creator_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "creator_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "couple_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "couple_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "starts_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "starts_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "outing_budget_vnd",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "outing_budget_vnd"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "partner_area",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "partner_area"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "cancel_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "cancel_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "confirmed_item_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "confirmed_item_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int8",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "2830efbd3d9281c649dcb2821121470fc71da77ddca7a6a6046d163da5effa24"
+}

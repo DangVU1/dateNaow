@@ -3,6 +3,7 @@
 pub mod admin;
 pub mod auth;
 pub mod couples;
+pub mod date_plans;
 pub mod partner_notes;
 pub mod places;
 pub mod text_analysis;

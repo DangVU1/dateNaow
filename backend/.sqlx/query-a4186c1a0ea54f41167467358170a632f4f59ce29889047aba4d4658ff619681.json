@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM date_plan_locations l\n               USING date_plans p\n               WHERE l.plan_id = p.id AND (p.status = 'cancelled' OR p.starts_at <= $1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a4186c1a0ea54f41167467358170a632f4f59ce29889047aba4d4658ff619681"
+}

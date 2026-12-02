@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO date_plan_gift_budgets (plan_id, user_id, amount_vnd)\n                   VALUES ($1, $2, $3)\n                   ON CONFLICT (plan_id, user_id) DO UPDATE SET amount_vnd = EXCLUDED.amount_vnd",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "17787447b40b06e8fccfe79b191aaa4d5d1507256c35d83164d081099d6db928"
+}
