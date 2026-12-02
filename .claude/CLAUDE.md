@@ -21,7 +21,8 @@ Rules for reading the spec:
 
 - Plan 1 (foundation + accounts) is merged into `main` (PR #1 and PR #2, the latter with `docs/DECISIONS.md` #17): backend `auth`, `users` and the `admin` guard (register, login with attempt limits, refresh rotation with reuse detection, logout, `/me` and gender, password reset via Mailpit, `make_admin` CLI, Dockerfile and compose); frontend scaffold, API client with in-memory access token and single-flight refresh, sign-in/sign-up, forgot/reset password, gender settings and `/admin` placeholder. How to run it: `README.md`.
 - Stack versions are pinned (§2.4).
-- Implementation is split into four plans (`docs/DECISIONS.md` #5). Roadmap: `docs/superpowers/plans/2026-11-25-datenaow-roadmap.md`. Plan 1 file: `docs/superpowers/plans/2026-11-25-plan-1-foundation-accounts.md` (approved #9, executed subagent-driven #10). Plan 2 file: `docs/superpowers/plans/2026-11-26-plan-2-couples-notes-wishes.md` (approved #18–#21, executed subagent-driven #22). It is done on branch `feat/plan-2-couples-notes-wishes` (not merged into `main` yet). Backend modules: `couples` (invite codes, linking, anniversary, unlink, cat note prompts), `partner_notes`, `wishes`, `text_analysis` (dictionary analyser, unrecognised list) and the admin dictionary API. The backend needs the env var `KEYWORD_USER_SECRET`. Frontend pages: `/couple`, `/link`, `/partner-notes`, `/wishes`, `/admin/keywords`, `/admin/unrecognized-keywords`, and a placeholder cat on the home page. Decisions taken while building it: #23–#31. Plans 3–4 are not written in detail yet.
+- Implementation is split into four plans (`docs/DECISIONS.md` #5). Roadmap: `docs/superpowers/plans/2026-11-25-datenaow-roadmap.md`. Plan 1 file: `docs/superpowers/plans/2026-11-25-plan-1-foundation-accounts.md` (approved #9, executed subagent-driven #10). Plan 2 file: `docs/superpowers/plans/2026-11-26-plan-2-couples-notes-wishes.md` (approved #18–#21, executed subagent-driven #22). It is merged into `main` (PR #3, `8c445de`). Backend modules: `couples` (invite codes, linking, anniversary, unlink, cat note prompts), `partner_notes`, `wishes`, `text_analysis` (dictionary analyser, unrecognised list) and the admin dictionary API. The backend needs the env var `KEYWORD_USER_SECRET`. Frontend pages: `/couple`, `/link`, `/partner-notes`, `/wishes`, `/admin/keywords`, `/admin/unrecognized-keywords`, and a placeholder cat on the home page. Decisions taken while building it: #23–#31.
+- Plan 3 file: `docs/superpowers/plans/2026-12-01-plan-3-places-date-plans.md` (places, date plans, place-picking chat over WebSocket, Playwright e2e). Approved on 2026-12-01: O4–O8 answered (#32–#36), P31–P48 approved (#37), residual location-probing risk accepted (#38), hourly location sweep approved (#39); executed subagent-driven (#40). Built on branch `feat/plan-3-places-date-plans`, cut from `main` at `8c445de`. Implementation has not started (Task 0 Step 5, the baseline check run, is next). Plan 4 is not written in detail yet.
 
 Update this section when the state changes materially (scaffolding done, first release, etc.).
 
@@ -128,10 +129,10 @@ Backend versions verified on 2026-11-25 (plan 1, Task 1) with `cargo search` / `
 | Component | Version | Features | In Cargo.toml |
 |---|---|---|---|
 | Rust toolchain | 1.100.0 stable (`rust-version = "1.94"`, required by sqlx 0.9) | | |
-| axum | 0.8.9 | default | yes |
-| tokio | 1.54.1 | macros, rt-multi-thread, net, signal, time, sync (Argon2 concurrency semaphore) | yes |
+| axum | 0.8.9 | default; later: ws, multipart (plan 3 Task 3; `ws` pulls `tokio-tungstenite` 0.29.0, `multipart` pulls `multer` 3.0.0; #37 P45) | yes |
+| tokio | 1.54.1 | macros, rt-multi-thread, net, signal, time, sync (Argon2 concurrency semaphore); later: fs (plan 3 Task 3) | yes |
 | tower | 0.5.3 | timeout, util | yes |
-| tower-http | 0.7.1 (uses `http` 1 and `tower` 0.5, same as axum 0.8.9; no duplicates in `cargo tree -d`) | trace, request-id | yes |
+| tower-http | 0.7.1 (uses `http` 1 and `tower` 0.5, same as axum 0.8.9; no duplicates in `cargo tree -d`) | trace, request-id; later: fs, set-header (plan 3 Task 3) | yes |
 | sqlx | 0.9.1 (no default features) | runtime-tokio, postgres, uuid, chrono, migrate, macros | yes |
 | serde / serde_json | 1.0.229 / 1.0.154 | serde: derive | yes |
 | anyhow | 1.0.105 | | yes |
@@ -139,6 +140,7 @@ Backend versions verified on 2026-11-25 (plan 1, Task 1) with `cargo search` / `
 | chrono | 0.4.45 | serde | yes |
 | dotenvy | 0.15.7 | | yes |
 | http-body-util (dev only) | 0.1.5 | | yes |
+| tokio-tungstenite (dev only) | 0.29.0 (latest is 0.30.0; 0.29.0 matches axum 0.8.9's `^0.29`, so the tree has one copy; verified 2026-12-01) | default | later (plan 3 Task 9) |
 | axum-extra | 0.12.6 (the axum 0.8 line) | cookie (default features kept) | yes |
 | jsonwebtoken | 12.0.0 (no default features: PEM keys are not needed for HS256) | rust_crypto (pure-Rust RustCrypto backend; builds on Windows MSVC without the C/CMake toolchain `aws_lc_rs` needs) | yes |
 | argon2 | 0.6.0 | default (alloc, getrandom, password-hash; salts come from the OS RNG via `getrandom`, so no `rand` here) | yes |
@@ -181,6 +183,7 @@ Frontend versions verified on 2026-11-25 (plan 1, Task 11) with `npm view`. Pack
 | eslint-config-prettier | 10.1.8 | dev | |
 | globals | 17.14.0 | dev | |
 | prettier | 3.10.1 | dev | |
+| @playwright/test | 1.65.1 | dev | later (plan 3 Task 18; verified 2026-12-01 with `npm view`; pulls `playwright` 1.65.1; Chromium installed with `npx playwright install chromium`; #37 P45) |
 
 If a new major version's API differs from the plan and cannot be fixed within the task, pin the previous stable major instead and record the reason here (plan 1, "Phiên bản và phụ thuộc").
 

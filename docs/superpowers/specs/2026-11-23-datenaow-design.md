@@ -201,6 +201,7 @@ Chỉ người dùng có vai trò `admin` mới vào được. Trang quản tr�
    - Vị trí của người kia trong chế độ cùng chọn lấy từ định vị khi người kia mở buổi hẹn. Trong chế độ bất ngờ, người lên kế hoạch nhập khu vực hoặc quận của người ấy. Không hỏi người ấy, để giữ bất ngờ.
    - Vị trí **chỉ dùng để gợi ý địa điểm đi chơi**.
    - Không lưu lịch sử vị trí. Chỉ giữ vị trí gần nhất gắn với buổi hẹn.
+   - *Sửa đổi 2026-12-01 (`docs/DECISIONS.md` #37 P33, #38, #39):* trình duyệt chỉ hỏi quyền định vị khi người dùng bấm "Dùng vị trí hiện tại", không tự hỏi lúc mở trang. Tọa độ được làm tròn 2 chữ số thập phân trước khi lưu. Không API nào trả vị trí, quận của người kia hay điểm giữa. Vị trí bị xóa khi buổi hẹn bị hủy hoặc đã qua (dọn mỗi giờ). Rủi ro dò khu vực còn lại đã được chấp nhận (#38).
 2. **Lọc theo bán kính** quanh điểm giữa.
    - Bán kính mặc định 5km. Nếu tìm được ít hơn 3 kết quả thì nới lên 10km.
    - Tính khoảng cách bằng công thức haversine trên cột lat/lng thường, không cần PostGIS ở quy mô này.
@@ -212,6 +213,7 @@ Chỉ người dùng có vai trò `admin` mới vào được. Trang quản tr�
    - gần điểm giữa;
    - giá sát ngân sách.
    - Cụ thể là cộng điểm có trọng số, với trọng số được cấu hình được.
+   - *Sửa đổi 2026-12-01 (`docs/DECISIONS.md` #33, #37 P34):* địa điểm khớp thẻ "không thích" rút từ "Về người ấy" của người đang xem bị trừ điểm (xếp thấp hơn nhưng không bị loại).
 
 ### 7.2 Phân tích câu tự do bằng từ điển từ khóa
 Áp dụng cho cả mong muốn lẫn ghi chú "Về người ấy". Đây là một domain service thuần, không phụ thuộc hạ tầng nên dễ viết test.
