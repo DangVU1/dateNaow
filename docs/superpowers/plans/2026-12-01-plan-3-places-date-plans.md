@@ -571,7 +571,7 @@ async fn repo_delete_stale_locations_removes_only_past_and_cancelled(pool: PgPoo
 
   `PlanDetail` = `{"id","mode","starts_at","outing_budget_vnd","status","cancel_reason","my_gift_budget_vnd","partner_label","partner_area" (chỉ surprise, chỉ người tạo),"my_location_set","partner_location_set" (chỉ together),"items":[ChatItem],"pending_pick":{"id","item_id","proposed_by":"me"|"partner"}|null,"confirmed_item_id"}`. `ChatItem` = `{"id","seq","kind","author":"me"|"partner"|null,"place":PlaceCard+{"available":bool}|null,"custom":{"name","address"}|null,"quick_code","system_code","created_at"}`. `partner_label` là biệt danh (Task 10) hoặc `null` (frontend hiện "Người ấy"). Không bao giờ có `creator_id`, `couple_id`, id người dùng, tọa độ hay ngân sách quà của người kia.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // unit (repo giả, FakeClock)
@@ -597,10 +597,10 @@ async fn list_splits_upcoming_and_past_with_cancelled_in_past(pool: PgPool)
 async fn routes_require_token_and_are_no_store(pool: PgPool)
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare -- --all-targets`.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(date-plans): add date plan api with private gift budgets and locations`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
+- [x] **Step 3:** Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare -- --all-targets`. *Đã làm (2026-12-03): thêm DECISIONS #41 (PATCH có thay đổi tính vào giới hạn `date_plan_chat`; gộp dòng hệ thống cùng loại trong chuỗi dòng hệ thống cuối của cùng người, trừ `confirmed`) và #42 (tâm Thủ Đức, Nhà Bè). Repository `update` trả `UpdateOutcome { plan, changed }`; thêm `ApiError::ForbiddenCode` cho `not_your_turn`.*
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
+- [x] **Step 5: Commit:** `feat(date-plans): add date plan api with private gift budgets and locations`
 
 ---
 
@@ -1057,7 +1057,9 @@ Dùng cho ô "Chọn quận" (vị trí dự phòng, quận của người ấy 
 | Quận 7 | 10.734, 106.722 | Tân Bình | 10.802, 106.652 |
 | Quận 8 | 10.721, 106.644 | Tân Phú | 10.791, 106.628 |
 | Quận 10 | 10.773, 106.668 | Bình Tân | 10.770, 106.592 |
-| Thủ Đức (Quận 2, 9 cũ) | 10.820, 106.790 | Nhà Bè | 10.651, 106.729 |
+| Thủ Đức (Quận 2, 9 cũ) | 10.850, 106.770 | Nhà Bè | 10.695, 106.740 |
+
+Thủ Đức và Nhà Bè dùng tâm khu đông dân, không dùng tâm khung bao (DECISIONS #42).
 
 ## Phụ lục B: Việc cố ý để lại cho kế hoạch sau
 

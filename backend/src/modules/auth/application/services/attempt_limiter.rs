@@ -1,5 +1,7 @@
 //! Attempt limits for sign-in, password-reset requests (P5, as amended by
-//! DECISIONS #13), sign-up (#17) and invite-code redeems (P14, #19).
+//! DECISIONS #13), sign-up (#17), invite-code redeems (P14, #19) and date
+//! plans: chat writes and plan edits, and location updates (plan 3 P44,
+//! DECISIONS #41).
 //!
 //! Sign-up has a single counter per IP. Sign-in and reset requests have three
 //! counters: one per (email, IP) pair, one per IP and one global counter per
@@ -105,6 +107,27 @@ pub const COUPLE_REDEEM_PER_IP: LimitPolicy = LimitPolicy {
     window: Duration::minutes(60),
 };
 
+/// Action prefix of the date-plan chat counter keys
+/// (`date_plan_chat:user:...`): chat lines and picks (plan 3 Task 7), and
+/// every `PATCH /api/v1/date-plans/{id}` that changes something, because
+/// such an edit can write a system line (DECISIONS #41).
+pub const DATE_PLAN_CHAT_ACTION: &str = "date_plan_chat";
+/// Date-plan chat: 60 attempts per signed-in account in 10 minutes (P35,
+/// P44).
+pub const DATE_PLAN_CHAT_PER_USER: LimitPolicy = LimitPolicy {
+    max: 60,
+    window: Duration::minutes(10),
+};
+/// Action prefix of the location update counter keys
+/// (`date_plan_location:user_plan:...`).
+pub const DATE_PLAN_LOCATION_ACTION: &str = "date_plan_location";
+/// Location updates: 10 per person per plan in an hour (P33, P44). Slows
+/// down probing the partner's area by moving one's own location.
+pub const DATE_PLAN_LOCATION_PER_USER_PLAN: LimitPolicy = LimitPolicy {
+    max: 10,
+    window: Duration::minutes(60),
+};
+
 /// Rows older than this are deleted on every `acquire`. Must be at least the
 /// longest policy window.
 const PRUNE_AFTER: Duration = Duration::minutes(60);
@@ -153,6 +176,16 @@ impl LimitKey {
     pub fn user(action: &str, user_id: Uuid, policy: LimitPolicy) -> Self {
         Self {
             label: format!("{action}:user:{user_id}"),
+            policy,
+        }
+    }
+
+    /// `"{action}:user_plan:{user uuid}|{plan uuid}"`: a counter per
+    /// signed-in account and date plan (P44). Only ids: a location or any
+    /// other value of the request never becomes part of a key.
+    pub fn user_plan(action: &str, user_id: Uuid, plan_id: Uuid, policy: LimitPolicy) -> Self {
+        Self {
+            label: format!("{action}:user_plan:{user_id}|{plan_id}"),
             policy,
         }
     }
@@ -468,6 +501,10 @@ mod tests {
         assert_eq!(minutes(COUPLE_REDEEM_PER_USER), (10, 60));
         assert_eq!(minutes(COUPLE_REDEEM_PER_IP), (30, 60));
         assert_eq!(COUPLE_REDEEM_ACTION, "couple_redeem");
+        assert_eq!(minutes(DATE_PLAN_CHAT_PER_USER), (60, 10));
+        assert_eq!(minutes(DATE_PLAN_LOCATION_PER_USER_PLAN), (10, 60));
+        assert_eq!(DATE_PLAN_CHAT_ACTION, "date_plan_chat");
+        assert_eq!(DATE_PLAN_LOCATION_ACTION, "date_plan_location");
         for policy in [
             LOGIN_PER_PAIR,
             LOGIN_PER_IP,
@@ -478,6 +515,8 @@ mod tests {
             REGISTER_PER_IP,
             COUPLE_REDEEM_PER_USER,
             COUPLE_REDEEM_PER_IP,
+            DATE_PLAN_CHAT_PER_USER,
+            DATE_PLAN_LOCATION_PER_USER_PLAN,
         ] {
             assert!(policy.window <= PRUNE_AFTER);
         }
@@ -536,6 +575,34 @@ mod tests {
         let debug = format!("{key:?}");
         assert!(!debug.contains(&id.to_string()), "{debug}");
         assert!(debug.contains("couple_redeem:user:***"), "{debug}");
+    }
+
+    #[test]
+    fn user_plan_key_is_per_user_and_plan() {
+        let user: Uuid = "0193a8f2-7c1e-7d4b-9a6e-1f2b3c4d5e6f".parse().unwrap();
+        let plan: Uuid = "0193a8f2-7c1e-7d4b-9a6e-aaaaaaaaaaaa".parse().unwrap();
+        let other: Uuid = "0193a8f2-7c1e-7d4b-9a6e-bbbbbbbbbbbb".parse().unwrap();
+        let policy = DATE_PLAN_LOCATION_PER_USER_PLAN;
+        let key = LimitKey::user_plan(DATE_PLAN_LOCATION_ACTION, user, plan, policy);
+        assert_eq!(
+            key.label,
+            "date_plan_location:user_plan:0193a8f2-7c1e-7d4b-9a6e-1f2b3c4d5e6f|\
+             0193a8f2-7c1e-7d4b-9a6e-aaaaaaaaaaaa"
+        );
+        for different in [
+            LimitKey::user_plan(DATE_PLAN_LOCATION_ACTION, user, other, policy),
+            LimitKey::user_plan(DATE_PLAN_LOCATION_ACTION, other, plan, policy),
+            LimitKey::user(DATE_PLAN_LOCATION_ACTION, user, policy),
+        ] {
+            assert_ne!(key.hash(), different.hash(), "{}", different.label);
+        }
+        let debug = format!("{key:?}");
+        assert!(!debug.contains(&user.to_string()), "{debug}");
+        assert!(!debug.contains(&plan.to_string()), "{debug}");
+        assert!(
+            debug.contains("date_plan_location:user_plan:***"),
+            "{debug}"
+        );
     }
 
     #[test]

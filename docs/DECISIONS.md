@@ -396,3 +396,19 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** subagent-driven (chosen); one session implements all tasks, with a single review at the end.
 - **Rationale:** plan 3 holds privacy-critical code (surprise plans, gift budgets, locations) and concurrency-sensitive code (simultaneous picks, unlinking during a pick, WebSocket), so a review after each task is worth the extra cost.
 - **Source:** owner's choice in chat on 2026-12-02, following Claude's recommendation.
+
+## #41 — Chat system lines are rate-limited and merged (addendum to P35, #37)
+
+- **Date:** 2026-12-03
+- **Decision:** user lines stop at 300 per plan (P35), but system lines (time or budget changed, pick declined or withdrawn, confirmed) skip that cap so an edit or an answer is never blocked. To keep them bounded: (1) every `PATCH /date-plans/{id}` that actually changes something counts as one attempt against the existing `date_plan_chat` limiter (60 per 10 minutes per user, P44); over the limit it returns 429 and changes nothing. A PATCH that changes nothing is not counted. (2) When the chat ends with a run of system lines by the same author (no user line, no line by the other partner and no confirmed line after it) that already holds a line with the same code, a new system line of that code updates that line's time instead of adding a line. The run, not only the newest line, is checked so that a PATCH changing both time and budget (two lines) is merged too (plan 3 Task 5 code review). Confirmed lines are never merged, so each "Chốt kèo!" stays visible. No new numbers are introduced.
+- **Options considered:** count and merge (chosen); a hard total ceiling on system lines; leave system lines unbounded.
+- **Rationale:** without it, a partner toggling the time could grow the chat without bound and use up the 300-line room for picking places. Example: Bình changes the time five times in a row and the chat shows one "Người ấy đã đổi giờ hẹn" line, not five.
+- **Source:** owner's choice in chat on 2026-12-03, following Claude's recommendation (plan 3 Task 4 review finding, carried in the Task 4 handoff).
+
+## #42 — Area centres of Thủ Đức and Nhà Bè use the populated part (amends plan 3 Appendix A)
+
+- **Date:** 2026-12-03
+- **Decision:** the "Chọn quận" centres of Thủ Đức and Nhà Bè are the centres of their populated parts: Thủ Đức 10.850, 106.770 (near Ngã tư Thủ Đức) and Nhà Bè 10.695, 106.740 (near Phú Xuân / Nguyễn Hữu Thọ). Task 4 had moved them to their OpenStreetMap bounding-box centres (10.820, 106.790 and 10.651, 106.729); those fall in sparsely settled land. The other 16 centres keep the bounding-box check of Task 4.
+- **Options considered:** populated centres (chosen); keep the bounding-box centres.
+- **Rationale:** the centre stands in for where a person in that area most likely is; for Nhà Bè the populated centre is about 5 km closer to where people live, which gives better suggestions.
+- **Source:** owner's choice in chat on 2026-12-03, following Claude's recommendation.

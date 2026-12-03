@@ -19,7 +19,7 @@ use tower_http::trace::{DefaultOnResponse, TraceLayer};
 use tracing::{Level, Span};
 
 use crate::modules::places::infrastructure::PLACE_PHOTOS_SUBDIR;
-use crate::modules::{admin, auth, couples, partner_notes, places, users, wishes};
+use crate::modules::{admin, auth, couples, date_plans, partner_notes, places, users, wishes};
 use crate::shared::error::ApiError;
 use crate::shared::{health, openapi};
 use crate::state::AppState;
@@ -44,6 +44,7 @@ pub fn build_router(state: AppState) -> Router {
         .merge(wishes::presentation::routes().layer(middleware::map_response(no_store)))
         .merge(couples::presentation::routes().layer(middleware::map_response(no_store)))
         .merge(places::presentation::routes().layer(middleware::map_response(no_store)))
+        .merge(date_plans::presentation::routes().layer(middleware::map_response(no_store)))
         .merge(admin::presentation::routes().layer(middleware::map_response(no_store)))
         // Unknown paths under /api/v1 answer with the JSON envelope.
         .fallback(|| async { ApiError::NotFound })

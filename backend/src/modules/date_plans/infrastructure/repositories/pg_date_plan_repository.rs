@@ -32,7 +32,8 @@ use crate::modules::date_plans::domain::{
     Budget, CancelOutcome, CancelReason, ChatItem, ConfirmedPlace, CustomPlace, DatePlan,
     DatePlanRepoError, DatePlanRepository, ItemContent, ItemKind, ListScope, LocationFlags,
     LocationSource, MAX_ITEMS_PER_PLAN, Mode, NewDatePlan, Phase, Pick, PickStatus, PlanChanges,
-    PlanListEntry, PlanLocation, PlanStatus, SystemEvent, UserLocation, Viewer, visibility,
+    PlanListEntry, PlanLocation, PlanStatus, SystemEvent, UpdateOutcome, UserLocation, Viewer,
+    visibility,
 };
 use crate::modules::places::domain::GeoPoint;
 use crate::shared::pagination::Page;
@@ -368,7 +369,18 @@ async fn insert_item(
     ChatItem::try_from(row)
 }
 
-/// Adds a system line written by `author_id` (P35).
+/// Adds a system line written by `author_id` (P35). Must run under the
+/// plan's row lock.
+///
+/// System lines skip the user-line cap, so repeats are merged instead
+/// (DECISIONS #41): when the chat ends with a run of system lines by the
+/// same author (no user line, no other author and no `confirmed` line after
+/// it) that already holds a line with this code, that line's time moves to
+/// `now` and no line is added. A run is used, not only the newest line, so
+/// a PATCH that changes both time and budget (two lines) is merged too.
+/// The merged line keeps its place in the run, so its time can be later
+/// than the next line's; the order of lines is `seq`. `confirmed` lines
+/// are never merged, so every "Chốt kèo!" stays.
 async fn insert_system_item(
     conn: &mut PgConnection,
     plan_id: Uuid,
@@ -376,6 +388,35 @@ async fn insert_system_item(
     event: SystemEvent,
     now: DateTime<Utc>,
 ) -> Result<ChatItem, DatePlanRepoError> {
+    if event != SystemEvent::Confirmed {
+        let merged = sqlx::query_as!(
+            ItemRow,
+            r#"UPDATE date_plan_items SET created_at = $4
+               WHERE id = (
+                 SELECT i.id FROM date_plan_items i
+                 WHERE i.plan_id = $1 AND i.kind = 'system'
+                   AND i.system_code = $2 AND i.author_id = $3
+                   AND NOT EXISTS (
+                     SELECT 1 FROM date_plan_items j
+                     WHERE j.plan_id = $1 AND j.seq > i.seq
+                       AND (j.kind <> 'system'
+                            OR j.author_id IS DISTINCT FROM $3
+                            OR j.system_code = 'confirmed'))
+                 ORDER BY i.seq DESC LIMIT 1)
+               RETURNING id, plan_id, seq, kind, author_id, place_id, custom_name,
+                         custom_address, quick_code, system_code, created_at"#,
+            plan_id,
+            event.as_str(),
+            author_id,
+            now,
+        )
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(database)?;
+        if let Some(row) = merged {
+            return ChatItem::try_from(row);
+        }
+    }
     insert_item(
         conn,
         plan_id,
@@ -634,7 +675,7 @@ impl DatePlanRepository for PgDatePlanRepository {
         user_id: Uuid,
         changes: &PlanChanges,
         now: DateTime<Utc>,
-    ) -> Result<DatePlan, DatePlanRepoError> {
+    ) -> Result<UpdateOutcome, DatePlanRepoError> {
         let mut tx = self.pool.begin().await.map_err(database)?;
         let locked = lock_visible(&mut tx, plan_id, user_id).await?;
         require_open(&locked, now)?;
@@ -656,7 +697,10 @@ impl DatePlanRepository for PgDatePlanRepository {
         let time_changed = starts_at != plan.starts_at;
         let budget_changed = budget != plan.outing_budget_vnd;
         if !time_changed && !budget_changed && partner_area == plan.partner_area {
-            return Ok(plan);
+            return Ok(UpdateOutcome {
+                plan,
+                changed: false,
+            });
         }
         let row = sqlx::query_as!(
             PlanRow,
@@ -686,7 +730,10 @@ impl DatePlanRepository for PgDatePlanRepository {
         }
         let updated = DatePlan::try_from(row)?;
         tx.commit().await.map_err(database)?;
-        Ok(updated)
+        Ok(UpdateOutcome {
+            plan: updated,
+            changed: true,
+        })
     }
 
     async fn cancel(

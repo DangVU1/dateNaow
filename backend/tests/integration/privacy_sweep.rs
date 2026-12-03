@@ -4,7 +4,8 @@
 //! endpoints added by later plans are swept automatically. Bình (An's linked
 //! partner) and Chi (an admin outside the couple) call every `GET`, and every
 //! `POST`/`PUT`/`PATCH`/`DELETE` that takes a path parameter, and must never
-//! see or change An's notes, partner birthday, wishes or gender.
+//! see or change An's notes, partner birthday, wishes, gender or surprise
+//! date plan (plan 3 Task 5: Bình gets 404 for it, like for any unknown id).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -97,6 +98,13 @@ fn write_body(method: &str, path: &str) -> Option<WriteBody> {
             return Some(WriteBody::Empty);
         }
         ("PUT", "/api/v1/admin/places/{id}/photo") => return Some(WriteBody::Photo),
+        ("PATCH", "/api/v1/date-plans/{id}") => json!({
+            "starts_at": "2026-12-20T12:00:00Z",
+            "outing_budget_vnd": 600000,
+            "partner_area": "Quận 1"
+        }),
+        ("PUT", "/api/v1/date-plans/{id}/my-gift-budget") => json!({ "amount_vnd": 1000 }),
+        ("PUT", "/api/v1/date-plans/{id}/my-location") => json!({ "area": "Quận 1" }),
         _ => return None,
     };
     Some(WriteBody::Json(body))
@@ -112,8 +120,11 @@ struct Fixture {
     an: User,
     binh: User,
     chi: User,
-    /// An's note id and wish id, substituted into every path parameter.
+    /// An's note id, wish id and surprise plan id, substituted into every
+    /// path parameter.
     an_ids: Vec<String>,
+    /// The id of An's surprise date plan (also in `an_ids`).
+    an_plan: String,
 }
 
 async fn register(app: &TestApp, email: &str) -> User {
@@ -176,13 +187,28 @@ async fn setup(pool: PgPool) -> Fixture {
         .await;
     assert_eq!(wish.status, StatusCode::CREATED, "{}", wish.text);
 
+    // Created while linked: only An may ever see it (P31).
+    let plan = app
+        .post("/api/v1/date-plans")
+        .bearer(&an.token)
+        .json(&json!({
+            "mode": "surprise",
+            "starts_at": "2026-12-14T12:00:00Z",
+            "outing_budget_vnd": 500000,
+            "partner_area": "Gò Vấp"
+        }))
+        .send()
+        .await;
+    assert_eq!(plan.status, StatusCode::CREATED, "{}", plan.text);
+
     let id = |res: &TestResponse| {
         res.body["id"]
             .as_str()
             .unwrap_or_else(|| panic!("no id: {}", res.text))
             .to_owned()
     };
-    let an_ids = vec![id(&note), id(&wish)];
+    let an_plan = id(&plan);
+    let an_ids = vec![id(&note), id(&wish), an_plan.clone()];
 
     let fixture = Fixture {
         app,
@@ -190,6 +216,7 @@ async fn setup(pool: PgPool) -> Fixture {
         binh,
         chi,
         an_ids,
+        an_plan,
     };
     // The canaries really exist: An sees all of them, so their absence
     // elsewhere means something.
@@ -199,6 +226,7 @@ async fn setup(pool: PgPool) -> Fixture {
         assert!(own_text.contains(canary), "An must see {canary}: {own}");
     }
     assert_eq!(own["notes"]["birthday"]["year"], BIRTH_YEAR, "{own}");
+    assert_eq!(own["plan"]["partner_area"], "Gò Vấp", "{own}");
     fixture
 }
 
@@ -214,6 +242,10 @@ async fn an_private_data(f: &Fixture) -> Value {
         assert_eq!(res.status, StatusCode::OK, "{path}: {}", res.text);
         all.insert(key.to_owned(), res.body);
     }
+    let path = format!("/api/v1/date-plans/{}", f.an_plan);
+    let res = f.app.get(&path).bearer(&f.an.token).send().await;
+    assert_eq!(res.status, StatusCode::OK, "{path}: {}", res.text);
+    all.insert("plan".to_owned(), res.body);
     Value::Object(all)
 }
 
@@ -329,6 +361,11 @@ fn expected_get_status(caller_is_admin: bool, template: &str) -> Option<StatusCo
     if caller_is_admin && template == "/api/v1/admin/places/{id}" {
         return Some(StatusCode::NOT_FOUND);
     }
+    // Called with An's note, wish and surprise plan ids: nobody but An
+    // sees her surprise plan, and no plan has the other ids (P31).
+    if template == "/api/v1/date-plans/{id}" {
+        return Some(StatusCode::NOT_FOUND);
+    }
     None
 }
 
@@ -412,6 +449,12 @@ async fn partner_cannot_see_private_data_through_any_get_endpoint(pool: PgPool) 
     let seen = sweep_gets(&f, "Bình", &f.binh, false).await;
     // Bình really is An's partner: the sweep ran as a linked user.
     assert_eq!(seen["/api/v1/couple"]["status"], "linked", "{seen:?}");
+    // An's surprise plan is not in Bình's list.
+    assert_eq!(seen["/api/v1/date-plans"]["total"], 0, "{seen:?}");
+    assert!(
+        !seen["/api/v1/date-plans"].to_string().contains(&f.an_plan),
+        "{seen:?}"
+    );
 }
 
 #[sqlx::test]
@@ -499,6 +542,10 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
         "PATCH /api/v1/wishes/{id}",
         "DELETE /api/v1/wishes/{id}",
         "POST /api/v1/note-prompts/{kind}/answer",
+        "PATCH /api/v1/date-plans/{id}",
+        "DELETE /api/v1/date-plans/{id}",
+        "PUT /api/v1/date-plans/{id}/my-gift-budget",
+        "PUT /api/v1/date-plans/{id}/my-location",
     ] {
         assert!(
             user_data_routes.contains(route),
@@ -542,6 +589,9 @@ async fn sweep_covers_at_least_the_known_get_paths(pool: PgPool) {
         "/api/v1/places",
         "/api/v1/admin/places",
         "/api/v1/admin/places/{id}",
+        "/api/v1/date-plans",
+        "/api/v1/date-plans/{id}",
+        "/api/v1/areas",
     ] {
         assert!(gets.contains(path), "GET {path} not in OpenAPI: {gets:?}");
     }

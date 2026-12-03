@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Months, Utc};
 use uuid::Uuid;
 
 use crate::modules::date_plans::domain::enums::mode::Mode;
@@ -92,6 +92,19 @@ impl fmt::Debug for DatePlan {
             .field("status", &self.status)
             .finish_non_exhaustive()
     }
+}
+
+/// How far ahead a plan may start (P31): at most this many months after
+/// the moment it is created or moved.
+pub const MAX_MONTHS_AHEAD: u32 = 12;
+
+/// Whether a plan may be created with, or moved to, `starts_at` at `now`
+/// (P31): strictly after `now` and at most one year ahead.
+pub fn start_is_allowed(starts_at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
+    starts_at > now
+        && now
+            .checked_add_months(Months::new(MAX_MONTHS_AHEAD))
+            .is_some_and(|latest| starts_at <= latest)
 }
 
 /// Who may see `plan` (P31). Surprise: only its creator. Together: anyone
@@ -189,6 +202,17 @@ mod tests {
         plan.cancel_reason = Some(CancelReason::ByUser);
         assert_eq!(plan.phase(start() - Duration::days(1)), Phase::Cancelled);
         assert_eq!(plan.phase(start() + Duration::days(1)), Phase::Cancelled);
+    }
+
+    #[test]
+    fn start_must_be_ahead_and_within_a_year() {
+        let now = start();
+        assert!(!start_is_allowed(now, now), "now is not in the future");
+        assert!(!start_is_allowed(now - Duration::minutes(1), now));
+        assert!(start_is_allowed(now + Duration::microseconds(1), now));
+        let latest: DateTime<Utc> = "2027-12-14T12:00:00Z".parse().expect("valid");
+        assert!(start_is_allowed(latest, now), "exactly one year ahead");
+        assert!(!start_is_allowed(latest + Duration::microseconds(1), now));
     }
 
     #[test]

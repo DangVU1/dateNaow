@@ -35,6 +35,10 @@ pub enum ApiError {
     /// HTTP 403.
     #[error("forbidden")]
     Forbidden,
+    /// HTTP 403 with a more specific code, e.g. `"not_your_turn"`, for a
+    /// user who may see the resource but not do this to it.
+    #[error("forbidden: {0}")]
+    ForbiddenCode(&'static str),
     /// HTTP 404.
     #[error("not found")]
     NotFound,
@@ -82,7 +86,7 @@ impl ApiError {
             Self::BadRequest(_) => StatusCode::BAD_REQUEST,
             Self::Validation(_) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Unauthorized(_) => StatusCode::UNAUTHORIZED,
-            Self::Forbidden => StatusCode::FORBIDDEN,
+            Self::Forbidden | Self::ForbiddenCode(_) => StatusCode::FORBIDDEN,
             Self::NotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
             Self::Conflict(_) => StatusCode::CONFLICT,
@@ -95,7 +99,10 @@ impl ApiError {
 
     pub fn code(&self) -> &'static str {
         match self {
-            Self::BadRequest(code) | Self::Unauthorized(code) | Self::Conflict(code) => code,
+            Self::BadRequest(code)
+            | Self::Unauthorized(code)
+            | Self::Conflict(code)
+            | Self::ForbiddenCode(code) => code,
             Self::Validation(_) => "validation_error",
             Self::Forbidden => "forbidden",
             Self::NotFound => "not_found",
@@ -112,7 +119,7 @@ impl ApiError {
             Self::BadRequest(_) => "Dữ liệu gửi lên không hợp lệ.",
             Self::Validation(_) => "Một số thông tin chưa hợp lệ.",
             Self::Unauthorized(_) => "Bạn cần đăng nhập lại.",
-            Self::Forbidden => "Bạn không có quyền làm việc này.",
+            Self::Forbidden | Self::ForbiddenCode(_) => "Bạn không có quyền làm việc này.",
             Self::NotFound => "Không tìm thấy nội dung này.",
             Self::MethodNotAllowed => "Yêu cầu này không được hỗ trợ.",
             Self::Conflict(_) => "Dữ liệu bị trùng hoặc xung đột.",
@@ -289,6 +296,11 @@ mod tests {
         let cases = [
             (ApiError::BadRequest("invalid_json"), 400, "invalid_json"),
             (ApiError::Forbidden, 403, "forbidden"),
+            (
+                ApiError::ForbiddenCode("not_your_turn"),
+                403,
+                "not_your_turn",
+            ),
             (ApiError::NotFound, 404, "not_found"),
             (ApiError::MethodNotAllowed, 405, "method_not_allowed"),
             (ApiError::Conflict("email_taken"), 409, "email_taken"),

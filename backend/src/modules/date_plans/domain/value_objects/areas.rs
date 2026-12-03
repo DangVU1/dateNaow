@@ -7,8 +7,10 @@
 //! centres were checked on 2026-12-02 against the centres of the bounding
 //! boxes of the former districts in OpenStreetMap (`boundary=historic`,
 //! `end_date=2025-06-30`): every centre is within about 1 km of it, and
-//! Quận 8, Bình Tân, Thủ Đức and Nhà Bè were moved to it. They only feed
-//! the recommendation midpoint.
+//! Quận 8 and Bình Tân were moved to it. Thủ Đức and Nhà Bè use the centre
+//! of their populated part instead, because their bounding-box centres fall
+//! in sparsely settled land (`docs/DECISIONS.md` #42). They only feed the
+//! recommendation midpoint.
 
 use std::fmt;
 
@@ -70,8 +72,8 @@ impl Areas {
         Area::new("Tân Bình", 10.802, 106.652),
         Area::new("Tân Phú", 10.791, 106.628),
         Area::new("Bình Tân", 10.770, 106.592),
-        Area::new("Thủ Đức", 10.820, 106.790),
-        Area::new("Nhà Bè", 10.651, 106.729),
+        Area::new("Thủ Đức", 10.850, 106.770),
+        Area::new("Nhà Bè", 10.695, 106.740),
     ];
 
     /// The area with exactly this name.

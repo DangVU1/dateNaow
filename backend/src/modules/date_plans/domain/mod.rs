@@ -85,8 +85,8 @@ pub use entities::chat_item::{
     ChatItem, ItemContent, ItemKind, MAX_ITEMS_PER_PLAN, ParseItemKindError,
 };
 pub use entities::date_plan::{
-    CancelReason, DatePlan, ParseCancelReasonError, ParsePlanStatusError, Phase, PlanStatus,
-    Viewer, visibility,
+    CancelReason, DatePlan, MAX_MONTHS_AHEAD, ParseCancelReasonError, ParsePlanStatusError, Phase,
+    PlanStatus, Viewer, start_is_allowed, visibility,
 };
 pub use entities::pick::{ParsePickStatusError, Pick, PickStatus};
 pub use enums::mode::{Mode, ParseModeError};
@@ -94,7 +94,7 @@ pub use enums::quick_reply::{ParseQuickReplyError, QuickReply};
 pub use enums::system_event::{ParseSystemEventError, SystemEvent};
 pub use repositories::date_plan_repository::{
     CancelOutcome, ConfirmedPlace, DatePlanRepoError, DatePlanRepository, ListScope, LocationFlags,
-    NewDatePlan, PlanChanges, PlanListEntry, StorageError,
+    NewDatePlan, PlanChanges, PlanListEntry, StorageError, UpdateOutcome,
 };
 pub use value_objects::areas::{Area, Areas};
 pub use value_objects::budget::{

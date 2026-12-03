@@ -18,7 +18,7 @@
 use std::fmt;
 use std::future::Future;
 
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, SubsecRound, Utc};
 use uuid::Uuid;
 
 use crate::modules::date_plans::domain::{
@@ -143,6 +143,26 @@ pub struct PlanChanges {
     pub partner_area: Option<Option<Area>>,
 }
 
+impl PlanChanges {
+    /// Whether applying these changes to `plan` would change a stored
+    /// value. Start times are compared at the microsecond precision they are
+    /// stored at. The repository decides again under the plan's row lock;
+    /// this answer is for choosing what to do before the write (DECISIONS
+    /// #41: only a real change counts against the chat limit).
+    pub fn would_change(&self, plan: &DatePlan) -> bool {
+        let time = self
+            .starts_at
+            .is_some_and(|at| at.trunc_subsecs(6) != plan.starts_at);
+        let budget = self
+            .outing_budget
+            .is_some_and(|budget| budget.vnd() != plan.outing_budget_vnd);
+        let area = self
+            .partner_area
+            .is_some_and(|area| area.map(|area| area.name()) != plan.partner_area.as_deref());
+        time || budget || area
+    }
+}
+
 /// Written by hand: only which fields are set.
 impl fmt::Debug for PlanChanges {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -200,6 +220,15 @@ pub enum ListScope {
     Past,
 }
 
+/// The plan after an `update`, and whether any stored value really changed
+/// (DECISIONS #41: only a real change counts against the chat limit and
+/// wakes the partner's screen).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UpdateOutcome {
+    pub plan: DatePlan,
+    pub changed: bool,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CancelOutcome {
     Cancelled,
@@ -240,16 +269,18 @@ pub trait DatePlanRepository: Send + Sync + 'static {
 
     /// Applies `changes` to an upcoming plan the user may see. On a together
     /// plan, a real change of the start time or the outing budget adds a
-    /// `time_changed` / `budget_changed` system line written by the user.
-    /// Nothing is written when no value really changes. `WrongMode` for a
-    /// partner area on a together plan.
+    /// `time_changed` / `budget_changed` system line written by the user
+    /// (merged into the newest line when that is the same line by the same
+    /// user, DECISIONS #41). Nothing is written when no value really
+    /// changes (`changed: false`). `WrongMode` for a partner area on a
+    /// together plan.
     fn update(
         &self,
         plan_id: Uuid,
         user_id: Uuid,
         changes: &PlanChanges,
         now: DateTime<Utc>,
-    ) -> impl Future<Output = Result<DatePlan, DatePlanRepoError>> + Send;
+    ) -> impl Future<Output = Result<UpdateOutcome, DatePlanRepoError>> + Send;
 
     /// Cancels an upcoming plan (`by_user`), cancels its pending pick and
     /// deletes its locations. Already cancelled: `AlreadyCancelled`.
@@ -308,7 +339,9 @@ pub trait DatePlanRepository: Send + Sync + 'static {
 
     /// Every chat line of the plan in `seq` order. Lines written by users
     /// stop at `MAX_ITEMS_PER_PLAN`, but system lines are not capped, so the
-    /// total can exceed it. The caller has checked visibility.
+    /// total can exceed it; they are bounded instead by the chat limit on
+    /// edits and by merging repeats (DECISIONS #41). The caller has checked
+    /// visibility.
     fn items(
         &self,
         plan_id: Uuid,
@@ -424,6 +457,58 @@ mod tests {
     fn confirmed_place_debug_hides_custom_names() {
         let debug = format!("{:?}", ConfirmedPlace::Custom("Nhà Bí Mật".to_owned()));
         assert_eq!(debug, "Custom(..)");
+    }
+
+    #[test]
+    fn would_change_compares_every_given_field_with_the_plan() {
+        use crate::modules::date_plans::domain::{Areas, PlanStatus};
+
+        let start: DateTime<Utc> = "2026-12-14T12:00:00.123456Z".parse().expect("time");
+        let plan = DatePlan {
+            id: Uuid::nil(),
+            creator_id: Uuid::nil(),
+            couple_id: None,
+            mode: Mode::Surprise,
+            starts_at: start,
+            outing_budget_vnd: 500_000,
+            partner_area: Some("Quận 3".to_owned()),
+            status: PlanStatus::Active,
+            cancel_reason: None,
+            confirmed_item_id: None,
+        };
+        let same = [
+            PlanChanges::default(),
+            PlanChanges {
+                // Nanoseconds are not stored.
+                starts_at: Some(start + chrono::Duration::nanoseconds(400)),
+                outing_budget: Budget::outing(500_000).ok(),
+                partner_area: Some(Areas::find("Quận 3")),
+            },
+        ];
+        for changes in same {
+            assert!(!changes.would_change(&plan), "{changes:?}");
+        }
+        let different = [
+            PlanChanges {
+                starts_at: Some(start + chrono::Duration::microseconds(1)),
+                ..PlanChanges::default()
+            },
+            PlanChanges {
+                outing_budget: Budget::outing(500_001).ok(),
+                ..PlanChanges::default()
+            },
+            PlanChanges {
+                partner_area: Some(None),
+                ..PlanChanges::default()
+            },
+            PlanChanges {
+                partner_area: Some(Areas::find("Quận 1")),
+                ..PlanChanges::default()
+            },
+        ];
+        for changes in different {
+            assert!(changes.would_change(&plan), "{changes:?}");
+        }
     }
 
     #[test]

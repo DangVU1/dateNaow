@@ -28,6 +28,15 @@ use crate::modules::couples::application::redeem_invite::RedeemInviteHandler;
 use crate::modules::couples::application::unlink::UnlinkHandler;
 use crate::modules::couples::application::update_anniversary::UpdateAnniversaryHandler;
 use crate::modules::couples::infrastructure::PgCoupleRepository;
+use crate::modules::date_plans::application::cancel_plan::CancelPlanHandler;
+use crate::modules::date_plans::application::create_plan::CreatePlanHandler;
+use crate::modules::date_plans::application::get_plan::GetPlanHandler;
+use crate::modules::date_plans::application::list_plans::ListPlansHandler;
+use crate::modules::date_plans::application::set_gift_budget::SetGiftBudgetHandler;
+use crate::modules::date_plans::application::set_location::SetLocationHandler;
+use crate::modules::date_plans::application::update_plan::UpdatePlanHandler;
+use crate::modules::date_plans::application::{NoopPlanEvents, PlanEvents};
+use crate::modules::date_plans::infrastructure::PgDatePlanRepository;
 use crate::modules::partner_notes::application::clear_partner_birthday::ClearPartnerBirthdayHandler;
 use crate::modules::partner_notes::application::create_partner_note::CreatePartnerNoteHandler;
 use crate::modules::partner_notes::application::delete_partner_note::DeletePartnerNoteHandler;
@@ -137,6 +146,15 @@ pub type CreatePlace = CreatePlaceHandler<PgPlaceRepository>;
 pub type UpdatePlace = UpdatePlaceHandler<PgPlaceRepository>;
 pub type SetPlaceHidden = SetPlaceHiddenHandler<PgPlaceRepository>;
 pub type SetPlacePhoto = SetPlacePhotoHandler<PgPlaceRepository, PhotoStore>;
+
+pub type CreateDatePlan = CreatePlanHandler<PgDatePlanRepository, PgPlaceRepository>;
+pub type ListDatePlans = ListPlansHandler<PgDatePlanRepository, PgPlaceRepository>;
+pub type GetDatePlan = GetPlanHandler<PgDatePlanRepository, PgPlaceRepository>;
+pub type UpdateDatePlan =
+    UpdatePlanHandler<PgDatePlanRepository, PgPlaceRepository, PgAttemptRepository>;
+pub type CancelDatePlan = CancelPlanHandler<PgDatePlanRepository>;
+pub type SetGiftBudget = SetGiftBudgetHandler<PgDatePlanRepository>;
+pub type SetPlanLocation = SetLocationHandler<PgDatePlanRepository, PgAttemptRepository>;
 
 /// The auth use cases, each shared behind an `Arc`.
 #[derive(Clone)]
@@ -278,6 +296,57 @@ impl AdminPlacesHandlers {
     }
 }
 
+/// The date plan use cases (plan 3 Task 5), each shared behind an `Arc`.
+#[derive(Clone)]
+pub struct DatePlansHandlers {
+    pub create: Arc<CreateDatePlan>,
+    pub list: Arc<ListDatePlans>,
+    pub get: Arc<GetDatePlan>,
+    pub update: Arc<UpdateDatePlan>,
+    pub cancel: Arc<CancelDatePlan>,
+    pub set_gift_budget: Arc<SetGiftBudget>,
+    pub set_location: Arc<SetPlanLocation>,
+}
+
+impl DatePlansHandlers {
+    fn new(
+        db: &PgPool,
+        clock: &Arc<dyn Clock>,
+        catalog: &Arc<PlaceCatalogService>,
+        events: &Arc<dyn PlanEvents>,
+    ) -> Self {
+        let repo = || PgDatePlanRepository::new(db.clone());
+        let limiter = || AttemptLimiter::new(PgAttemptRepository::new(db.clone()), clock.clone());
+        Self {
+            create: Arc::new(CreatePlanHandler::new(
+                repo(),
+                catalog.clone(),
+                clock.clone(),
+            )),
+            list: Arc::new(ListPlansHandler::new(
+                repo(),
+                catalog.clone(),
+                clock.clone(),
+            )),
+            get: Arc::new(GetPlanHandler::new(repo(), catalog.clone())),
+            update: Arc::new(UpdatePlanHandler::new(
+                repo(),
+                catalog.clone(),
+                limiter(),
+                events.clone(),
+                clock.clone(),
+            )),
+            cancel: Arc::new(CancelPlanHandler::new(
+                repo(),
+                events.clone(),
+                clock.clone(),
+            )),
+            set_gift_budget: Arc::new(SetGiftBudgetHandler::new(repo(), clock.clone())),
+            set_location: Arc::new(SetLocationHandler::new(repo(), limiter(), clock.clone())),
+        }
+    }
+}
+
 /// The couples use cases, each shared behind an `Arc`.
 #[derive(Clone)]
 pub struct CouplesHandlers {
@@ -325,6 +394,7 @@ pub struct AppState {
     pub admin_keywords: AdminKeywordsHandlers,
     pub places: PlacesHandlers,
     pub admin_places: AdminPlacesHandlers,
+    pub date_plans: DatePlansHandlers,
 }
 
 impl AppState {
@@ -391,6 +461,9 @@ impl AppState {
         let couples = CouplesHandlers::new(&db, &clock);
         let places = PlacesHandlers::new(&db);
         let admin_places = AdminPlacesHandlers::new(&db, &config);
+        // Plan 3 Task 9 replaces this with the WebSocket hub.
+        let plan_events: Arc<dyn PlanEvents> = Arc::new(NoopPlanEvents);
+        let date_plans = DatePlansHandlers::new(&db, &clock, &places.catalog, &plan_events);
         let confirm_reset = Arc::new(ConfirmPasswordResetHandler::new(
             users_repo.clone(),
             PgPasswordResetRepository::new(db.clone()),
@@ -423,6 +496,7 @@ impl AppState {
             admin_keywords,
             places,
             admin_places,
+            date_plans,
         })
     }
 }

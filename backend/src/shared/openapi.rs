@@ -15,6 +15,12 @@ use crate::modules::couples::presentation::dto::{
     NotePromptsResponse, RedeemRequest, UpdateCoupleRequest,
 };
 use crate::modules::couples::presentation::handlers as couples;
+use crate::modules::date_plans::presentation::dto::{
+    ChatItemResponse, ChatPlaceResponse, CreatePlanRequest, CustomPlaceResponse, GiftBudgetRequest,
+    GiftBudgetResponse, LocationRequest, PendingPickResponse, PlanDetailResponse, PlanListResponse,
+    PlanSummaryResponse, UpdatePlanRequest,
+};
+use crate::modules::date_plans::presentation::handlers as date_plans;
 use crate::modules::partner_notes::presentation::dto::{
     PartnerBirthdayResponse, PartnerNoteRequest, PartnerNoteResponse, PartnerNotesResponse,
     SetPartnerBirthdayRequest,
@@ -81,7 +87,15 @@ use crate::shared::health;
         places::hide_place,
         places::unhide_place,
         places::set_place_photo,
-        places::remove_place_photo
+        places::remove_place_photo,
+        date_plans::create_plan,
+        date_plans::list_plans,
+        date_plans::get_plan,
+        date_plans::update_plan,
+        date_plans::cancel_plan,
+        date_plans::set_gift_budget,
+        date_plans::set_location,
+        date_plans::list_areas
     ),
     components(schemas(
         ErrorResponse,
@@ -121,7 +135,19 @@ use crate::shared::health;
         AdminPlaceResponse,
         PlaceRequest,
         PlacePhotoUpload,
-        OpeningHoursEntry
+        OpeningHoursEntry,
+        CreatePlanRequest,
+        UpdatePlanRequest,
+        GiftBudgetRequest,
+        GiftBudgetResponse,
+        LocationRequest,
+        PlanDetailResponse,
+        ChatItemResponse,
+        ChatPlaceResponse,
+        CustomPlaceResponse,
+        PendingPickResponse,
+        PlanSummaryResponse,
+        PlanListResponse
     )),
     modifiers(&BearerAuth)
 )]
