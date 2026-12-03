@@ -1,45 +1,12 @@
 //! The request log written by the shared middleware stack: it names the path,
 //! never the query string (search text, later coordinates).
 
-use std::io;
-use std::sync::{Arc, Mutex};
-
 use axum::Router;
 use axum::http::StatusCode;
 use axum::routing::get;
 use datenaow::AppState;
-use tracing_subscriber::fmt::MakeWriter;
 
-use crate::common::{TestApp, lazy_pool, test_config};
-
-/// Collects formatted log lines in memory.
-#[derive(Clone, Default)]
-struct CapturedLogs(Arc<Mutex<Vec<u8>>>);
-
-impl CapturedLogs {
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.0.lock().expect("logs mutex")).into_owned()
-    }
-}
-
-impl io::Write for CapturedLogs {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.lock().expect("logs mutex").extend_from_slice(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> MakeWriter<'a> for CapturedLogs {
-    type Writer = Self;
-
-    fn make_writer(&'a self) -> Self::Writer {
-        self.clone()
-    }
-}
+use crate::common::{CapturedLogs, TestApp, lazy_pool, test_config};
 
 #[tokio::test]
 async fn request_log_has_the_path_but_not_the_query() {

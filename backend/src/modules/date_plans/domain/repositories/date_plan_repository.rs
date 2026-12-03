@@ -270,8 +270,8 @@ pub trait DatePlanRepository: Send + Sync + 'static {
     /// Applies `changes` to an upcoming plan the user may see. On a together
     /// plan, a real change of the start time or the outing budget adds a
     /// `time_changed` / `budget_changed` system line written by the user
-    /// (merged into the newest line when that is the same line by the same
-    /// user, DECISIONS #41). Nothing is written when no value really
+    /// (merged into a line with the same code in the trailing run of system
+    /// lines, by either partner, DECISIONS #41). Nothing is written when no value really
     /// changes (`changed: false`). `WrongMode` for a partner area on a
     /// together plan.
     fn update(

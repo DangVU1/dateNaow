@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE date_plan_items SET created_at = $4\n               WHERE id = (\n                 SELECT i.id FROM date_plan_items i\n                 WHERE i.plan_id = $1 AND i.kind = 'system'\n                   AND i.system_code = $2 AND i.author_id = $3\n                   AND NOT EXISTS (\n                     SELECT 1 FROM date_plan_items j\n                     WHERE j.plan_id = $1 AND j.seq > i.seq\n                       AND (j.kind <> 'system'\n                            OR j.author_id IS DISTINCT FROM $3\n                            OR j.system_code = 'confirmed'))\n                 ORDER BY i.seq DESC LIMIT 1)\n               RETURNING id, plan_id, seq, kind, author_id, place_id, custom_name,\n                         custom_address, quick_code, system_code, created_at",
+  "query": "UPDATE date_plan_items SET created_at = $4, author_id = $3\n               WHERE id = (\n                 SELECT i.id FROM date_plan_items i\n                 WHERE i.plan_id = $1 AND i.kind = 'system'\n                   AND i.system_code = $2\n                   AND (i.system_code IN ('time_changed', 'budget_changed')\n                        OR i.author_id = $3)\n                   AND NOT EXISTS (\n                     SELECT 1 FROM date_plan_items j\n                     WHERE j.plan_id = $1 AND j.seq > i.seq\n                       AND (j.kind <> 'system'\n                            OR j.system_code = 'confirmed'))\n                 ORDER BY i.seq DESC LIMIT 1)\n               RETURNING id, plan_id, seq, kind, author_id, place_id, custom_name,\n                         custom_address, quick_code, system_code, created_at",
   "describe": {
     "columns": [
       {
@@ -147,5 +147,5 @@
       false
     ]
   },
-  "hash": "9b0fb6ddd899a87037fd571a559da2f4b41b86f16f7f40a85df3ed4dd735d3e6"
+  "hash": "37e456f9870f4724208d3d023081b84ef3b14dc50901f408760ccd432765362c"
 }

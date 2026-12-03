@@ -214,6 +214,7 @@ impl Clock for FakeClock {
 
 /// The real `AppState` with a fake clock and a fake mailer.
 fn test_state(pool: PgPool, config: Config) -> (AppState, Arc<FakeClock>, Arc<FakeMailer>) {
+    install_placeholder_subscriber();
     let clock = Arc::new(FakeClock::default());
     let mailer = Arc::new(FakeMailer::default());
     let state =
@@ -512,4 +513,82 @@ pub fn multipart_body(parts: &[Part<'_>]) -> (String, Vec<u8>) {
         format!("multipart/form-data; boundary={MULTIPART_BOUNDARY}"),
         body,
     )
+}
+
+/// Collects formatted log lines in memory, for tests that check what the
+/// request log contains.
+#[derive(Clone, Default)]
+pub struct CapturedLogs(Arc<Mutex<Vec<u8>>>);
+
+impl CapturedLogs {
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.0.lock().expect("logs mutex")).into_owned()
+    }
+}
+
+impl std::io::Write for CapturedLogs {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("logs mutex").extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for CapturedLogs {
+    type Writer = Self;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+/// Installs, once per process, a global subscriber that records nothing
+/// but answers "sometimes" for every log site. Every `TestApp` calls it.
+///
+/// Why: `tracing` caches per log site whether it is enabled. While a test
+/// that captures logs (`set_default` with its own subscriber) is the only
+/// live subscriber, `tracing` asks just that one, but from the thread that
+/// first reaches the log site. When that is another test's thread, whose
+/// own default is "no subscriber", the site is cached as "never" and the
+/// capturing test sees no log line. With this global subscriber the answer
+/// is "sometimes", so each event asks the subscriber of its own thread.
+pub fn install_placeholder_subscriber() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // An error means a global subscriber is already set: nothing to do.
+        let _ = tracing::subscriber::set_global_default(PlaceholderSubscriber);
+    });
+}
+
+/// See [`install_placeholder_subscriber`].
+struct PlaceholderSubscriber;
+
+impl tracing::Subscriber for PlaceholderSubscriber {
+    fn register_callsite(
+        &self,
+        _: &'static tracing::Metadata<'static>,
+    ) -> tracing::subscriber::Interest {
+        tracing::subscriber::Interest::sometimes()
+    }
+
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        false
+    }
+
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+
+    fn event(&self, _: &tracing::Event<'_>) {}
+
+    fn enter(&self, _: &tracing::span::Id) {}
+
+    fn exit(&self, _: &tracing::span::Id) {}
 }

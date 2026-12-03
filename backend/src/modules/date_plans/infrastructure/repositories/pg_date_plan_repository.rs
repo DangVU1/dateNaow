@@ -373,14 +373,20 @@ async fn insert_item(
 /// plan's row lock.
 ///
 /// System lines skip the user-line cap, so repeats are merged instead
-/// (DECISIONS #41): when the chat ends with a run of system lines by the
-/// same author (no user line, no other author and no `confirmed` line after
-/// it) that already holds a line with this code, that line's time moves to
-/// `now` and no line is added. A run is used, not only the newest line, so
-/// a PATCH that changes both time and budget (two lines) is merged too.
-/// The merged line keeps its place in the run, so its time can be later
-/// than the next line's; the order of lines is `seq`. `confirmed` lines
-/// are never merged, so every "Chốt kèo!" stays.
+/// (DECISIONS #41): when the chat ends with a run of system lines (no user
+/// line and no `confirmed` line after it) that already holds a line with
+/// this code, that line takes `author_id` and `now` and no line is added.
+/// For `time_changed` / `budget_changed` the earlier line may be by either
+/// partner, so it shows who changed it last. `pick_declined` /
+/// `pick_withdrawn` merge only into a line by the same author: each answers
+/// one partner's proposal, so its author must not flip. A run is used, not
+/// only the newest line, so a PATCH that changes both time and budget (two
+/// lines) is merged too. So between two lines that are not merged (user
+/// lines and `confirmed`) there are at most 2 time/budget lines and 4 pick
+/// lines. `confirmed` lines are never merged, so every "Chốt kèo!" stays;
+/// each needs an accepted proposal, which the `date_plan_chat` limiter
+/// bounds. The merged line keeps its place, so its time can be later than
+/// the next line's: lines are ordered by `seq`, never by time.
 async fn insert_system_item(
     conn: &mut PgConnection,
     plan_id: Uuid,
@@ -391,16 +397,17 @@ async fn insert_system_item(
     if event != SystemEvent::Confirmed {
         let merged = sqlx::query_as!(
             ItemRow,
-            r#"UPDATE date_plan_items SET created_at = $4
+            r#"UPDATE date_plan_items SET created_at = $4, author_id = $3
                WHERE id = (
                  SELECT i.id FROM date_plan_items i
                  WHERE i.plan_id = $1 AND i.kind = 'system'
-                   AND i.system_code = $2 AND i.author_id = $3
+                   AND i.system_code = $2
+                   AND (i.system_code IN ('time_changed', 'budget_changed')
+                        OR i.author_id = $3)
                    AND NOT EXISTS (
                      SELECT 1 FROM date_plan_items j
                      WHERE j.plan_id = $1 AND j.seq > i.seq
                        AND (j.kind <> 'system'
-                            OR j.author_id IS DISTINCT FROM $3
                             OR j.system_code = 'confirmed'))
                  ORDER BY i.seq DESC LIMIT 1)
                RETURNING id, plan_id, seq, kind, author_id, place_id, custom_name,

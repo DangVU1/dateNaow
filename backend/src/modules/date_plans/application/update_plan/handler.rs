@@ -54,8 +54,8 @@ where
     ///    the `date_plan_chat` limit (DECISIONS #41): over it, `RateLimited`
     ///    and nothing is written. A PATCH that changes nothing is free.
     /// 4. Writes. On a together plan the repository adds a `time_changed` /
-    ///    `budget_changed` line by the user (merged into the newest one when
-    ///    it is the same line by the same user).
+    ///    `budget_changed` line by the user (merged into a line with the same
+    ///    code in the trailing run of system lines, by either partner).
     /// 5. After the commit, and only if something changed, tells listeners
     ///    the plan `changed` (P42).
     ///

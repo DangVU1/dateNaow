@@ -5,21 +5,17 @@
 //! REST API of plans, private gift budgets and locations, and the bounds
 //! on system lines of DECISIONS #41.
 
-use std::io;
-use std::sync::{Arc, Mutex};
-
 use axum::http::{StatusCode, header};
 use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
-use tracing_subscriber::fmt::MakeWriter;
 use uuid::Uuid;
 
 use datenaow::modules::users::domain::{Email, UserRepository};
 use datenaow::modules::users::infrastructure::PgUserRepository;
 use datenaow::shared::actor::Role;
 
-use crate::common::{TestApp, TestResponse, default_start};
+use crate::common::{CapturedLogs, TestApp, TestResponse, default_start};
 
 use datenaow::modules::date_plans::domain::{
     Areas, Budget, CancelOutcome, CancelReason, ConfirmedPlace, CustomPlace, DatePlanRepoError,
@@ -1621,7 +1617,7 @@ async fn repo_repeated_system_line_by_same_author_is_merged(pool: PgPool) {
 }
 
 #[sqlx::test]
-async fn repo_system_line_by_other_author_or_with_other_code_is_added(pool: PgPool) {
+async fn repo_system_lines_merge_across_partners_within_the_trailing_run(pool: PgPool) {
     let repo = PgDatePlanRepository::new(pool.clone());
     let c = couple(&pool).await;
     let plan = repo
@@ -1641,17 +1637,22 @@ async fn repo_system_line_by_other_author_or_with_other_code_is_added(pool: PgPo
     repo.update(plan, c.binh, &time(1), now())
         .await
         .expect("Bình");
-    // Another author: a new line.
-    repo.update(plan, c.an, &time(2), now()).await.expect("An");
-    // Another code by the same author: a new line.
+    // The other partner, same code: merged, and the line is now An's.
+    repo.update(plan, c.an, &time(2), now() + Duration::minutes(1))
+        .await
+        .expect("An");
+    let after_an = repo.items(plan).await.expect("items");
+    assert_eq!(after_an.len(), 1, "{after_an:?}");
+    assert_eq!(after_an[0].author_id, Some(c.an), "the line is now An's");
+    // Another code: a new line.
     repo.update(plan, c.an, &budget(700_000), now())
         .await
         .expect("An budget");
-    // Same code and author inside An's trailing run (seq 2-3): merged.
-    repo.update(plan, c.an, &time(3), now())
+    // Same code inside the trailing run (seq 1-2): merged into seq 1.
+    repo.update(plan, c.binh, &time(3), now() + Duration::minutes(2))
         .await
-        .expect("An again");
-    // A user line in between ends the run too.
+        .expect("Bình again");
+    // A user line ends the run.
     repo.add_item(
         plan,
         c.binh,
@@ -1679,18 +1680,153 @@ async fn repo_system_line_by_other_author_or_with_other_code_is_added(pool: PgPo
                 Some(c.binh),
                 ItemContent::System(SystemEvent::TimeChanged)
             ),
-            (2, Some(c.an), ItemContent::System(SystemEvent::TimeChanged)),
             (
-                3,
+                2,
                 Some(c.an),
                 ItemContent::System(SystemEvent::BudgetChanged)
             ),
             (
-                4,
+                3,
                 Some(c.binh),
                 ItemContent::QuickReply(QuickReply::LetMeLook)
             ),
-            (5, Some(c.an), ItemContent::System(SystemEvent::TimeChanged)),
+            (4, Some(c.an), ItemContent::System(SystemEvent::TimeChanged)),
+        ]
+    );
+    let first = &repo.items(plan).await.expect("items")[0];
+    assert_eq!(first.created_at, now() + Duration::minutes(2));
+}
+
+#[sqlx::test]
+async fn repo_partners_taking_turns_keep_one_line(pool: PgPool) {
+    let repo = PgDatePlanRepository::new(pool.clone());
+    let c = couple(&pool).await;
+    let plan = repo
+        .create(&new_plan(c.an, Mode::Together, Duration::days(3)), now())
+        .await
+        .expect("plan")
+        .id;
+
+    // An, Bình, An, ... change the time 20 times (code review #2).
+    for n in 1..=20 {
+        let who = if n % 2 == 0 { c.binh } else { c.an };
+        let changes = PlanChanges {
+            starts_at: Some(now() + Duration::days(3) + Duration::hours(n)),
+            ..PlanChanges::default()
+        };
+        repo.update(plan, who, &changes, now() + Duration::minutes(n))
+            .await
+            .expect("edit");
+    }
+    let items = repo.items(plan).await.expect("items");
+    assert_eq!(items.len(), 1, "{items:?}");
+    assert_eq!(
+        items[0].author_id,
+        Some(c.binh),
+        "the last one to change it"
+    );
+    assert_eq!(items[0].created_at, now() + Duration::minutes(20));
+}
+
+#[sqlx::test]
+async fn repo_pick_answers_merge_only_with_the_same_author(pool: PgPool) {
+    let repo = PgDatePlanRepository::new(pool.clone());
+    let c = couple(&pool).await;
+    let cafe = place(&pool, "Cà phê", false).await;
+    let plan = repo
+        .create(&new_plan(c.an, Mode::Together, Duration::days(3)), now())
+        .await
+        .expect("plan")
+        .id;
+    let card = repo
+        .add_item(plan, c.an, &ItemContent::Place(cafe), now())
+        .await
+        .expect("card")
+        .id;
+    let decline = |proposer: Uuid, answerer: Uuid| {
+        let repo = &repo;
+        async move {
+            let pick = repo
+                .propose_pick(plan, proposer, card, now())
+                .await
+                .expect("pick");
+            repo.respond_pick(plan, answerer, pick.id, false, now())
+                .await
+                .expect("decline");
+        }
+    };
+
+    // Bình declines An's proposal, then An declines Bình's: two lines, each
+    // keeps the partner who answered.
+    decline(c.an, c.binh).await;
+    decline(c.binh, c.an).await;
+    // Bình declines again: merged into Bình's own line.
+    decline(c.an, c.binh).await;
+
+    let lines: Vec<_> = repo
+        .items(plan)
+        .await
+        .expect("items")
+        .into_iter()
+        .map(|i| (i.author_id, i.content))
+        .collect();
+    assert_eq!(
+        lines,
+        vec![
+            (Some(c.an), ItemContent::Place(cafe)),
+            (Some(c.binh), ItemContent::System(SystemEvent::PickDeclined)),
+            (Some(c.an), ItemContent::System(SystemEvent::PickDeclined)),
+        ]
+    );
+}
+
+#[sqlx::test]
+async fn repo_a_confirmed_line_ends_the_run(pool: PgPool) {
+    let repo = PgDatePlanRepository::new(pool.clone());
+    let c = couple(&pool).await;
+    let cafe = place(&pool, "Cà phê", false).await;
+    let plan = repo
+        .create(&new_plan(c.an, Mode::Together, Duration::days(3)), now())
+        .await
+        .expect("plan")
+        .id;
+    let card = repo
+        .add_item(plan, c.an, &ItemContent::Place(cafe), now())
+        .await
+        .expect("card");
+    let time = |hours: i64| PlanChanges {
+        starts_at: Some(now() + Duration::days(3) + Duration::hours(hours)),
+        ..PlanChanges::default()
+    };
+    repo.update(plan, c.an, &time(1), now())
+        .await
+        .expect("time");
+    let pick = repo
+        .propose_pick(plan, c.an, card.id, now())
+        .await
+        .expect("pick");
+    repo.respond_pick(plan, c.binh, pick.id, true, now())
+        .await
+        .expect("accept");
+    // After "Chốt kèo!", a time change is a new line, not merged above it.
+    repo.update(plan, c.binh, &time(2), now())
+        .await
+        .expect("time");
+
+    let codes: Vec<_> = repo
+        .items(plan)
+        .await
+        .expect("items")
+        .into_iter()
+        .map(|i| i.content)
+        .collect();
+    assert_eq!(
+        codes,
+        vec![
+            ItemContent::Place(cafe),
+            ItemContent::System(SystemEvent::TimeChanged),
+            ItemContent::System(SystemEvent::Confirmed),
+            ItemContent::System(SystemEvent::TimeChanged),
         ]
     );
 }
@@ -2421,35 +2557,6 @@ async fn location_is_rounded_to_two_decimals(pool: PgPool) {
     }
     // The stored location did not change.
     assert_eq!(stored_location(&pool, &id, c.an.id).await, area_row);
-}
-
-/// Collects formatted log lines in memory (same as `request_log.rs`).
-#[derive(Clone, Default)]
-struct CapturedLogs(Arc<Mutex<Vec<u8>>>);
-
-impl CapturedLogs {
-    fn text(&self) -> String {
-        String::from_utf8_lossy(&self.0.lock().expect("logs mutex")).into_owned()
-    }
-}
-
-impl io::Write for CapturedLogs {
-    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
-        self.0.lock().expect("logs mutex").extend_from_slice(buf);
-        Ok(buf.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-impl<'a> MakeWriter<'a> for CapturedLogs {
-    type Writer = Self;
-
-    fn make_writer(&'a self) -> Self::Writer {
-        self.clone()
-    }
 }
 
 #[sqlx::test]
