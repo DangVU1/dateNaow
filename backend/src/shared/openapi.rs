@@ -18,7 +18,7 @@ use crate::modules::couples::presentation::handlers as couples;
 use crate::modules::date_plans::presentation::dto::{
     ChatItemResponse, ChatPlaceResponse, CreatePlanRequest, CustomPlaceResponse, GiftBudgetRequest,
     GiftBudgetResponse, LocationRequest, PendingPickResponse, PlanDetailResponse, PlanListResponse,
-    PlanSummaryResponse, UpdatePlanRequest,
+    PlanSummaryResponse, SuggestionsResponse, UpdatePlanRequest,
 };
 use crate::modules::date_plans::presentation::handlers as date_plans;
 use crate::modules::partner_notes::presentation::dto::{
@@ -95,6 +95,7 @@ use crate::shared::health;
         date_plans::cancel_plan,
         date_plans::set_gift_budget,
         date_plans::set_location,
+        date_plans::get_suggestions,
         date_plans::list_areas
     ),
     components(schemas(
@@ -147,7 +148,8 @@ use crate::shared::health;
         CustomPlaceResponse,
         PendingPickResponse,
         PlanSummaryResponse,
-        PlanListResponse
+        PlanListResponse,
+        SuggestionsResponse
     )),
     modifiers(&BearerAuth)
 )]

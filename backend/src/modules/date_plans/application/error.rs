@@ -4,6 +4,7 @@ use std::fmt;
 
 use crate::modules::auth::application::AuthError;
 use crate::modules::date_plans::domain::DatePlanRepoError;
+use crate::modules::partner_notes::application::PartnerNotesError;
 use crate::modules::places::application::PlacesError;
 use crate::shared::error::{ApiError, FieldErrors, display_chain};
 
@@ -142,6 +143,20 @@ impl From<PlacesError> for DatePlansError {
             | PlacesError::NotFound
             | PlacesError::PhotoTooLarge
             | PlacesError::Internal(_) => Self::internal(error),
+        }
+    }
+}
+
+impl From<PartnerNotesError> for DatePlansError {
+    /// Date plans only read the viewer's own note tags through
+    /// `GetPartnerTagsHandler` (P44), which fails only on storage or
+    /// dictionary errors; any error from it is internal here.
+    fn from(error: PartnerNotesError) -> Self {
+        match error {
+            PartnerNotesError::Validation(_)
+            | PartnerNotesError::NotFound
+            | PartnerNotesError::LimitReached
+            | PartnerNotesError::Internal(_) => Self::internal(error),
         }
     }
 }

@@ -15,13 +15,14 @@ use crate::modules::date_plans::application::area_names;
 use crate::modules::date_plans::application::cancel_plan::CancelPlanCommand;
 use crate::modules::date_plans::application::create_plan::CreatePlanCommand;
 use crate::modules::date_plans::application::get_plan::GetPlanQuery;
+use crate::modules::date_plans::application::get_suggestions::GetSuggestionsQuery;
 use crate::modules::date_plans::application::list_plans::ListPlansQuery;
 use crate::modules::date_plans::application::set_gift_budget::SetGiftBudgetCommand;
 use crate::modules::date_plans::application::set_location::SetLocationCommand;
 use crate::modules::date_plans::application::update_plan::UpdatePlanCommand;
 use crate::modules::date_plans::presentation::dto::{
     CreatePlanRequest, GiftBudgetRequest, GiftBudgetResponse, ListPlansParams, LocationRequest,
-    PlanDetailResponse, PlanListResponse, UpdatePlanRequest,
+    PlanDetailResponse, PlanListResponse, SuggestionsResponse, UpdatePlanRequest,
 };
 use crate::shared::error::{ApiError, ErrorResponse, FieldErrors};
 use crate::shared::extract::{QueryParams, ValidatedJson};
@@ -269,6 +270,36 @@ pub async fn set_location(
         })
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    get,
+    path = "/api/v1/date-plans/{id}/suggestions",
+    tag = "date-plans",
+    security(("bearer_auth" = [])),
+    params(("id" = String, Path, description = "Plan id (UUID)")),
+    responses(
+        (status = 200, description = "Up to 10 visible places, best first, ranked around the caller's location (and the partner's, or the partner's area on a surprise plan) with the caller's own notes about the partner. No score, distance or coordinates", body = SuggestionsResponse),
+        (status = 401, description = "`unauthorized`", body = ErrorResponse),
+        (status = 404, description = "`not_found`: no such plan, or the caller may not see it", body = ErrorResponse),
+        (status = 409, description = "`plan_closed`: started or cancelled; `location_required`: the caller has not shared a location for this plan", body = ErrorResponse),
+        (status = 429, description = "`rate_limited` (30 per 10 minutes per person), with `Retry-After` in seconds", body = ErrorResponse),
+    )
+)]
+pub async fn get_suggestions(
+    State(state): State<AppState>,
+    CurrentUser(actor): CurrentUser,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Json<SuggestionsResponse>, ApiError> {
+    let places = state
+        .date_plans
+        .get_suggestions
+        .execute(GetSuggestionsQuery {
+            actor,
+            plan_id: plan_id(path),
+        })
+        .await?;
+    Ok(Json(places.into()))
 }
 
 #[utoipa::path(

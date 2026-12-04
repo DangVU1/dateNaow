@@ -15,6 +15,7 @@ use crate::modules::date_plans::application::{
     Author, ItemBody, ItemView, PendingPickView, PlanDetail,
 };
 use crate::modules::date_plans::domain::ItemKind;
+use crate::modules::places::domain::Place;
 use crate::modules::places::presentation::dto::PlaceCardResponse;
 use crate::shared::extract::double_option;
 use crate::shared::pagination::Paged;
@@ -354,6 +355,24 @@ impl From<Paged<PlanSummary>> for PlanListResponse {
             page: paged.page,
             per_page: paged.per_page,
             total: paged.total,
+        }
+    }
+}
+
+/// Body of `GET /api/v1/date-plans/{id}/suggestions`: the suggested places,
+/// best first. The same card as place search, so no coordinates; and no
+/// score, distance or midpoint, from which the partner's location could be
+/// worked out (P33).
+#[derive(Serialize, ToSchema)]
+pub struct SuggestionsResponse {
+    /// At most 10.
+    pub items: Vec<PlaceCardResponse>,
+}
+
+impl From<Vec<Place>> for SuggestionsResponse {
+    fn from(places: Vec<Place>) -> Self {
+        Self {
+            items: places.into_iter().map(Into::into).collect(),
         }
     }
 }

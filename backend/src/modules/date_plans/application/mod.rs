@@ -1,6 +1,7 @@
 //! Date plans application layer: the use cases of plans, private gift
-//! budgets and locations (plan 3 Task 5), the module's error type, the
-//! `PlanEvents` port and the `PlanDetail` every answer is built from.
+//! budgets and locations (plan 3 Task 5), place suggestions (Task 6), the
+//! module's error type, the `PlanEvents` port and the `PlanDetail` every
+//! answer is built from.
 //!
 //! Every use case reads the user id from the actor, never from the client,
 //! and asks the repository for the plan **as that user** first: a plan the
@@ -12,11 +13,14 @@ pub mod cancel_plan;
 pub mod create_plan;
 pub mod error;
 pub mod get_plan;
+pub mod get_suggestions;
 pub mod list_plans;
 pub mod plan_detail;
 pub mod ports;
 pub mod set_gift_budget;
 pub mod set_location;
+#[cfg(test)]
+mod suggestions_tests;
 #[cfg(test)]
 pub(crate) mod test_support;
 pub mod update_plan;

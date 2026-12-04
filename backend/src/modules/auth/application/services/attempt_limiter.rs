@@ -127,6 +127,16 @@ pub const DATE_PLAN_LOCATION_PER_USER_PLAN: LimitPolicy = LimitPolicy {
     max: 10,
     window: Duration::minutes(60),
 };
+/// Action prefix of the place suggestion counter keys
+/// (`date_plan_suggest:user:...`).
+pub const DATE_PLAN_SUGGEST_ACTION: &str = "date_plan_suggest";
+/// Place suggestions: 30 per signed-in account in 10 minutes, all plans
+/// together (P33, P44). Slows down probing the partner's area through the
+/// suggested places.
+pub const DATE_PLAN_SUGGEST_PER_USER: LimitPolicy = LimitPolicy {
+    max: 30,
+    window: Duration::minutes(10),
+};
 
 /// Rows older than this are deleted on every `acquire`. Must be at least the
 /// longest policy window.
@@ -505,6 +515,8 @@ mod tests {
         assert_eq!(minutes(DATE_PLAN_LOCATION_PER_USER_PLAN), (10, 60));
         assert_eq!(DATE_PLAN_CHAT_ACTION, "date_plan_chat");
         assert_eq!(DATE_PLAN_LOCATION_ACTION, "date_plan_location");
+        assert_eq!(minutes(DATE_PLAN_SUGGEST_PER_USER), (30, 10));
+        assert_eq!(DATE_PLAN_SUGGEST_ACTION, "date_plan_suggest");
         for policy in [
             LOGIN_PER_PAIR,
             LOGIN_PER_IP,
@@ -517,6 +529,7 @@ mod tests {
             COUPLE_REDEEM_PER_IP,
             DATE_PLAN_CHAT_PER_USER,
             DATE_PLAN_LOCATION_PER_USER_PLAN,
+            DATE_PLAN_SUGGEST_PER_USER,
         ] {
             assert!(policy.window <= PRUNE_AFTER);
         }

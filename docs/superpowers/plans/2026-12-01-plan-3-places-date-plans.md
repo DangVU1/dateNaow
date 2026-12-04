@@ -616,7 +616,7 @@ async fn routes_require_token_and_are_no_store(pool: PgPool)
 - `GetSuggestionsHandler` làm bước 1 của §7.1 (P34): đọc vị trí (together: của người xem + người kia nếu có; surprise: người tạo + tâm `partner_area` nếu có), tính `midpoint`; đọc thẻ bằng `GetPartnerTags { author_id: <id người xem> }`; đọc `PlaceCatalog::visible_places()`; gọi `recommend`; ghép `PlaceCard` theo thứ tự. Giờ hẹn đổi sang giờ VN bằng `chrono::FixedOffset` +07:00 (như `shared::time`).
 - `Config`: năm biến `PLACE_WEIGHT_*`, số thực 0-100, mặc định 4/3/2/1/3; giá trị sai → server không chạy, báo tên biến (giống cách kiểm tra biến của kế hoạch 1).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // unit
@@ -634,10 +634,10 @@ async fn custom_weights_from_config_change_order(pool: PgPool)
 fn config_rejects_negative_weight()
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Viết code, thêm vào `ApiDoc`.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(date-plans): suggest places for a date plan`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
+- [x] **Step 3:** Viết code, thêm vào `ApiDoc`. *Đã làm (2026-12-05): bản nháp hỏng của phiên trước được viết lại (chủ dự án đồng ý). Thẻ gợi ý dùng lại `PlaceCardResponse` của tìm kiếm (không tọa độ). Thứ tự kiểm tra: 404 → 409 `plan_closed` → giới hạn `date_plan_suggest` → 409 `location_required`, nên lần gọi bị `location_required` vẫn tính một lượt. Privacy sweep thêm test riêng `suggestions_answer_by_plan_visibility` thay vì thêm buổi hẹn together vào dữ liệu chung. Review: trước Task 8, cặp đã hủy liên kết vẫn lấy được gợi ý (buổi hẹn chưa bị hủy); Task 8 thêm test cho việc này.*
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
+- [x] **Step 5: Commit:** `feat(date-plans): suggest places for a date plan`
 
 ---
 
@@ -713,6 +713,7 @@ async fn unlink_without_couple_is_not_linked_and_notifies_nothing()
 async fn unlink_cancels_upcoming_together_and_surprise_plans_of_that_couple(pool: PgPool)
 async fn unlink_keeps_past_plans_as_history_for_both(pool: PgPool)
 async fn unlink_cancels_pending_pick_and_deletes_locations(pool: PgPool)
+async fn suggestions_after_unlink_are_plan_closed_for_both(pool: PgPool)   // thêm sau review Task 6: trước Task 8, buổi hẹn together của cặp đã tách vẫn "active" nên /suggestions còn trả gợi ý quanh vị trí cũ của người kia
 async fn unlink_does_not_touch_other_couples_or_single_surprise_plans(pool: PgPool)
 async fn unlink_racing_accept_never_deadlocks_or_leaves_confirmed_upcoming_plan(pool: PgPool) // tokio::join! 20 vòng; Review Focus 5
 async fn unlink_racing_propose_never_deadlocks(pool: PgPool)

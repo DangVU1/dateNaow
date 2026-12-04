@@ -362,8 +362,11 @@ fn expected_get_status(caller_is_admin: bool, template: &str) -> Option<StatusCo
         return Some(StatusCode::NOT_FOUND);
     }
     // Called with An's note, wish and surprise plan ids: nobody but An
-    // sees her surprise plan, and no plan has the other ids (P31).
-    if template == "/api/v1/date-plans/{id}" {
+    // sees her surprise plan, and no plan has the other ids (P31). The
+    // suggestions of a plan the caller may not see are a 404 too, checked
+    // before the location (`location_required`) and the rate limit; see
+    // `suggestions_answer_by_plan_visibility` for a together plan.
+    if template == "/api/v1/date-plans/{id}" || template == "/api/v1/date-plans/{id}/suggestions" {
         return Some(StatusCode::NOT_FOUND);
     }
     None
@@ -591,8 +594,66 @@ async fn sweep_covers_at_least_the_known_get_paths(pool: PgPool) {
         "/api/v1/admin/places/{id}",
         "/api/v1/date-plans",
         "/api/v1/date-plans/{id}",
+        "/api/v1/date-plans/{id}/suggestions",
         "/api/v1/areas",
     ] {
         assert!(gets.contains(path), "GET {path} not in OpenAPI: {gets:?}");
+    }
+}
+
+/// `GET /api/v1/date-plans/{id}/suggestions` by plan and caller (plan 3
+/// Task 6). The sweep above only fills in ids of An's private data, so it
+/// sees 404s; here Bình also asks about a together plan he may see.
+#[sqlx::test]
+async fn suggestions_answer_by_plan_visibility(pool: PgPool) {
+    let f = setup(pool).await;
+    let together = f
+        .app
+        .post("/api/v1/date-plans")
+        .bearer(&f.an.token)
+        .json(&json!({
+            "mode": "together",
+            "starts_at": "2026-12-14T12:00:00Z",
+            "outing_budget_vnd": 500000
+        }))
+        .send()
+        .await;
+    assert_eq!(together.status, StatusCode::CREATED, "{}", together.text);
+    let together = together.body["id"].as_str().expect("id").to_owned();
+    let suggestions = |id: &str| format!("/api/v1/date-plans/{id}/suggestions");
+
+    // Bình sees the together plan but has shared no location.
+    let res = f
+        .app
+        .get(&suggestions(&together))
+        .bearer(&f.binh.token)
+        .send()
+        .await;
+    assert_eq!(res.status, StatusCode::CONFLICT, "{}", res.text);
+    assert_eq!(
+        res.body["error"]["code"], "location_required",
+        "{}",
+        res.text
+    );
+
+    let unknown = uuid::Uuid::new_v4().to_string();
+    for (who, caller, id) in [
+        // An's surprise plan: as if it did not exist.
+        ("Bình", &f.binh, f.an_plan.as_str()),
+        // Chi is an admin outside the couple.
+        ("Chi", &f.chi, together.as_str()),
+        ("Chi", &f.chi, f.an_plan.as_str()),
+        ("Bình", &f.binh, unknown.as_str()),
+        ("Bình", &f.binh, "not-a-uuid"),
+    ] {
+        let path = suggestions(id);
+        let res = f.app.get(&path).bearer(&caller.token).send().await;
+        assert_eq!(
+            res.status,
+            StatusCode::NOT_FOUND,
+            "{who} GET {path}: {}",
+            res.text
+        );
+        assert_no_leak(who, &path, &res);
     }
 }

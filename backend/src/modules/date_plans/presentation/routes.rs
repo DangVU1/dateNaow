@@ -24,5 +24,9 @@ pub fn routes() -> Router<AppState> {
             put(handlers::set_gift_budget),
         )
         .route("/date-plans/{id}/my-location", put(handlers::set_location))
+        .route(
+            "/date-plans/{id}/suggestions",
+            get(handlers::get_suggestions),
+        )
         .route("/areas", get(handlers::list_areas))
 }
