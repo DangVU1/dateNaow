@@ -70,8 +70,9 @@ enum WriteBody {
 /// A valid body per `POST`/`PUT`/`PATCH` route with a path parameter, so a
 /// 404 comes from the ownership check and not from validation. A write route
 /// with a path parameter that is missing here fails the sweep: add a body
-/// for it.
-fn write_body(method: &str, path: &str) -> Option<WriteBody> {
+/// for it. `card` is a real place card of An and Bình's together plan
+/// (`together_pick`), sent along with the ids of An's private data.
+fn write_body(method: &str, path: &str, card: &str) -> Option<WriteBody> {
     let body = match (method, path) {
         ("PATCH", "/api/v1/partner-notes/{id}") => json!({ "body": "Bình sửa thử ghi chú" }),
         ("PATCH", "/api/v1/wishes/{id}") => json!({ "body": "Bình sửa thử mong muốn" }),
@@ -105,6 +106,13 @@ fn write_body(method: &str, path: &str) -> Option<WriteBody> {
         }),
         ("PUT", "/api/v1/date-plans/{id}/my-gift-budget") => json!({ "amount_vnd": 1000 }),
         ("PUT", "/api/v1/date-plans/{id}/my-location") => json!({ "area": "Quận 1" }),
+        ("POST", "/api/v1/date-plans/{id}/items") => json!({ "quick_code": "too_far" }),
+        ("POST", "/api/v1/date-plans/{id}/picks") => json!({ "item_id": card }),
+        ("POST", "/api/v1/date-plans/{id}/picks/{pick_id}/respond") => json!({ "accept": true }),
+        ("POST", "/api/v1/date-plans/{id}/confirm") => json!({
+            "custom_name": "Quán quét thử",
+            "custom_address": "1 Pasteur"
+        }),
         _ => return None,
     };
     Some(WriteBody::Json(body))
@@ -125,6 +133,12 @@ struct Fixture {
     an_ids: Vec<String>,
     /// The id of An's surprise date plan (also in `an_ids`).
     an_plan: String,
+    /// Substituted for `{pick_id}`, never an id of `an_ids` (plan 3 Task 7).
+    /// A random id until `together_pick` puts a real pending pick here.
+    pick_id: String,
+    /// A place card id for `POST .../picks` bodies; random until
+    /// `together_pick`.
+    card_id: String,
 }
 
 async fn register(app: &TestApp, email: &str) -> User {
@@ -217,6 +231,8 @@ async fn setup(pool: PgPool) -> Fixture {
         chi,
         an_ids,
         an_plan,
+        pick_id: uuid::Uuid::new_v4().to_string(),
+        card_id: uuid::Uuid::new_v4().to_string(),
     };
     // The canaries really exist: An sees all of them, so their absence
     // elsewhere means something.
@@ -272,8 +288,9 @@ fn has_path_param(path: &str) -> bool {
     path.contains('{')
 }
 
-/// Replaces every `{param}` in `template` with `id`.
-fn fill(template: &str, id: &str) -> String {
+/// Replaces `{pick_id}` in `template` with `pick_id` and every other
+/// `{param}` with `id`.
+fn fill(template: &str, id: &str, pick_id: &str) -> String {
     let mut out = String::new();
     let mut rest = template;
     while let Some(start) = rest.find('{') {
@@ -282,7 +299,11 @@ fn fill(template: &str, id: &str) -> String {
             .map(|e| start + e)
             .unwrap_or_else(|| panic!("unbalanced braces in {template}"));
         out.push_str(&rest[..start]);
-        out.push_str(id);
+        out.push_str(if &rest[start..=end] == "{pick_id}" {
+            pick_id
+        } else {
+            id
+        });
         rest = &rest[end + 1..];
     }
     out.push_str(rest);
@@ -290,10 +311,10 @@ fn fill(template: &str, id: &str) -> String {
 }
 
 /// The concrete paths to call for a template: itself when it has no path
-/// parameter, otherwise one per id of An's data.
-fn concrete_paths(template: &str, ids: &[String]) -> Vec<String> {
+/// parameter, otherwise one per id of An's data (`{pick_id}`: `pick_id`).
+fn concrete_paths(template: &str, ids: &[String], pick_id: &str) -> Vec<String> {
     if has_path_param(template) {
-        ids.iter().map(|id| fill(template, id)).collect()
+        ids.iter().map(|id| fill(template, id, pick_id)).collect()
     } else {
         vec![template.to_owned()]
     }
@@ -401,7 +422,8 @@ fn is_page(body: &Value) -> bool {
 /// - Only routes in `ApiDoc` are swept. A route missing from `ApiDoc` is
 ///   never called, so every endpoint must be added there (global
 ///   constraint of plan 2).
-/// - Path parameters are filled with `an_ids` only. Putting an id of one
+/// - Path parameters are filled with `an_ids` only (`{pick_id}` with the
+///   fixture's own `pick_id`). Putting an id of one
 ///   entity type into a route of another type only proves "not found".
 ///   Plans 3 and 4 must therefore add a canary of each new private entity
 ///   to the fixture and its id to `an_ids`.
@@ -417,7 +439,7 @@ async fn sweep_gets(
             continue;
         }
         let expected = expected_get_status(caller_is_admin, &template);
-        for path in concrete_paths(&template, &f.an_ids) {
+        for path in concrete_paths(&template, &f.an_ids, &f.pick_id) {
             let res = f.app.get(&path).bearer(&caller.token).send().await;
             assert_get_status(who, &path, expected, &res);
             assert_no_leak(who, &path, &res);
@@ -474,10 +496,60 @@ async fn admin_cannot_see_private_data_through_any_get_endpoint(pool: PgPool) {
     assert!(seen.contains_key("/api/v1/admin/keywords"), "{seen:?}");
 }
 
+/// A together plan of An with a place card and An's pending pick of it;
+/// returns `(plan id, card id, pick id)`. Bình may see this plan, but the
+/// sweep only sends its card and pick ids along with the ids of An's
+/// private data, so every call must still answer 404 and leave it as is.
+async fn together_pick(f: &Fixture) -> (String, String, String) {
+    let plan = f
+        .app
+        .post("/api/v1/date-plans")
+        .bearer(&f.an.token)
+        .json(&json!({
+            "mode": "together",
+            "starts_at": "2026-12-14T12:00:00Z",
+            "outing_budget_vnd": 500000
+        }))
+        .send()
+        .await;
+    assert_eq!(plan.status, StatusCode::CREATED, "{}", plan.text);
+    let plan = plan.body["id"].as_str().expect("id").to_owned();
+    let card = f
+        .app
+        .post(&format!("/api/v1/date-plans/{plan}/items"))
+        .bearer(&f.an.token)
+        .json(&json!({ "custom_name": "Quán của An", "custom_address": "1 Pasteur" }))
+        .send()
+        .await;
+    assert_eq!(card.status, StatusCode::CREATED, "{}", card.text);
+    let card = card.body["id"].as_str().expect("id").to_owned();
+    let pick = f
+        .app
+        .post(&format!("/api/v1/date-plans/{plan}/picks"))
+        .bearer(&f.an.token)
+        .json(&json!({ "item_id": card }))
+        .send()
+        .await;
+    assert_eq!(pick.status, StatusCode::CREATED, "{}", pick.text);
+    let pick = pick.body["id"].as_str().expect("id").to_owned();
+    (plan, card, pick)
+}
+
 #[sqlx::test]
 async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
-    let f = setup(pool).await;
+    let mut f = setup(pool).await;
+    let (together, card, pick) = together_pick(&f).await;
+    f.card_id = card;
+    f.pick_id = pick;
     let before = an_private_data(&f).await;
+    let together_path = format!("/api/v1/date-plans/{together}");
+    let together_before = f.app.get(&together_path).bearer(&f.an.token).send().await;
+    assert_eq!(
+        together_before.status,
+        StatusCode::OK,
+        "{}",
+        together_before.text
+    );
 
     let mut user_data_routes = BTreeSet::new();
     let mut admin_routes = BTreeSet::new();
@@ -494,7 +566,7 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
         let body = if method == "DELETE" {
             WriteBody::Empty
         } else {
-            write_body(&method, &template).unwrap_or_else(|| {
+            write_body(&method, &template, &f.card_id).unwrap_or_else(|| {
                 panic!("no valid body for {method} {template}: add one to write_body()")
             })
         };
@@ -504,7 +576,7 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
             user_data_routes.insert(format!("{method} {template}"));
         }
 
-        for path in concrete_paths(&template, &f.an_ids) {
+        for path in concrete_paths(&template, &f.an_ids, &f.pick_id) {
             for (who, caller, expected) in [
                 (
                     "Bình",
@@ -549,6 +621,11 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
         "DELETE /api/v1/date-plans/{id}",
         "PUT /api/v1/date-plans/{id}/my-gift-budget",
         "PUT /api/v1/date-plans/{id}/my-location",
+        "POST /api/v1/date-plans/{id}/items",
+        "POST /api/v1/date-plans/{id}/picks",
+        "POST /api/v1/date-plans/{id}/picks/{pick_id}/respond",
+        "DELETE /api/v1/date-plans/{id}/picks/{pick_id}",
+        "POST /api/v1/date-plans/{id}/confirm",
     ] {
         assert!(
             user_data_routes.contains(route),
@@ -568,6 +645,17 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
         an_private_data(&f).await,
         before,
         "An's data changed during the sweep"
+    );
+    // The together plan's card and pick were sent along, and are untouched:
+    // the pick is still pending and no line was added.
+    let together_after = f.app.get(&together_path).bearer(&f.an.token).send().await;
+    assert_eq!(
+        together_after.body, together_before.body,
+        "the together plan changed during the sweep"
+    );
+    assert_eq!(
+        together_after.body["pending_pick"]["id"],
+        f.pick_id.as_str()
     );
 }
 

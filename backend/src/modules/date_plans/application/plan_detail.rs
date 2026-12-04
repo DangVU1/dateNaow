@@ -63,12 +63,42 @@ pub struct ItemView {
     pub created_at: DateTime<Utc>,
 }
 
+/// Written by hand: the id, place in the chat, author and kind of line,
+/// never a place or custom text (P43).
+impl fmt::Debug for ItemView {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let kind = match &self.body {
+            ItemBody::Place(_) => "Place",
+            ItemBody::Custom(_) => "Custom",
+            ItemBody::QuickReply(_) => "QuickReply",
+            ItemBody::System(_) => "System",
+        };
+        f.debug_struct("ItemView")
+            .field("id", &self.id)
+            .field("seq", &self.seq)
+            .field("author", &self.author)
+            .field("kind", &kind)
+            .finish_non_exhaustive()
+    }
+}
+
 /// The pending pick as the viewer sees it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PendingPickView {
     pub id: Uuid,
     pub item_id: Uuid,
     pub proposed_by: Author,
+}
+
+impl PendingPickView {
+    /// `pick` as `viewer_id` sees it.
+    pub fn of(pick: &Pick, viewer_id: Uuid) -> Self {
+        Self {
+            id: pick.id,
+            item_id: pick.item_id,
+            proposed_by: Author::of(pick.proposer_id, viewer_id),
+        }
+    }
 }
 
 /// A plan as one person may see it.
@@ -152,9 +182,16 @@ impl<R: DatePlanRepository, P: PlaceRepository> PlanDetails<R, P> {
                 .into_iter()
                 .map(|item| item_view(item, viewer_id, &places))
                 .collect(),
-            pending_pick: pending.map(|pick| pick_view(&pick, viewer_id)),
+            pending_pick: pending.map(|pick| PendingPickView::of(&pick, viewer_id)),
             confirmed_item_id: plan.confirmed_item_id,
         })
+    }
+
+    /// One line as `viewer_id` sees it, its catalogue place resolved
+    /// (hidden or not) like in `build`.
+    pub async fn item(&self, item: ChatItem, viewer_id: Uuid) -> Result<ItemView, DatePlansError> {
+        let places = self.places_of(std::slice::from_ref(&item)).await?;
+        Ok(item_view(item, viewer_id, &places))
     }
 
     /// The catalogue places of the cards, by id, hidden ones included.
@@ -186,13 +223,5 @@ fn item_view(item: ChatItem, viewer_id: Uuid, places: &HashMap<Uuid, Place>) -> 
         author: item.author_id.map(|id| Author::of(id, viewer_id)),
         body,
         created_at: item.created_at,
-    }
-}
-
-fn pick_view(pick: &Pick, viewer_id: Uuid) -> PendingPickView {
-    PendingPickView {
-        id: pick.id,
-        item_id: pick.item_id,
-        proposed_by: Author::of(pick.proposer_id, viewer_id),
     }
 }

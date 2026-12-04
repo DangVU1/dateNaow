@@ -14,9 +14,9 @@ use crate::modules::auth::domain::{AttemptRepoError, AttemptRepository};
 use crate::modules::date_plans::application::PlanEvents;
 use crate::modules::date_plans::domain::{
     Budget, CancelOutcome, CancelReason, ChatItem, DatePlan, DatePlanRepoError, DatePlanRepository,
-    ItemContent, ListScope, LocationFlags, Mode, NewDatePlan, Phase, Pick, PlanChanges,
-    PlanListEntry, PlanLocation, PlanStatus, SystemEvent, UpdateOutcome, UserLocation, Viewer,
-    visibility,
+    ItemContent, ItemKind, ListScope, LocationFlags, MAX_ITEMS_PER_PLAN, Mode, NewDatePlan, Phase,
+    Pick, PickStatus, PlanChanges, PlanListEntry, PlanLocation, PlanStatus, SystemEvent,
+    UpdateOutcome, UserLocation, Viewer, visibility,
 };
 use crate::shared::actor::{Actor, Role};
 use crate::shared::clock::Clock;
@@ -178,6 +178,11 @@ pub enum Write {
     Cancel(Uuid),
     SetGiftBudget(Uuid),
     UpsertLocation(Uuid),
+    AddItem(Uuid),
+    ProposePick(Uuid),
+    RespondPick(Uuid),
+    WithdrawPick(Uuid),
+    ConfirmSurprise(Uuid),
 }
 
 struct Couple {
@@ -193,6 +198,7 @@ struct State {
     gifts: HashMap<(Uuid, Uuid), Budget>,
     locations: HashMap<(Uuid, Uuid), PlanLocation>,
     items: Vec<ChatItem>,
+    picks: Vec<Pick>,
     writes: Vec<Write>,
     next_id: u128,
 }
@@ -259,21 +265,80 @@ impl State {
         event: SystemEvent,
         now: DateTime<Utc>,
     ) {
+        self.push_line(plan_id, author, ItemContent::System(event), now);
+    }
+
+    /// Adds a line with the next `seq` (no merging of system lines: the
+    /// unit tests do not depend on it).
+    fn push_line(
+        &mut self,
+        plan_id: Uuid,
+        author: Uuid,
+        content: ItemContent,
+        now: DateTime<Utc>,
+    ) -> ChatItem {
         let seq = self.items.iter().filter(|i| i.plan_id == plan_id).count();
         let id = self.new_id();
-        self.items.push(ChatItem {
+        let item = ChatItem {
             id,
             plan_id,
             seq: i32::try_from(seq).expect("few lines") + 1,
             author_id: Some(author),
-            content: ItemContent::System(event),
+            content,
             created_at: now,
-        });
+        };
+        self.items.push(item.clone());
+        item
+    }
+
+    /// A user line, refused at `MAX_ITEMS_PER_PLAN` lines (P35).
+    fn push_user_line(
+        &mut self,
+        plan_id: Uuid,
+        author: Uuid,
+        content: &ItemContent,
+        now: DateTime<Utc>,
+    ) -> Result<ChatItem, DatePlanRepoError> {
+        let lines = self.items.iter().filter(|i| i.plan_id == plan_id).count();
+        if i64::try_from(lines).expect("few lines") >= MAX_ITEMS_PER_PLAN {
+            return Err(DatePlanRepoError::LimitReached);
+        }
+        Ok(self.push_line(plan_id, author, content.clone(), now))
+    }
+
+    /// The plan for a chat write: open and in `mode`.
+    fn open_in_mode(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+        mode: Mode,
+        now: DateTime<Utc>,
+    ) -> Result<DatePlan, DatePlanRepoError> {
+        let plan = self.open(plan_id, user_id, now)?;
+        if plan.mode != mode {
+            return Err(DatePlanRepoError::WrongMode);
+        }
+        Ok(plan)
+    }
+
+    /// Pending pick `pick_id` of plan `plan_id`, by index.
+    fn pending_index(&self, plan_id: Uuid, pick_id: Uuid) -> Option<usize> {
+        self.picks.iter().position(|p| {
+            p.id == pick_id && p.plan_id == plan_id && p.status == PickStatus::Pending
+        })
+    }
+
+    fn resolve(&mut self, index: usize, status: PickStatus, now: DateTime<Utc>) -> Pick {
+        let pick = &mut self.picks[index];
+        pick.status = status;
+        pick.resolved_at = Some(now);
+        pick.clone()
     }
 }
 
-/// An in-memory `DatePlanRepository` for the Task 5 use cases. The chat and
-/// pick methods are not used by them and panic.
+/// An in-memory `DatePlanRepository` for the date plan use cases. Catalogue
+/// places are taken as visible (place availability is covered by the
+/// PostgreSQL tests); `delete_stale_locations` is not used and panics.
 #[derive(Default)]
 pub struct FakeDatePlans(Mutex<State>);
 
@@ -490,6 +555,12 @@ impl DatePlanRepository for Arc<FakeDatePlans> {
         stored.status = PlanStatus::Cancelled;
         stored.cancel_reason = Some(CancelReason::ByUser);
         state.locations.retain(|(plan, _), _| *plan != plan_id);
+        for pick in state.picks.iter_mut() {
+            if pick.plan_id == plan_id && pick.status == PickStatus::Pending {
+                pick.status = PickStatus::Cancelled;
+                pick.resolved_at = Some(now);
+            }
+        }
         state.writes.push(Write::Cancel(plan_id));
         Ok(CancelOutcome::Cancelled)
     }
@@ -578,62 +649,139 @@ impl DatePlanRepository for Arc<FakeDatePlans> {
             .collect())
     }
 
-    async fn pending_pick(&self, _plan_id: Uuid) -> Result<Option<Pick>, DatePlanRepoError> {
-        Ok(None)
+    async fn pending_pick(&self, plan_id: Uuid) -> Result<Option<Pick>, DatePlanRepoError> {
+        Ok(self
+            .state()
+            .picks
+            .iter()
+            .find(|p| p.plan_id == plan_id && p.status == PickStatus::Pending)
+            .cloned())
     }
 
     async fn add_item(
         &self,
-        _plan_id: Uuid,
-        _user_id: Uuid,
-        _content: &ItemContent,
-        _now: DateTime<Utc>,
+        plan_id: Uuid,
+        user_id: Uuid,
+        content: &ItemContent,
+        now: DateTime<Utc>,
     ) -> Result<ChatItem, DatePlanRepoError> {
-        unreachable!("not used by the plan 3 Task 5 use cases")
+        if content.kind() == ItemKind::System {
+            return Err(DatePlanRepoError::InvalidContent);
+        }
+        let mut state = self.state();
+        state.open_in_mode(plan_id, user_id, Mode::Together, now)?;
+        let item = state.push_user_line(plan_id, user_id, content, now)?;
+        state.writes.push(Write::AddItem(plan_id));
+        Ok(item)
     }
 
     async fn propose_pick(
         &self,
-        _plan_id: Uuid,
-        _user_id: Uuid,
-        _item_id: Uuid,
-        _now: DateTime<Utc>,
+        plan_id: Uuid,
+        user_id: Uuid,
+        item_id: Uuid,
+        now: DateTime<Utc>,
     ) -> Result<Pick, DatePlanRepoError> {
-        unreachable!("not used by the plan 3 Task 5 use cases")
+        let mut state = self.state();
+        state.open_in_mode(plan_id, user_id, Mode::Together, now)?;
+        if state
+            .picks
+            .iter()
+            .any(|p| p.plan_id == plan_id && p.status == PickStatus::Pending)
+        {
+            return Err(DatePlanRepoError::PickPending);
+        }
+        let card = state
+            .items
+            .iter()
+            .any(|i| i.id == item_id && i.plan_id == plan_id && i.content.is_place());
+        if !card {
+            return Err(DatePlanRepoError::ItemNotPickable);
+        }
+        let pick = Pick {
+            id: state.new_id(),
+            plan_id,
+            item_id,
+            proposer_id: user_id,
+            status: PickStatus::Pending,
+            created_at: now,
+            resolved_at: None,
+        };
+        state.picks.push(pick.clone());
+        state.writes.push(Write::ProposePick(plan_id));
+        Ok(pick)
     }
 
     async fn respond_pick(
         &self,
-        _plan_id: Uuid,
-        _user_id: Uuid,
-        _pick_id: Uuid,
-        _accept: bool,
-        _now: DateTime<Utc>,
+        plan_id: Uuid,
+        user_id: Uuid,
+        pick_id: Uuid,
+        accept: bool,
+        now: DateTime<Utc>,
     ) -> Result<Pick, DatePlanRepoError> {
-        unreachable!("not used by the plan 3 Task 5 use cases")
+        let mut state = self.state();
+        state.open_in_mode(plan_id, user_id, Mode::Together, now)?;
+        let index = state
+            .pending_index(plan_id, pick_id)
+            .ok_or(DatePlanRepoError::PickNotPending)?;
+        if state.picks[index].proposer_id == user_id {
+            return Err(DatePlanRepoError::NotYourTurn);
+        }
+        let pick = if accept {
+            let pick = state.resolve(index, PickStatus::Accepted, now);
+            state.plan_mut(plan_id).confirmed_item_id = Some(pick.item_id);
+            state.add_system_line(plan_id, user_id, SystemEvent::Confirmed, now);
+            pick
+        } else {
+            let pick = state.resolve(index, PickStatus::Declined, now);
+            state.add_system_line(plan_id, user_id, SystemEvent::PickDeclined, now);
+            pick
+        };
+        state.writes.push(Write::RespondPick(plan_id));
+        Ok(pick)
     }
 
     async fn withdraw_pick(
         &self,
-        _plan_id: Uuid,
-        _user_id: Uuid,
-        _pick_id: Uuid,
-        _now: DateTime<Utc>,
+        plan_id: Uuid,
+        user_id: Uuid,
+        pick_id: Uuid,
+        now: DateTime<Utc>,
     ) -> Result<Option<Pick>, DatePlanRepoError> {
-        unreachable!("not used by the plan 3 Task 5 use cases")
+        let mut state = self.state();
+        state.open_in_mode(plan_id, user_id, Mode::Together, now)?;
+        let Some(index) = state.pending_index(plan_id, pick_id) else {
+            return Ok(None);
+        };
+        if state.picks[index].proposer_id != user_id {
+            return Err(DatePlanRepoError::NotYourTurn);
+        }
+        let pick = state.resolve(index, PickStatus::Withdrawn, now);
+        state.add_system_line(plan_id, user_id, SystemEvent::PickWithdrawn, now);
+        state.writes.push(Write::WithdrawPick(plan_id));
+        Ok(Some(pick))
     }
 
     async fn confirm_surprise(
         &self,
-        _plan_id: Uuid,
-        _user_id: Uuid,
-        _place: &ItemContent,
-        _now: DateTime<Utc>,
+        plan_id: Uuid,
+        user_id: Uuid,
+        place: &ItemContent,
+        now: DateTime<Utc>,
     ) -> Result<DatePlan, DatePlanRepoError> {
-        unreachable!("not used by the plan 3 Task 5 use cases")
+        if !place.is_place() {
+            return Err(DatePlanRepoError::InvalidContent);
+        }
+        let mut state = self.state();
+        state.open_in_mode(plan_id, user_id, Mode::Surprise, now)?;
+        let item = state.push_user_line(plan_id, user_id, place, now)?;
+        state.plan_mut(plan_id).confirmed_item_id = Some(item.id);
+        state.writes.push(Write::ConfirmSurprise(plan_id));
+        Ok(state.plan_mut(plan_id).clone())
     }
 
     async fn delete_stale_locations(&self, _now: DateTime<Utc>) -> Result<u64, DatePlanRepoError> {
-        unreachable!("not used by the plan 3 Task 5 use cases")
+        unreachable!("not used by the date plan use cases")
     }
 }

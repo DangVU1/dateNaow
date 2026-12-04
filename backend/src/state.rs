@@ -28,14 +28,19 @@ use crate::modules::couples::application::redeem_invite::RedeemInviteHandler;
 use crate::modules::couples::application::unlink::UnlinkHandler;
 use crate::modules::couples::application::update_anniversary::UpdateAnniversaryHandler;
 use crate::modules::couples::infrastructure::PgCoupleRepository;
+use crate::modules::date_plans::application::add_item::AddItemHandler;
 use crate::modules::date_plans::application::cancel_plan::CancelPlanHandler;
+use crate::modules::date_plans::application::confirm_surprise::ConfirmSurpriseHandler;
 use crate::modules::date_plans::application::create_plan::CreatePlanHandler;
 use crate::modules::date_plans::application::get_plan::GetPlanHandler;
 use crate::modules::date_plans::application::get_suggestions::GetSuggestionsHandler;
 use crate::modules::date_plans::application::list_plans::ListPlansHandler;
+use crate::modules::date_plans::application::propose_pick::ProposePickHandler;
+use crate::modules::date_plans::application::respond_pick::RespondPickHandler;
 use crate::modules::date_plans::application::set_gift_budget::SetGiftBudgetHandler;
 use crate::modules::date_plans::application::set_location::SetLocationHandler;
 use crate::modules::date_plans::application::update_plan::UpdatePlanHandler;
+use crate::modules::date_plans::application::withdraw_pick::WithdrawPickHandler;
 use crate::modules::date_plans::application::{NoopPlanEvents, PlanEvents};
 use crate::modules::date_plans::infrastructure::PgDatePlanRepository;
 use crate::modules::partner_notes::application::clear_partner_birthday::ClearPartnerBirthdayHandler;
@@ -165,6 +170,12 @@ pub type GetPlanSuggestions = GetSuggestionsHandler<
     PgKeywordRepository,
     PgUnrecognizedRepository,
 >;
+pub type AddChatItem = AddItemHandler<PgDatePlanRepository, PgPlaceRepository, PgAttemptRepository>;
+pub type ProposePick = ProposePickHandler<PgDatePlanRepository, PgAttemptRepository>;
+pub type RespondPick = RespondPickHandler<PgDatePlanRepository, PgPlaceRepository>;
+pub type WithdrawPick = WithdrawPickHandler<PgDatePlanRepository>;
+pub type ConfirmSurprisePlace =
+    ConfirmSurpriseHandler<PgDatePlanRepository, PgPlaceRepository, PgAttemptRepository>;
 
 /// The auth use cases, each shared behind an `Arc`.
 #[derive(Clone)]
@@ -306,7 +317,7 @@ impl AdminPlacesHandlers {
     }
 }
 
-/// The date plan use cases (plan 3 Task 5), each shared behind an `Arc`.
+/// The date plan use cases (plan 3 Tasks 5-7), each shared behind an `Arc`.
 #[derive(Clone)]
 pub struct DatePlansHandlers {
     pub create: Arc<CreateDatePlan>,
@@ -317,6 +328,11 @@ pub struct DatePlansHandlers {
     pub set_gift_budget: Arc<SetGiftBudget>,
     pub set_location: Arc<SetPlanLocation>,
     pub get_suggestions: Arc<GetPlanSuggestions>,
+    pub add_item: Arc<AddChatItem>,
+    pub propose_pick: Arc<ProposePick>,
+    pub respond_pick: Arc<RespondPick>,
+    pub withdraw_pick: Arc<WithdrawPick>,
+    pub confirm_surprise: Arc<ConfirmSurprisePlace>,
 }
 
 impl DatePlansHandlers {
@@ -362,6 +378,37 @@ impl DatePlansHandlers {
                 tags.clone(),
                 limiter(),
                 weights,
+                clock.clone(),
+            )),
+            add_item: Arc::new(AddItemHandler::new(
+                repo(),
+                catalog.clone(),
+                limiter(),
+                events.clone(),
+                clock.clone(),
+            )),
+            propose_pick: Arc::new(ProposePickHandler::new(
+                repo(),
+                limiter(),
+                events.clone(),
+                clock.clone(),
+            )),
+            respond_pick: Arc::new(RespondPickHandler::new(
+                repo(),
+                catalog.clone(),
+                events.clone(),
+                clock.clone(),
+            )),
+            withdraw_pick: Arc::new(WithdrawPickHandler::new(
+                repo(),
+                events.clone(),
+                clock.clone(),
+            )),
+            confirm_surprise: Arc::new(ConfirmSurpriseHandler::new(
+                repo(),
+                catalog.clone(),
+                limiter(),
+                events.clone(),
                 clock.clone(),
             )),
         }

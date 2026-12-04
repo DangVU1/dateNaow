@@ -2290,9 +2290,42 @@ async fn surprise_plan_is_404_for_partner_on_every_route(pool: PgPool) {
     body["partner_area"] = json!("Gò Vấp");
     let id = plan_id(&c.app, &c.an.token, body).await;
     let unknown = Uuid::new_v4().to_string();
+    let pick = Uuid::new_v4();
+    let item = Uuid::new_v4();
 
     // Bình gets exactly what a plan that does not exist gives.
     for plan in [id.as_str(), unknown.as_str()] {
+        let chat = [
+            c.app
+                .post(&format!("/api/v1/date-plans/{plan}/items"))
+                .bearer(&c.binh.token)
+                .json(&json!({ "quick_code": "looks_good" }))
+                .send()
+                .await,
+            c.app
+                .post(&format!("/api/v1/date-plans/{plan}/picks"))
+                .bearer(&c.binh.token)
+                .json(&json!({ "item_id": item }))
+                .send()
+                .await,
+            c.app
+                .post(&format!("/api/v1/date-plans/{plan}/picks/{pick}/respond"))
+                .bearer(&c.binh.token)
+                .json(&json!({ "accept": true }))
+                .send()
+                .await,
+            c.app
+                .delete(&format!("/api/v1/date-plans/{plan}/picks/{pick}"))
+                .bearer(&c.binh.token)
+                .send()
+                .await,
+            c.app
+                .post(&format!("/api/v1/date-plans/{plan}/confirm"))
+                .bearer(&c.binh.token)
+                .json(&json!({ "custom_name": "Quán A", "custom_address": "1 Lê Lợi" }))
+                .send()
+                .await,
+        ];
         let responses = [
             get_plan(&c.app, &c.binh.token, plan).await,
             patch_plan(
@@ -2306,7 +2339,7 @@ async fn surprise_plan_is_404_for_partner_on_every_route(pool: PgPool) {
             put_gift(&c.app, &c.binh.token, plan, json!(1000)).await,
             put_location(&c.app, &c.binh.token, plan, json!({ "area": "Quận 1" })).await,
         ];
-        for res in responses {
+        for res in responses.into_iter().chain(chat) {
             assert_eq!(res.status, StatusCode::NOT_FOUND, "{plan}: {}", res.text);
             assert_eq!(
                 res.body,

@@ -2,7 +2,7 @@
 //! `crate::routes` (with `Cache-Control: no-store`, P43).
 
 use axum::Router;
-use axum::routing::{get, put};
+use axum::routing::{delete, get, post, put};
 
 use crate::modules::date_plans::presentation::handlers;
 use crate::state::AppState;
@@ -28,5 +28,16 @@ pub fn routes() -> Router<AppState> {
             "/date-plans/{id}/suggestions",
             get(handlers::get_suggestions),
         )
+        .route("/date-plans/{id}/items", post(handlers::add_item))
+        .route("/date-plans/{id}/picks", post(handlers::propose_pick))
+        .route(
+            "/date-plans/{id}/picks/{pick_id}",
+            delete(handlers::withdraw_pick),
+        )
+        .route(
+            "/date-plans/{id}/picks/{pick_id}/respond",
+            post(handlers::respond_pick),
+        )
+        .route("/date-plans/{id}/confirm", post(handlers::confirm_place))
         .route("/areas", get(handlers::list_areas))
 }

@@ -95,6 +95,65 @@ pub struct LocationRequest {
     pub area: Option<String>,
 }
 
+/// Body of `POST /api/v1/date-plans/{id}/items`: exactly one of a catalogue
+/// place (`place_id`), a place typed in (`custom_name` and
+/// `custom_address`) or a quick reply (`quick_code`). There is no free-text
+/// field (P35).
+#[derive(Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AddItemRequest {
+    /// A visible catalogue place (else 409 `place_unavailable`). A UUID.
+    #[schema(value_type = Option<String>, example = "01936f3a-1b2c-7d4e-8f00-112233445566")]
+    pub place_id: Option<Uuid>,
+    /// 1-100 characters after cleaning (`required`, `too_long`).
+    #[schema(example = json!(null))]
+    pub custom_name: Option<String>,
+    /// 1-200 characters after cleaning (`required`, `too_long`).
+    #[schema(example = json!(null))]
+    pub custom_address: Option<String>,
+    /// `too_far`, `too_pricey`, `somewhere_else`, `looks_good`,
+    /// `let_me_look` or `next_time` (else `invalid`). The text is shown by
+    /// the app.
+    #[schema(example = json!(null))]
+    pub quick_code: Option<String>,
+}
+
+/// Body of `POST /api/v1/date-plans/{id}/picks`.
+#[derive(Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProposePickRequest {
+    /// A place card of this plan's chat (else 422 `invalid`). A UUID.
+    #[schema(value_type = String, example = "01936f3a-1b2c-7d4e-8f00-112233445566")]
+    pub item_id: Uuid,
+}
+
+/// Body of `POST /api/v1/date-plans/{id}/picks/{pick_id}/respond`.
+#[derive(Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct RespondPickRequest {
+    /// `true`: ♥, the place is confirmed. `false`: ✕, "Người ấy muốn xem
+    /// chỗ khác".
+    #[schema(example = true)]
+    pub accept: bool,
+}
+
+/// Body of `POST /api/v1/date-plans/{id}/confirm`: exactly one of a
+/// catalogue place (`place_id`) or a place typed in (`custom_name` and
+/// `custom_address`).
+#[derive(Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ConfirmPlaceRequest {
+    /// A visible catalogue place (else 409 `place_unavailable`). A UUID.
+    #[schema(value_type = Option<String>, example = "01936f3a-1b2c-7d4e-8f00-112233445566")]
+    pub place_id: Option<Uuid>,
+    /// 1-100 characters after cleaning (`required`, `too_long`).
+    #[schema(example = json!(null))]
+    pub custom_name: Option<String>,
+    /// 1-200 characters after cleaning (`required`, `too_long`).
+    #[schema(example = json!(null))]
+    pub custom_address: Option<String>,
+}
+
 /// Query of `GET /api/v1/date-plans`. Values are validated by the use case,
 /// so a bad value answers 422 with the field name.
 #[derive(Deserialize, IntoParams)]

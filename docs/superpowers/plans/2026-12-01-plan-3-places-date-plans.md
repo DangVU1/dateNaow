@@ -661,7 +661,7 @@ fn config_rejects_negative_weight()
 
 - Chấp nhận: trong một transaction (khóa theo P41) đặt `status = 'accepted'`, `confirmed_item_id = item_id`, thêm dòng hệ thống `confirmed`. Từ chối: `declined` + dòng `pick_declined`. Rút lại: `withdrawn` + dòng `pick_withdrawn`. Thêm dòng và đề nghị đều tính vào `date_plan_chat`, ghi lần thử **trước** khi kiểm tra dữ liệu. Lỗi vi phạm `uq_date_plan_picks_pending` đổi thành `PickPending` (không phải 500). Mỗi thao tác thành công gọi `PlanEvents::changed(plan_id)` sau commit. Dòng hệ thống luôn ghi `author_id` = người vừa làm (người trả lời, người rút lại, người sửa). Task này thêm các route mới vào `privacy_sweep.rs` và `mod date_plan_chat;` vào `main.rs`; `{pick_id}` được thay bằng một id riêng (không dùng chung id với `{id}`).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // unit
@@ -684,10 +684,10 @@ async fn surprise_plan_has_no_chat_but_can_confirm(pool: PgPool)
 async fn custom_place_text_is_not_logged(pool: PgPool)
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare -- --all-targets`.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(date-plans): add place-picking chat with one pending pick`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL. *(13 test tích hợp đỏ vì chưa có route; test unit đỏ ở bước biên dịch, sau đó được kiểm chứng bằng cách cố ý làm hỏng code.)*
+- [x] **Step 3:** Viết code, thêm vào `ApiDoc`, chạy `cargo sqlx prepare -- --all-targets`. *Đã làm (2026-12-05): repository của Task 4 giữ nguyên, không thêm truy vấn nên `.sqlx/` không đổi. Thứ tự kiểm tra: 404 → 409 `plan_closed` → 409 `wrong_mode` → giới hạn `date_plan_chat` → 422 nội dung, nên body bị 422 vẫn tính một lượt; body JSON sai (400) bị chặn trước, không tính. `confirm` của buổi hẹn bất ngờ cũng tính vào `date_plan_chat` vì nó thêm một dòng (P35); trả lời và rút lại không tính (#41). Body không đúng một dạng → 422 `content`: `exactly_one`. Review: không lỗi chặn; đã thêm test "pick của buổi hẹn khác → 404/204" và 5 route chat vào `surprise_plan_is_404_for_partner_on_every_route`. Để ý cho Task 16: ♥ trên thẻ của chỗ vừa bị admin ẩn trả 409 `place_unavailable` và lựa chọn vẫn chờ, tới khi người kia bấm ✕ hoặc người đề nghị rút lại.*
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS. *(515 unit + 366 integration xanh; fmt, clippy, check, build, `sqlx prepare --check` sạch.)*
+- [x] **Step 5: Commit:** `feat(date-plans): add place-picking chat with one pending pick`
 
 ---
 

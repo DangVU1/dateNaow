@@ -10,6 +10,7 @@ mod auth_register_login;
 mod auth_session_races;
 mod couples_link;
 mod couples_unlink_prompts;
+mod date_plan_chat;
 mod date_plan_suggestions;
 mod date_plans;
 mod errors;
