@@ -602,7 +602,7 @@ async fn unlink_sets_refresh_prompt_for_both_and_drops_update(pool: PgPool) {
     link(&repo, an, bo, "MEO-7K3QXD").await;
     let later = t0() + Duration::hours(2);
 
-    assert!(repo.unlink(bo, later).await.expect("unlink"));
+    assert!(repo.unlink(bo, later).await.expect("unlink").is_some());
     assert_eq!(repo.active_couple(an).await.expect("active_couple"), None);
     assert_eq!(repo.active_couple(bo).await.expect("active_couple"), None);
     assert_eq!(repo.partner_of(an).await.expect("partner_of"), None);
@@ -615,7 +615,12 @@ async fn unlink_sets_refresh_prompt_for_both_and_drops_update(pool: PgPool) {
             .await
             .expect("read couple");
     assert_eq!(unlinked_at, Some(later));
-    assert!(!repo.unlink(an, later).await.expect("unlink again"));
+    assert!(
+        repo.unlink(an, later)
+            .await
+            .expect("unlink again")
+            .is_none()
+    );
 
     // An links again while "refresh" is still pending: both prompts, refresh first.
     link(&repo, chi, an, "MEO-8M4RYE").await;
@@ -625,7 +630,7 @@ async fn unlink_sets_refresh_prompt_for_both_and_drops_update(pool: PgPool) {
     );
 
     // Unlinking drops the pending "update" and keeps one "refresh".
-    assert!(repo.unlink(chi, later).await.expect("unlink"));
+    assert!(repo.unlink(chi, later).await.expect("unlink").is_some());
     assert_eq!(prompts(&repo, an).await, vec![NotePromptKind::Refresh]);
     assert_eq!(prompts(&repo, chi).await, vec![NotePromptKind::Refresh]);
 }
@@ -637,7 +642,7 @@ async fn relink_adds_update_prompt_only_for_previously_linked_user(pool: PgPool)
     let bo = user(&pool, "bo@example.com").await;
     let chi = user(&pool, "chi@example.com").await;
     link(&repo, an, bo, "MEO-7K3QXD").await;
-    assert!(repo.unlink(an, t0()).await.expect("unlink"));
+    assert!(repo.unlink(an, t0()).await.expect("unlink").is_some());
     for who in [an, bo] {
         assert!(
             repo.delete_prompt(who, NotePromptKind::Refresh)
@@ -713,8 +718,8 @@ async fn both_partners_unlinking_at_once_end_the_couple_once(pool: PgPool) {
     gate.commit().await.expect("release gate");
 
     let mut outcomes = [
-        first.await.expect("task runs").expect("unlink"),
-        second.await.expect("task runs").expect("unlink"),
+        first.await.expect("task runs").expect("unlink").is_some(),
+        second.await.expect("task runs").expect("unlink").is_some(),
     ];
     outcomes.sort_unstable();
     assert_eq!(outcomes, [false, true]);
@@ -733,7 +738,7 @@ async fn set_anniversary_after_unlink_is_none(pool: PgPool) {
     let an = user(&pool, "an@example.com").await;
     let bo = user(&pool, "bo@example.com").await;
     link(&repo, an, bo, "MEO-7K3QXD").await;
-    assert!(repo.unlink(an, t0()).await.expect("unlink"));
+    assert!(repo.unlink(an, t0()).await.expect("unlink").is_some());
 
     let date = NaiveDate::from_ymd_opt(2024, 2, 14).expect("valid date");
     for who in [an, bo] {

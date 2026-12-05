@@ -1,12 +1,20 @@
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Context;
 use datenaow::config::Config;
 use datenaow::infrastructure::email::SmtpEmailSender;
 use datenaow::infrastructure::{db, telemetry};
-use datenaow::shared::clock::SystemClock;
+use datenaow::modules::date_plans::infrastructure::{
+    LOCATION_SWEEP_PERIOD, PgDatePlanRepository, run_location_sweep,
+};
+use datenaow::shared::clock::{Clock, SystemClock};
 use datenaow::{AppState, build_router};
+use tokio::sync::watch;
+
+/// How long shutdown waits for a running location sweep to finish.
+const SWEEP_STOP_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -30,7 +38,9 @@ async fn main() -> anyhow::Result<()> {
         .context("failed to configure the SMTP sender")?;
 
     let bind_addr = config.bind_addr;
-    let state = AppState::new(config, db, Arc::new(SystemClock), Arc::new(mailer))
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let sweep_repo = PgDatePlanRepository::new(db.clone());
+    let state = AppState::new(config, db, clock.clone(), Arc::new(mailer))
         .context("failed to build application state")?;
     // After the migrations, so the seeded dictionary exists (P19).
     state.text_analysis.warm_up().await;
@@ -41,16 +51,49 @@ async fn main() -> anyhow::Result<()> {
         .with_context(|| format!("failed to bind {bind_addr}"))?;
     tracing::info!(%bind_addr, "listening");
 
+    // One shutdown signal for the server and the background sweep.
+    let (stop_tx, stop_rx) = watch::channel(false);
+    tokio::spawn(async move {
+        shutdown_signal().await;
+        stop_tx.send_replace(true);
+    });
+
+    // Hourly sweep of stale locations (P48, DECISIONS #39); the first run
+    // is at boot.
+    let sweep = tokio::spawn(run_location_sweep(
+        sweep_repo,
+        clock,
+        LOCATION_SWEEP_PERIOD,
+        stopped(stop_rx.clone()),
+    ));
+
     axum::serve(
         listener,
         router.into_make_service_with_connect_info::<SocketAddr>(),
     )
-    .with_graceful_shutdown(shutdown_signal())
+    .with_graceful_shutdown(stopped(stop_rx))
     .await
     .context("server error")?;
 
+    // The server returns only after the signal, so the sweep is stopping
+    // too; wait for it to finish its current run, but not past
+    // `docker stop`'s 10-second grace period.
+    match tokio::time::timeout(SWEEP_STOP_TIMEOUT, sweep).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => tracing::error!(%error, "location sweep task failed"),
+        Err(_) => tracing::warn!("location sweep did not stop in time; exiting anyway"),
+    }
     tracing::info!("server stopped");
     Ok(())
+}
+
+/// Resolves once the shutdown signal has been received. If the signal task
+/// is gone without sending, never resolves (as a failed signal listener
+/// already does).
+async fn stopped(mut stop: watch::Receiver<bool>) {
+    if stop.wait_for(|&stop| stop).await.is_err() {
+        std::future::pending::<()>().await;
+    }
 }
 
 /// Resolves on Ctrl+C, or on SIGTERM on Unix (sent by `docker stop`).

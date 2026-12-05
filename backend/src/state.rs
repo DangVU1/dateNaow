@@ -27,6 +27,7 @@ use crate::modules::couples::application::list_note_prompts::ListNotePromptsHand
 use crate::modules::couples::application::redeem_invite::RedeemInviteHandler;
 use crate::modules::couples::application::unlink::UnlinkHandler;
 use crate::modules::couples::application::update_anniversary::UpdateAnniversaryHandler;
+use crate::modules::couples::application::{DatePlanEvents, NoopDatePlanEvents};
 use crate::modules::couples::infrastructure::PgCoupleRepository;
 use crate::modules::date_plans::application::add_item::AddItemHandler;
 use crate::modules::date_plans::application::cancel_plan::CancelPlanHandler;
@@ -429,7 +430,11 @@ pub struct CouplesHandlers {
 }
 
 impl CouplesHandlers {
-    fn new(db: &PgPool, clock: &Arc<dyn Clock>) -> Self {
+    fn new(
+        db: &PgPool,
+        clock: &Arc<dyn Clock>,
+        date_plan_events: &Arc<dyn DatePlanEvents>,
+    ) -> Self {
         let repo = || PgCoupleRepository::new(db.clone());
         let limiter = AttemptLimiter::new(PgAttemptRepository::new(db.clone()), clock.clone());
         Self {
@@ -437,7 +442,11 @@ impl CouplesHandlers {
             create_invite: Arc::new(CreateInviteHandler::new(repo(), clock.clone())),
             redeem: Arc::new(RedeemInviteHandler::new(repo(), limiter, clock.clone())),
             update_anniversary: Arc::new(UpdateAnniversaryHandler::new(repo(), clock.clone())),
-            unlink: Arc::new(UnlinkHandler::new(repo(), clock.clone())),
+            unlink: Arc::new(UnlinkHandler::new(
+                repo(),
+                clock.clone(),
+                date_plan_events.clone(),
+            )),
             list_note_prompts: Arc::new(ListNotePromptsHandler::new(repo())),
             answer_note_prompt: Arc::new(AnswerNotePromptHandler::new(repo())),
             get_partner: Arc::new(GetPartnerHandler::new(repo())),
@@ -526,7 +535,10 @@ impl AppState {
         let text_analysis = TextAnalysis::new(dictionary, record_unrecognized);
         let partner_notes = PartnerNotesHandlers::new(&db, clock.clone(), &text_analysis);
         let wishes = WishesHandlers::new(&db, &text_analysis);
-        let couples = CouplesHandlers::new(&db, &clock);
+        // Plan 3 Task 9 replaces this with the WebSocket hub, which forwards
+        // to `PlanEvents::cancelled`.
+        let date_plan_events: Arc<dyn DatePlanEvents> = Arc::new(NoopDatePlanEvents);
+        let couples = CouplesHandlers::new(&db, &clock, &date_plan_events);
         let places = PlacesHandlers::new(&db);
         let admin_places = AdminPlacesHandlers::new(&db, &config);
         // Plan 3 Task 9 replaces this with the WebSocket hub.

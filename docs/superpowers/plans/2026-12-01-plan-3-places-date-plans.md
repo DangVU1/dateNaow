@@ -703,7 +703,7 @@ async fn custom_place_text_is_not_logged(pool: PgPool)
 - `couples/application/ports.rs`: `pub trait DatePlanEvents: Send + Sync { fn plans_cancelled(&self, plan_ids: &[Uuid]); }` và `NoopDatePlanEvents` (dùng tới Task 9). `UnlinkHandler::new(couples, clock, events: Arc<dyn DatePlanEvents>)` gọi `events.plans_cancelled(&ids)` sau commit (danh sách rỗng thì không gọi). Hub (Task 9) hiện thực `DatePlanEvents` bằng cách gọi `PlanEvents::cancelled`.
 - Tác vụ dọn trong `main.rs` (P48): `tokio::spawn` một vòng `interval(1 giờ)` (lần đầu chạy ngay khi khởi động) gọi `delete_stale_locations(now)` (đã viết ở Task 4); lỗi thì log `?error` rồi chạy tiếp; dừng khi server tắt (graceful shutdown).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // unit
@@ -721,10 +721,10 @@ async fn relinked_couple_does_not_see_old_couples_cancelled_plans_as_upcoming(po
 async fn stale_location_sweep_removes_past_plan_locations(pool: PgPool)
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** Viết code, chạy `cargo sqlx prepare -- --all-targets`. Các test hủy liên kết cũ của kế hoạch 2 phải vẫn PASS mà không sửa nội dung kiểm tra.
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(couples): cancel upcoming date plans when a couple unlinks`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL. *(9 test tích hợp đỏ đúng lý do; test unit đỏ ở bước biên dịch.)*
+- [x] **Step 3:** Viết code, chạy `cargo sqlx prepare -- --all-targets`. Các test hủy liên kết cũ của kế hoạch 2 phải vẫn PASS mà không sửa nội dung kiểm tra. *Đã làm (2026-12-05): 3 tệp `.sqlx` mới. `couples_link.rs` chỉ đổi `true`/`false` thành `is_some()`/`is_none()` do kiểu trả về mới, ý nghĩa giữ nguyên. Vòng dọn nằm trong `date_plans/infrastructure/location_sweep.rs` (để test gọi đúng vòng thật), `main.rs` dừng nó bằng kênh `watch` chung với graceful shutdown và chờ tối đa 5 s. Sau review: ba test race (♥, đề nghị, tạo buổi hẹn) dùng một transaction "cổng" giữ dòng `couples` nên mỗi thứ tự chạy đúng 10/20 vòng, có kiểm tra bằng cách cố ý đảo thứ tự khóa (test đỏ vì deadlock). Hủy liên kết thắng thì ♥ nhận 409 `plan_closed` (theo P31), không phải 404 như ví dụ ở P41.*
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS. *(518 unit + 376 integration xanh; fmt, clippy, check, build, `sqlx prepare --check` sạch.)*
+- [x] **Step 5: Commit:** `feat(couples): cancel upcoming date plans when a couple unlinks`
 
 ---
 

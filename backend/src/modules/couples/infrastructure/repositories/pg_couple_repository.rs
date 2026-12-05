@@ -2,7 +2,9 @@
 //! `couples`, `couple_members`, `couple_invites` and `note_prompts` tables
 //! lives here. Every write runs in one transaction. "Refresh notes" also
 //! deletes rows of `partner_notes` and `wishes` through those modules'
-//! `*_in_tx` functions (P29).
+//! `*_in_tx` functions (P29), and unlinking cancels the couple's upcoming
+//! date plans through `date_plans::infrastructure::
+//! cancel_upcoming_for_couple_in_tx` (P41).
 //!
 //! Concurrency (plan 2, Review Focus #3): `redeem` locks the `users` rows of
 //! both the inviter and the redeemer (`FOR NO KEY UPDATE`, lower id first)
@@ -35,7 +37,7 @@ use crate::modules::couples::domain::{
     RedeemError,
 };
 use crate::modules::users::domain::Email;
-use crate::modules::{partner_notes, wishes};
+use crate::modules::{date_plans, partner_notes, wishes};
 
 /// Any invite ever created has a unique code.
 const UQ_INVITES_CODE: &str = "uq_couple_invites_code";
@@ -395,7 +397,11 @@ impl CoupleRepository for PgCoupleRepository {
         Ok(view)
     }
 
-    async fn unlink(&self, user_id: Uuid, now: DateTime<Utc>) -> Result<bool, CoupleRepoError> {
+    async fn unlink(
+        &self,
+        user_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<Option<Vec<Uuid>>, CoupleRepoError> {
         let mut tx = self.pool.begin().await.map_err(database)?;
         let Some(couple_id) = sqlx::query_scalar!(
             "SELECT couple_id FROM couple_members WHERE user_id = $1 AND left_at IS NULL",
@@ -405,10 +411,12 @@ impl CoupleRepository for PgCoupleRepository {
         .await
         .map_err(database)?
         else {
-            return Ok(false);
+            return Ok(None);
         };
         // Locks the couple row: a concurrent unlink by the partner waits here
-        // and then finds the couple already ended.
+        // and then finds the couple already ended. Every date plan write on
+        // this couple's plans waits here too (it takes `couples ... FOR
+        // SHARE` first, P41).
         let ended = sqlx::query!(
             "UPDATE couples SET unlinked_at = $2 WHERE id = $1 AND unlinked_at IS NULL",
             couple_id,
@@ -418,7 +426,7 @@ impl CoupleRepository for PgCoupleRepository {
         .await
         .map_err(database)?;
         if ended.rows_affected() == 0 {
-            return Ok(false);
+            return Ok(None);
         }
         let members = sqlx::query_scalar!(
             r#"UPDATE couple_members SET left_at = $2
@@ -448,8 +456,15 @@ impl CoupleRepository for PgCoupleRepository {
         .execute(&mut *tx)
         .await
         .map_err(database)?;
+        // Lock order: couples → date_plans (DECISIONS P41, #27). The couple
+        // row was locked above; the date plans module's error is boxed as a
+        // storage error, whose `Debug` prints only the `Display` chain.
+        let cancelled =
+            date_plans::infrastructure::cancel_upcoming_for_couple_in_tx(&mut tx, couple_id, now)
+                .await
+                .map_err(|error| CoupleRepoError::Database(Box::new(error)))?;
         tx.commit().await.map_err(database)?;
-        Ok(true)
+        Ok(Some(cancelled))
     }
 
     async fn list_prompts(&self, user_id: Uuid) -> Result<Vec<NotePromptKind>, CoupleRepoError> {

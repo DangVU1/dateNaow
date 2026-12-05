@@ -490,7 +490,8 @@ async fn together_plan_of_an_unlinked_couple_is_closed() {
         .expect("together");
     k.repo.unlink(couple);
     // Still visible to both as history; writes are refused by the
-    // repository under its lock (Task 8 will cancel such plans on unlink).
+    // repository under its lock. (The real unlink also cancels such plans,
+    // P41; this fake only ends the couple, so the lock check is covered.)
     k.get
         .execute(GetPlanQuery {
             actor: user(BINH),

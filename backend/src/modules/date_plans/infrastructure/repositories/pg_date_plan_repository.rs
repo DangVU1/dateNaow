@@ -18,8 +18,9 @@
 //! plan first reads the plan's `couple_id` without a lock (it never
 //! changes), then takes `couples ... FOR SHARE`, then `date_plans ... FOR
 //! UPDATE`, and only then touches the `date_plan_*` tables. An unlink
-//! updates `couples` before `date_plans` (Task 8), so the two cannot
-//! deadlock, and no pick can be confirmed after the couple has ended. The
+//! updates `couples` before `date_plans` (`cancel_upcoming_for_couple_in_tx`,
+//! run inside the couples unlink transaction), so the two cannot deadlock,
+//! and no pick can be confirmed after the couple has ended. The
 //! plan's row lock also serialises the chat sequence numbers and the "one
 //! pending pick" check; the partial unique index `uq_date_plan_picks_pending`
 //! is the last line of defence.
@@ -264,6 +265,62 @@ async fn lock_visible(
         return Err(DatePlanRepoError::NotFound);
     }
     Ok(Locked { plan, couple_alive })
+}
+
+/// The unlink step of P41, on a transaction the caller controls: cancels
+/// every upcoming plan of couple `couple_id` (together plans and the
+/// surprise plans created while linked) with `cancel_reason = 'unlinked'`,
+/// cancels their pending picks and deletes their locations. Returns the ids
+/// of the plans it cancelled, possibly none.
+///
+/// `couples` calls it inside its unlink transaction, after
+/// `UPDATE couples SET unlinked_at`, so the couple row is already locked:
+/// every write on a plan of this couple takes `couples ... FOR SHARE` first
+/// (`lock_visible`, `create`), so it either finished before the unlink began
+/// (and its result is cancelled here) or waits and then finds the couple
+/// ended. Surprise plans created while single have no `couple_id` and are
+/// never touched. Past plans stay as history.
+pub async fn cancel_upcoming_for_couple_in_tx(
+    conn: &mut PgConnection,
+    couple_id: Uuid,
+    now: DateTime<Utc>,
+) -> Result<Vec<Uuid>, DatePlanRepoError> {
+    // Lock order: couples → date_plans (DECISIONS P41, #27).
+    let cancelled = sqlx::query_scalar!(
+        r#"UPDATE date_plans
+           SET status = 'cancelled', cancel_reason = $3, cancelled_at = $2, updated_at = $2
+           WHERE couple_id = $1 AND status = 'active' AND starts_at > $2
+           RETURNING id"#,
+        couple_id,
+        now,
+        CancelReason::Unlinked.as_str(),
+    )
+    .fetch_all(&mut *conn)
+    .await
+    .map_err(database)?;
+    if cancelled.is_empty() {
+        return Ok(cancelled);
+    }
+    // Then the `date_plan_*` rows of those plans.
+    sqlx::query!(
+        r#"UPDATE date_plan_picks SET status = 'cancelled', resolved_at = $2
+           WHERE plan_id = ANY($1) AND status = 'pending'"#,
+        &cancelled[..],
+        now,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(database)?;
+    // May meet a concurrent location sweep on the same rows; see the note
+    // in `delete_stale_locations` (accepted, PostgreSQL detects it).
+    sqlx::query!(
+        "DELETE FROM date_plan_locations WHERE plan_id = ANY($1)",
+        &cancelled[..],
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(database)?;
+    Ok(cancelled)
 }
 
 /// The point written for `location`: a GPS point is rounded to two
@@ -1125,7 +1182,11 @@ impl DatePlanRepository for PgDatePlanRepository {
 
     async fn delete_stale_locations(&self, now: DateTime<Utc>) -> Result<u64, DatePlanRepoError> {
         // Takes no plan lock: only `date_plan_locations` rows are touched,
-        // so the lock order holds.
+        // so the lock order holds. Accepted: if a plan's start falls between
+        // an unlink's `now` and this sweep's, both delete its location rows;
+        // with two or more rows taken in a different order PostgreSQL detects
+        // a deadlock and aborts one side (a 500 or a logged failed sweep);
+        // retrying is safe.
         let deleted = sqlx::query!(
             r#"DELETE FROM date_plan_locations l
                USING date_plans p

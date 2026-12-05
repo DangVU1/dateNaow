@@ -145,13 +145,15 @@ pub trait CoupleRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<CoupleView>, CoupleRepoError>> + Send;
 
     /// Ends the user's active couple for both members, gives both a
-    /// "refresh" prompt and drops their "update" prompt (P25). `false` when
-    /// the user is not linked.
+    /// "refresh" prompt, drops their "update" prompt (P25) and, in the same
+    /// transaction, cancels the couple's upcoming date plans (P41). `None`
+    /// when the user is not linked; otherwise the ids of the cancelled
+    /// plans, possibly none.
     fn unlink(
         &self,
         user_id: Uuid,
         now: DateTime<Utc>,
-    ) -> impl Future<Output = Result<bool, CoupleRepoError>> + Send;
+    ) -> impl Future<Output = Result<Option<Vec<Uuid>>, CoupleRepoError>> + Send;
 
     /// The user's pending prompts, `Refresh` first.
     fn list_prompts(

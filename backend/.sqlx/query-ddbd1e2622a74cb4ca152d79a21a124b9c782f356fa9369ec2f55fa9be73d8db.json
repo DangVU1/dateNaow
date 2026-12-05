@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE date_plans\n           SET status = 'cancelled', cancel_reason = $3, cancelled_at = $2, updated_at = $2\n           WHERE couple_id = $1 AND status = 'active' AND starts_at > $2\n           RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ddbd1e2622a74cb4ca152d79a21a124b9c782f356fa9369ec2f55fa9be73d8db"
+}

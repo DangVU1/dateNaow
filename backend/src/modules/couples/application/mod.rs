@@ -7,6 +7,7 @@ pub mod error;
 pub mod get_my_couple;
 pub mod get_partner;
 pub mod list_note_prompts;
+pub mod ports;
 pub mod redeem_invite;
 #[cfg(test)]
 mod test_support;
@@ -14,3 +15,4 @@ pub mod unlink;
 pub mod update_anniversary;
 
 pub use error::CouplesError;
+pub use ports::{DatePlanEvents, NoopDatePlanEvents};

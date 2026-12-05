@@ -13,6 +13,7 @@ mod couples_unlink_prompts;
 mod date_plan_chat;
 mod date_plan_suggestions;
 mod date_plans;
+mod date_plans_unlink;
 mod errors;
 mod health;
 mod me_and_admin;
