@@ -836,7 +836,7 @@ async fn openapi_lists_every_plan_3_path(pool: PgPool)
 - Test: `app/router.test.tsx` (thêm case), `features/date-plans/{format.test.ts, messages.test.ts}`
 
 **Interfaces:**
-- Khóa query: `['date-plans', scope, page]`, `['date-plan', id]`, `['date-plan', id, 'suggestions']`, `['places', q, page]`, `['areas']`, `['admin-places', …]`.
+- Khóa query: `['date-plans', scope, page]`, `['date-plan', id]`, `['date-plan-suggestions', id]`, `['places', q, page]`, `['areas']`, `['admin-places', …]`. Khóa gợi ý **không** nằm dưới `['date-plan', id]` (#46): buổi hẹn được tải lại sau mọi thao tác và mọi tin WebSocket, còn mỗi lần gọi gợi ý bị tính vào giới hạn 30 lần / 10 phút. `suggestionsQueryOptions(id)`: `retry: false`, `refetchOnWindowFocus: false`, `staleTime` 5 phút; chỉ làm mới gợi ý khi đổi vị trí của mình, giờ hẹn, ngân sách đi chơi hoặc `partner_area`.
 - `apiFetch` thêm tùy chọn `formData?: FormData`: gửi làm body, **không** đặt `Content-Type` (trình duyệt tự thêm `boundary`), vẫn giữ cơ chế làm mới token khi gặp 401 và gửi lại một lần. Không gọi `fetch` trực tiếp ở nơi khác. Danh sách quận lấy từ `GET /areas` (query `['areas']`, `staleTime: Infinity`); frontend không giữ bản sao.
 - `quickReplies.ts`: `QUICK_REPLIES: { code, text }[]` đúng thứ tự P35. Mã lạ → không hiện (phòng khi server thêm mã mới).
 - `format.ts`: `planTitle(startsAt)` → "Buổi hẹn tối thứ 7" (sáng < 11h, trưa 11-14h, chiều 14-18h, tối ≥ 18h; theo giờ VN); `formatVnd(500000)` → "500k", `1500000` → "1,5tr"; `priceRange(min, max)` → "200k-300k/người".
@@ -922,7 +922,7 @@ test('inputs are read-only while creating')
 - Thanh dưới: hàng câu nhắn nhanh cuộn ngang (`QUICK_REPLIES`) và nút "+ Thêm chỗ".
 - `AddPlaceSheet` (tấm trượt từ dưới lên, `role="dialog"`): ba tab "Gợi ý" (gọi suggestions, mỗi thẻ có "Thêm vào chat"), "Tìm trong kho" (ô tìm, gọi `/places?q=` sau 300 ms ngừng gõ), "Tự nhập" (tên, địa chỉ). Gợi ý cần vị trí: nếu `location_required` thì hiện `LocationPrompt` ngay trong tab.
 - `LocationPrompt` (P33): hiện khi `my_location_set = false`: "Cho mèo biết bạn đang ở đâu để gợi ý chỗ gần cả hai." [Dùng vị trí hiện tại] [Chọn quận]. `useGeolocation`: `getCurrentPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 })`; bị từ chối, lỗi hoặc trình duyệt không hỗ trợ → "Không lấy được vị trí. Bạn chọn quận nhé." và mở ô chọn quận. Có vị trí rồi: dòng nhỏ "Đã có vị trí của bạn · Cập nhật". Nếu `partner_location_set = false`: "Người ấy chưa chia sẻ vị trí, mèo gợi ý quanh chỗ bạn trước." Không bao giờ hiện tọa độ.
-- Thao tác thành công làm mới `['date-plan', id]` theo quy ước `cancelQueries → setQueryData → invalidateQueries`.
+- Thao tác thành công làm mới `['date-plan', id]` theo quy ước `cancelQueries → setQueryData → invalidateQueries`. Gợi ý dùng `suggestionsQueryOptions(id)` và chỉ được làm mới riêng sau khi đổi vị trí, giờ hẹn hoặc ngân sách đi chơi (#46).
 
 - [ ] **Step 1: Viết test chạy trước, cho thấy lỗi** (giả `navigator.geolocation` và `features/date-plans/api`):
 

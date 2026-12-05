@@ -23,16 +23,18 @@ export const DATE_PLANS_PER_PAGE = 20;
 export const datePlansQueryKey = (scope: DatePlanScope, page: number) =>
   ['date-plans', scope, page] as const;
 
-/**
- * One plan. The suggestions key starts with this one, so a plain
- * `invalidateQueries({ queryKey: datePlanQueryKey(id) })` also refetches
- * open suggestions, which are rate-limited (30 per 10 minutes, P44). Pass
- * `exact: true` to reload the plan alone.
- */
+/** One plan. Reloading it never touches its suggestions (DECISIONS #46). */
 export const datePlanQueryKey = (id: string) => ['date-plan', id] as const;
 
+/**
+ * Suggestions of one plan. Deliberately not under `datePlanQueryKey`: the
+ * plan is reloaded after every action and WebSocket notice, while each
+ * suggestions call counts against a limit of 30 per 10 minutes (P44).
+ * Invalidate this key explicitly after a change that alters the result:
+ * my location, the time, the outing budget or `partner_area` (#46).
+ */
 export const suggestionsQueryKey = (id: string) =>
-  ['date-plan', id, 'suggestions'] as const;
+  ['date-plan-suggestions', id] as const;
 
 /** Trims `q`, so `' phở '` and `'phở'` (and every blank) share an entry. */
 export const placesQueryKey = (q: string, page: number) =>
@@ -118,6 +120,23 @@ export function setMyLocation(
 export function getSuggestions(id: string): Promise<SuggestionsDto> {
   return apiFetch<SuggestionsDto>(`${planPath(id)}/suggestions`);
 }
+
+/** How long fetched suggestions are reused before a remount refetches. */
+const SUGGESTIONS_STALE_MS = 5 * 60 * 1000;
+
+/**
+ * Query options for suggestions (#46). Every call counts against the limit,
+ * even a 409 `location_required`, so a failure is never retried and a
+ * window focus does not refetch.
+ */
+export const suggestionsQueryOptions = (id: string) =>
+  queryOptions({
+    queryKey: suggestionsQueryKey(id),
+    queryFn: () => getSuggestions(id),
+    retry: false,
+    refetchOnWindowFocus: false,
+    staleTime: SUGGESTIONS_STALE_MS,
+  });
 
 /** `POST /date-plans/{id}/items`: a place card or a quick reply. */
 export function addChatItem(

@@ -435,3 +435,11 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** accept all three (chosen); close with `4404` on a server error too (no new code, but the client would think the plan is gone and stop reconnecting).
 - **Rationale:** `1011` is the RFC 6455 code for an unexpected server condition and keeps "plan not available" (`4404`) distinct from "try again". Failing at startup on a bad `APP_BASE_URL` is better than every socket being refused with 403 without a clear cause.
 - **Source:** plan 3 Task 9 code review; owner's approval in chat on 2026-12-05 ("Chấp nhận cả ba"), following Claude's recommendation.
+
+## #46 — Suggestions use their own query key (amends plan 3 Task 12)
+
+- **Date:** 2026-12-06
+- **Decision:** the frontend query key for a plan's suggestions is `['date-plan-suggestions', id]`, not `['date-plan', id, 'suggestions']` as plan 3 Task 12 said. `suggestionsQueryOptions(id)` in `features/date-plans/api.ts` sets `retry: false`, `refetchOnWindowFocus: false` and a 5-minute `staleTime`. Suggestions are invalidated explicitly, only after a change that alters them: the user's own location, the time, the outing budget or `partner_area`. Plan 3 Task 12 and Task 15 now say so.
+- **Options considered:** a separate key (chosen); keep the plan's key and pass `exact: true` to every plan reload in Tasks 15 and 16.
+- **Rationale:** TanStack Query matches keys by prefix, so the old key made every reload of the plan (after each action, each WebSocket `ready`/`changed`/`cancelled`, each return to the tab) refetch the suggestions too. Each suggestions call counts against the limit of 30 per 10 minutes (P44), even a 409 `location_required`, and the default `retry: 1` doubled failures, so an active chat would soon get 429. With `exact: true` a single forgotten flag would bring the bug back silently, and unit tests with a mocked API would not catch it. The 5-minute `staleTime` is Claude's choice within the reviewer's "a few minutes".
+- **Source:** plan 3 Task 12 code review; owner's approval in chat on 2026-12-06 ("Đổi khóa ngay"), following Claude's recommendation.

@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query';
 import { apiFetch } from '../../shared/api/client';
 import {
   addChatItem,
@@ -20,6 +21,7 @@ import {
   setGiftBudget,
   setMyLocation,
   suggestionsQueryKey,
+  suggestionsQueryOptions,
   updateDatePlan,
   withdrawPick,
 } from './api';
@@ -43,9 +45,32 @@ test('query keys have the agreed shapes', () => {
   ]);
   expect(datePlansQueryKey('past', 3)).toEqual(['date-plans', 'past', 3]);
   expect(datePlanQueryKey(ID)).toEqual(['date-plan', ID]);
-  expect(suggestionsQueryKey(ID)).toEqual(['date-plan', ID, 'suggestions']);
+  expect(suggestionsQueryKey(ID)).toEqual(['date-plan-suggestions', ID]);
   expect(placesQueryKey('phở', 2)).toEqual(['places', 'phở', 2]);
   expect(areasQueryKey).toEqual(['areas']);
+});
+
+test('reloading a plan does not refetch its rate-limited suggestions', async () => {
+  const client = new QueryClient();
+  client.setQueryData(datePlanQueryKey(ID), {});
+  client.setQueryData(suggestionsQueryKey(ID), { places: [] });
+  await client.invalidateQueries({ queryKey: datePlanQueryKey(ID) });
+  await client.cancelQueries({ queryKey: datePlanQueryKey(ID) });
+  expect(client.getQueryState(datePlanQueryKey(ID))?.isInvalidated).toBe(true);
+  expect(client.getQueryState(suggestionsQueryKey(ID))?.isInvalidated).toBe(
+    false,
+  );
+  client.clear();
+});
+
+test('suggestions never retry and do not refetch on focus', async () => {
+  const options = suggestionsQueryOptions(ID);
+  expect(options.queryKey).toEqual(suggestionsQueryKey(ID));
+  expect(options.retry).toBe(false);
+  expect(options.refetchOnWindowFocus).toBe(false);
+  expect(options.staleTime).toBe(5 * 60 * 1000);
+  await options.queryFn?.({} as never);
+  expect(apiFetch).toHaveBeenLastCalledWith(`/date-plans/${ID}/suggestions`);
 });
 
 test('places query key trims q so a blank search shares one entry', () => {
