@@ -412,3 +412,10 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** populated centres (chosen); keep the bounding-box centres.
 - **Rationale:** the centre stands in for where a person in that area most likely is; for Nhà Bè the populated centre is about 5 km closer to where people live, which gives better suggestions.
 - **Source:** owner's choice in chat on 2026-12-03, following Claude's recommendation.
+
+## #43 — A late ♥ after unlinking answers 409 `plan_closed` (corrects the P41 example, #37)
+
+- **Date:** 2026-12-05
+- **Decision:** when unlinking wins the race against the partner's ♥, the ♥ answers 409 `plan_closed`, not 404 as the example column of P41 in plan 3 said. The P41 example now says so. The rule itself is unchanged; only the example was wrong.
+- **Rationale:** P31 keeps a cancelled together plan visible to both former partners as history, and every write to it answers 409 `plan_closed`; a 404 would mean the partner lost sight of the plan, which P31 does not allow. The Task 8 race test asserts exactly 409 `plan_closed`, and Task 16 (frontend) should handle that code on ♥.
+- **Source:** plan 3 Task 8 code review; owner's approval in chat on 2026-12-05 ("Yes, fix it").
