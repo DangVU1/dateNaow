@@ -561,7 +561,7 @@ async fn repo_delete_stale_locations_removes_only_past_and_cancelled(pool: PgPoo
 | Method và đường dẫn | Body / query | Phản hồi |
 |---|---|---|
 | `POST /api/v1/date-plans` | `{"mode","starts_at","outing_budget_vnd","gift_budget_vnd"?,"partner_area"?}` (`partner_area` chỉ với surprise, phải nằm trong Phụ lục A) | 201 `PlanDetail` |
-| `GET /api/v1/date-plans` | `?scope=upcoming\|past&page&per_page` | 200 `Paged<PlanSummary>` = `{"id","mode","starts_at","outing_budget_vnd","status","confirmed_place_name"}` |
+| `GET /api/v1/date-plans` | `?scope=upcoming\|past&page&per_page` | 200 `Paged<PlanSummary>` = `{"id","mode","starts_at","outing_budget_vnd","status","confirmed_place_name"}` (Task 14 thêm `"cancel_reason"`, #47) |
 | `GET /api/v1/date-plans/{id}` | | 200 `PlanDetail` / 404 |
 | `PATCH /api/v1/date-plans/{id}` | `{"starts_at"?,"outing_budget_vnd"?,"partner_area"?}` | 200 `PlanDetail`; together thì thêm dòng hệ thống `time_changed`/`budget_changed` |
 | `DELETE /api/v1/date-plans/{id}` | | 204 (hủy, `cancel_reason = by_user`, xóa vị trí, hủy lựa chọn đang chờ); đã hủy rồi → 204; đã qua → 409 `plan_closed` |
@@ -888,16 +888,24 @@ test('create then redirects to the edit page with the photo field')
 ## Task 14: Frontend: danh sách và tạo buổi hẹn
 
 **Files:**
-- Create: `features/date-plans/{DatePlansPage.tsx, NewDatePlanPage.tsx, *.module.css}`, test cạnh file
+- Modify (đã có trang tạm từ Task 12): `features/date-plans/{DatePlansPage.tsx, NewDatePlanPage.tsx}`; Create: `features/date-plans/*.module.css`, test cạnh file
+- Backend (#47): `date_plans` thêm `cancel_reason` vào `PlanSummaryResponse` (và nguồn dữ liệu của nó: `PlanSummary`, truy vấn danh sách, `backend/.sqlx/`), OpenAPI, test `date_plans.rs`; frontend thêm `cancel_reason` vào `DatePlanSummaryDto`. Chạy cả bộ kiểm tra backend (§15 và `cargo sqlx prepare --check -- --all-targets`).
 
 **Interfaces:**
+- `GET /date-plans` (#47): mỗi dòng có thêm `"cancel_reason": "by_user" | "unlinked" | null` (luôn có trường, `null` khi chưa hủy), cùng giá trị như `cancel_reason` của `PlanDetail`. Không thêm gì khác: buổi hẹn bất ngờ vẫn chỉ hiện trong danh sách của người tạo.
 - `DatePlansPage` (`/date-plans`): hai tab "Sắp tới" / "Đã qua"; mỗi dòng: tiêu đề `planTitle`, ngày `dd/MM HH:mm`, nhãn "Cùng chọn" hoặc "Bất ngờ 🤫", ngân sách, tên chỗ đã chốt nếu có, nhãn "Đã hủy" (kèm "vì đã hủy liên kết" khi `cancel_reason = unlinked`). Trống: "Chưa có buổi hẹn nào. Tạo một buổi nhé!" Nút "Tạo buổi hẹn". Phân trang bằng `Pagination` của kế hoạch 2 (`per_page` 20).
 - `NewDatePlanPage` (`/date-plans/new`): "Ngày giờ" (`<input type="datetime-local">`, `min` = bây giờ; giá trị luôn được hiểu là **giờ Việt Nam** và gửi lên kèm `+07:00`, bất kể múi giờ của máy), "Ngân sách đi chơi (cho cả hai)" với nút nhanh 300k/500k/1tr, "Ngân sách quà của bạn (không bắt buộc)" với dòng "Chỉ mình bạn thấy, người ấy không bao giờ thấy số này.", chế độ: "Cùng chọn" ("Hai bạn cùng chọn chỗ trong khung chat") và "Bất ngờ" ("Chỉ mình bạn thấy buổi hẹn này, kể cả ngày giờ"). Chưa liên kết: "Cùng chọn" có `aria-disabled` kèm dòng "Liên kết với người ấy để dùng chế độ này" và link `/couple`. Chọn "Bất ngờ": thêm ô "Người ấy ở khu nào? (không bắt buộc)" (chọn quận). Tạo xong chuyển tới `/date-plans/:id`.
 
 - [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
 
+```rust
+// backend/tests/integration/date_plans.rs (#47)
+list_rows_carry_cancel_reason // null khi chưa hủy, "by_user" sau DELETE, "unlinked" sau hủy liên kết (cho cả hai người)
+```
+
 ```tsx
 test('lists upcoming and past plans with surprise and cancelled labels')
+test('cancelled by unlinking says so in the list')
 test('together mode is unavailable with a link when not linked')
 test('gift budget field says only you can see it')
 test('surprise mode shows the partner area select')

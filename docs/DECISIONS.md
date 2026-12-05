@@ -443,3 +443,11 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** a separate key (chosen); keep the plan's key and pass `exact: true` to every plan reload in Tasks 15 and 16.
 - **Rationale:** TanStack Query matches keys by prefix, so the old key made every reload of the plan (after each action, each WebSocket `ready`/`changed`/`cancelled`, each return to the tab) refetch the suggestions too. Each suggestions call counts against the limit of 30 per 10 minutes (P44), even a 409 `location_required`, and the default `retry: 1` doubled failures, so an active chat would soon get 429. With `exact: true` a single forgotten flag would bring the bug back silently, and unit tests with a mocked API would not catch it. The 5-minute `staleTime` is Claude's choice within the reviewer's "a few minutes".
 - **Source:** plan 3 Task 12 code review; owner's approval in chat on 2026-12-06 ("Đổi khóa ngay"), following Claude's recommendation.
+
+## #47 — The plan list returns `cancel_reason` (amends plan 3 Task 5 and Task 14)
+
+- **Date:** 2026-12-06
+- **Decision:** each row of `GET /api/v1/date-plans` gets the field `cancel_reason` (`"by_user"`, `"unlinked"` or `null`, always present), with the same value as `cancel_reason` in the plan detail. Task 14 adds it to the backend `PlanSummaryResponse` (with OpenAPI, the `.sqlx` cache and an integration test) and to the frontend `DatePlanSummaryDto`, then shows "Đã hủy vì đã hủy liên kết" on list rows. Plan 3 Task 5 and Task 14 now say so.
+- **Options considered:** add the field in Task 14 (chosen); drop the "vì đã hủy liên kết" suffix from the list and show it only on the plan page.
+- **Rationale:** Task 14 asked for the suffix on list rows, but the Task 5 list contract had no `cancel_reason`, so the plan contradicted itself (found by the plan 3 Task 12 code review). The field reveals nothing new: both partners already see a cancelled together plan and its `cancel_reason` in the detail (P31), and a surprise plan is listed only for its creator.
+- **Source:** plan 3 Task 12 code review; owner's choice in chat on 2026-12-06 ("Thêm trong Task 14"), following Claude's recommendation.
