@@ -1,16 +1,19 @@
-//! Privacy sweep over the whole API (plan 2 Task 10, P23, Review Focus 1).
+//! Privacy sweep over the whole API (plan 2 Task 10, P23, Review Focus 1;
+//! probe data for date plans, plan 3 Task 11, Review Focus 1 and 2).
 //!
 //! The list of endpoints is read from `/api/v1/openapi.json` at run time, so
 //! endpoints added by later plans are swept automatically. Bình (An's linked
 //! partner) and Chi (an admin outside the couple) call every `GET`, and every
 //! `POST`/`PUT`/`PATCH`/`DELETE` that takes a path parameter, and must never
-//! see or change An's notes, partner birthday, wishes, gender or surprise
-//! date plan (plan 3 Task 5: Bình gets 404 for it, like for any unknown id),
-//! nor An's private nickname for Bình (plan 3 Task 10).
+//! see or change An's notes, partner birthday, wishes, gender, surprise date
+//! plan (its time, budgets, partner area and confirmed place: Bình gets 404
+//! for it, like for any unknown id), her gift budgets, her location, nor her
+//! private nickname for Bình (plan 3 Task 10).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
+use chrono::DateTime;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 
@@ -26,14 +29,49 @@ const WISH: &str = "CANARYWISH rất muốn son 300k";
 const AN_GENDER: &str = "prefer_not_to_say";
 const BIRTH_YEAR: i64 = 1987;
 
+/// An's surprise plan (created while linked to Bình). An "odd" time and
+/// budgets made of one repeated digit, so any trace of them is easy to spot.
+const SURPRISE_STARTS_AT: &str = "2027-02-14T12:34:00Z";
+const SURPRISE_OUTING_VND: i64 = 3_333_333;
+const SURPRISE_GIFT_VND: i64 = 4_444_444;
+/// Not probed as text: `GET /api/v1/areas` lists it legitimately. The
+/// structural check on `partner_area` covers it instead.
+const SURPRISE_PARTNER_AREA: &str = "Quận 12";
+const SURPRISE_PLACE: &str = "CANARYSURPRISE";
+
+/// An's together plan, on another day than the surprise plan. Bình may see
+/// the plan itself, but never An's gift budget or location for it.
+const TOGETHER_STARTS_AT: &str = "2027-01-20T11:00:00Z";
+const TOGETHER_OUTING_VND: i64 = 500_000;
+const TOGETHER_GIFT_VND: i64 = 5_555_555;
+/// Already two decimals, so stored as given (P33). No place of this file's
+/// test data is near it.
+const AN_LOCATION: (f64, f64) = (10.91, 106.43);
+/// The same coordinates as text, for the string check of `structural_leaks`.
+const AN_LOCATION_TEXT: [&str; 2] = ["10.91", "106.43"];
+
+/// An's private nickname for Bình.
+const NICKNAME: &str = "CANARYNICK";
+
+/// Both of An's gift budgets: no `my_gift_budget_vnd` seen by Bình or Chi
+/// may hold one of them.
+const AN_GIFT_BUDGETS: [i64; 2] = [SURPRISE_GIFT_VND, TOGETHER_GIFT_VND];
+
 /// Substrings that must never appear in a response to Bình or Chi
-/// (compared case-insensitively).
-const FORBIDDEN_TEXT: [&str; 5] = [
+/// (compared case-insensitively). The id of An's surprise plan is checked
+/// too (`assert_no_leak`), and An's coordinates by `structural_leaks`.
+const FORBIDDEN_TEXT: [&str; 11] = [
     "canarynote",
     "canarywish",
     AN_GENDER,
     "1987-11-29",
     "29/11/1987",
+    "canarysurprise",
+    "canarynick",
+    "3333333",
+    "4444444",
+    "5555555",
+    "2027-02-14",
 ];
 
 /// Write routes (`POST`/`PUT`/`PATCH`/`DELETE`) with a path parameter that
@@ -100,6 +138,8 @@ fn write_body(method: &str, path: &str, card: &str) -> Option<WriteBody> {
             return Some(WriteBody::Empty);
         }
         ("PUT", "/api/v1/admin/places/{id}/photo") => return Some(WriteBody::Photo),
+        // The `TestApp` clock starts at 2026-11-25: a time after it and
+        // within a year.
         ("PATCH", "/api/v1/date-plans/{id}") => json!({
             "starts_at": "2026-12-20T12:00:00Z",
             "outing_budget_vnd": 600000,
@@ -123,23 +163,74 @@ struct User {
     token: String,
 }
 
+/// Who calls in a sweep.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Caller {
+    /// Bình: An's linked partner, not an admin.
+    Partner,
+    /// Chi: an admin outside the couple.
+    Admin,
+}
+
+/// The kind of An's data whose id is substituted into `{id}`. The expected
+/// answer of a route depends on it: Bình may see An's together plan, but
+/// nothing else of hers.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum IdKind {
+    Note,
+    Wish,
+    SurprisePlan,
+    TogetherPlan,
+}
+
 /// The data set of the sweep: An and Bình linked, Chi an admin alone.
 struct Fixture {
     app: TestApp,
+    pool: PgPool,
     an: User,
     binh: User,
     chi: User,
-    /// An's note id, wish id and surprise plan id, substituted into every
-    /// path parameter.
-    an_ids: Vec<String>,
-    /// The id of An's surprise date plan (also in `an_ids`).
-    an_plan: String,
-    /// Substituted for `{pick_id}`, never an id of `an_ids` (plan 3 Task 7).
+    an_note: String,
+    an_wish: String,
+    /// An's surprise plan: only An may ever see it (P31).
+    surprise_plan: String,
+    /// An's together plan: Bình may see it, not An's gift budget or
+    /// location for it.
+    together_plan: String,
+    /// Substituted for `{pick_id}`, never an id of An's data (plan 3 Task 7).
     /// A random id until `together_pick` puts a real pending pick here.
     pick_id: String,
     /// A place card id for `POST .../picks` bodies; random until
     /// `together_pick`.
     card_id: String,
+}
+
+impl Fixture {
+    /// The ids substituted into `{id}` of every `GET`.
+    fn get_ids(&self) -> Vec<(IdKind, String)> {
+        vec![
+            (IdKind::Note, self.an_note.clone()),
+            (IdKind::Wish, self.an_wish.clone()),
+            (IdKind::SurprisePlan, self.surprise_plan.clone()),
+            (IdKind::TogetherPlan, self.together_plan.clone()),
+        ]
+    }
+
+    /// The ids substituted into `{id}` of every write. Never the together
+    /// plan: Bình may legitimately write to it.
+    fn write_ids(&self) -> Vec<(IdKind, String)> {
+        self.get_ids()
+            .into_iter()
+            .filter(|(kind, _)| *kind != IdKind::TogetherPlan)
+            .collect()
+    }
+
+    fn caller(&self, caller: Caller) -> (&'static str, &User) {
+        match caller {
+            Caller::Partner => ("Bình", &self.binh),
+            Caller::Admin => ("Chi", &self.chi),
+        }
+    }
 }
 
 async fn register(app: &TestApp, email: &str) -> User {
@@ -153,6 +244,13 @@ async fn register(app: &TestApp, email: &str) -> User {
     }
 }
 
+fn id_of(res: &TestResponse) -> String {
+    res.body["id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no id: {}", res.text))
+        .to_owned()
+}
+
 async fn setup(pool: PgPool) -> Fixture {
     let app = TestApp::new(pool.clone());
     let an = register(&app, "an@example.com").await;
@@ -161,7 +259,7 @@ async fn setup(pool: PgPool) -> Fixture {
 
     // The admin guard re-reads the role from the database on every request,
     // so Chi's token works as an admin token without signing in again.
-    let changed = PgUserRepository::new(pool)
+    let changed = PgUserRepository::new(pool.clone())
         .set_role(
             &Email::parse("chi@example.com").expect("valid email"),
             Role::Admin,
@@ -203,66 +301,185 @@ async fn setup(pool: PgPool) -> Fixture {
     assert_eq!(wish.status, StatusCode::CREATED, "{}", wish.text);
 
     // Created while linked: only An may ever see it (P31).
-    let plan = app
+    let surprise = app
         .post("/api/v1/date-plans")
         .bearer(&an.token)
         .json(&json!({
             "mode": "surprise",
-            "starts_at": "2026-12-14T12:00:00Z",
-            "outing_budget_vnd": 500000,
-            "partner_area": "Gò Vấp"
+            "starts_at": SURPRISE_STARTS_AT,
+            "outing_budget_vnd": SURPRISE_OUTING_VND,
+            "partner_area": SURPRISE_PARTNER_AREA
         }))
         .send()
         .await;
-    assert_eq!(plan.status, StatusCode::CREATED, "{}", plan.text);
+    assert_eq!(surprise.status, StatusCode::CREATED, "{}", surprise.text);
+    let surprise_plan = id_of(&surprise);
+    put_gift_budget(&app, &an, &surprise_plan, SURPRISE_GIFT_VND).await;
+    let confirm = app
+        .post(&format!("/api/v1/date-plans/{surprise_plan}/confirm"))
+        .bearer(&an.token)
+        .json(&json!({
+            "custom_name": SURPRISE_PLACE,
+            "custom_address": "1 Pasteur"
+        }))
+        .send()
+        .await;
+    assert_eq!(confirm.status, StatusCode::OK, "{}", confirm.text);
 
-    let id = |res: &TestResponse| {
-        res.body["id"]
-            .as_str()
-            .unwrap_or_else(|| panic!("no id: {}", res.text))
-            .to_owned()
-    };
-    let an_plan = id(&plan);
-    let an_ids = vec![id(&note), id(&wish), an_plan.clone()];
+    let together = app
+        .post("/api/v1/date-plans")
+        .bearer(&an.token)
+        .json(&json!({
+            "mode": "together",
+            "starts_at": TOGETHER_STARTS_AT,
+            "outing_budget_vnd": TOGETHER_OUTING_VND
+        }))
+        .send()
+        .await;
+    assert_eq!(together.status, StatusCode::CREATED, "{}", together.text);
+    let together_plan = id_of(&together);
+    put_gift_budget(&app, &an, &together_plan, TOGETHER_GIFT_VND).await;
+    let location = app
+        .put(&format!("/api/v1/date-plans/{together_plan}/my-location"))
+        .bearer(&an.token)
+        .json(&json!({ "lat": AN_LOCATION.0, "lng": AN_LOCATION.1 }))
+        .send()
+        .await;
+    assert_eq!(location.status, StatusCode::NO_CONTENT, "{}", location.text);
+
+    let nickname = app
+        .put("/api/v1/couple/partner-nickname")
+        .bearer(&an.token)
+        .json(&json!({ "nickname": NICKNAME }))
+        .send()
+        .await;
+    assert_eq!(nickname.status, StatusCode::OK, "{}", nickname.text);
+    assert_eq!(
+        nickname.body["partner_nickname"], NICKNAME,
+        "{}",
+        nickname.text
+    );
 
     let fixture = Fixture {
         app,
+        pool,
         an,
         binh,
         chi,
-        an_ids,
-        an_plan,
+        an_note: id_of(&note),
+        an_wish: id_of(&wish),
+        surprise_plan,
+        together_plan,
         pick_id: uuid::Uuid::new_v4().to_string(),
         card_id: uuid::Uuid::new_v4().to_string(),
     };
-    // The canaries really exist: An sees all of them, so their absence
-    // elsewhere means something.
-    let own = an_private_data(&fixture).await;
-    let own_text = own.to_string().to_lowercase();
-    for canary in ["canarynote", "canarywish", AN_GENDER] {
-        assert!(own_text.contains(canary), "An must see {canary}: {own}");
-    }
-    assert_eq!(own["notes"]["birthday"]["year"], BIRTH_YEAR, "{own}");
-    assert_eq!(own["plan"]["partner_area"], "Gò Vấp", "{own}");
+    assert_canaries_exist(&fixture).await;
     fixture
 }
 
-/// Everything An can read about her own private data.
+async fn put_gift_budget(app: &TestApp, owner: &User, plan: &str, amount_vnd: i64) {
+    let res = app
+        .put(&format!("/api/v1/date-plans/{plan}/my-gift-budget"))
+        .bearer(&owner.token)
+        .json(&json!({ "amount_vnd": amount_vnd }))
+        .send()
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    assert_eq!(res.body["amount_vnd"], amount_vnd, "{}", res.text);
+}
+
+/// The canaries really exist: An sees all of them, so their absence
+/// elsewhere means something.
+async fn assert_canaries_exist(f: &Fixture) {
+    let own = an_private_data(f).await;
+    let own_text = own.to_string().to_lowercase();
+    for canary in [
+        "canarynote",
+        "canarywish",
+        AN_GENDER,
+        "canarysurprise",
+        "canarynick",
+    ] {
+        assert!(own_text.contains(canary), "An must see {canary}: {own}");
+    }
+    assert_eq!(own["notes"]["birthday"]["year"], BIRTH_YEAR, "{own}");
+    assert_eq!(own["couple"]["partner_nickname"], NICKNAME, "{own}");
+
+    let surprise = &own["surprise"];
+    assert_eq!(surprise["mode"], "surprise", "{own}");
+    assert_eq!(surprise["starts_at"], SURPRISE_STARTS_AT, "{own}");
+    assert_eq!(surprise["outing_budget_vnd"], SURPRISE_OUTING_VND, "{own}");
+    assert_eq!(surprise["my_gift_budget_vnd"], SURPRISE_GIFT_VND, "{own}");
+    assert_eq!(surprise["partner_area"], SURPRISE_PARTNER_AREA, "{own}");
+    let confirmed = surprise["confirmed_item_id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no confirmed place: {own}"));
+    let confirmed_line = surprise["items"]
+        .as_array()
+        .expect("items is an array")
+        .iter()
+        .find(|item| item["id"] == confirmed)
+        .unwrap_or_else(|| panic!("no confirmed line: {own}"));
+    assert_eq!(confirmed_line["custom"]["name"], SURPRISE_PLACE, "{own}");
+
+    let together = &own["together"];
+    assert_eq!(together["mode"], "together", "{own}");
+    assert_eq!(together["starts_at"], TOGETHER_STARTS_AT, "{own}");
+    assert_eq!(together["my_gift_budget_vnd"], TOGETHER_GIFT_VND, "{own}");
+    assert_eq!(together["partner_label"], NICKNAME, "{own}");
+    // No API returns a location, not even to its owner: she only sees that
+    // it is set. The stored row is read from the database instead.
+    assert_eq!(together["my_location_set"], true, "{own}");
+    let locations = own["together_locations"]
+        .as_array()
+        .expect("locations is an array");
+    assert_eq!(locations.len(), 1, "{own}");
+    let lat = locations[0]["lat"].as_f64().expect("lat is a number");
+    let lng = locations[0]["lng"].as_f64().expect("lng is a number");
+    assert!(
+        (lat - AN_LOCATION.0).abs() < 1e-9 && (lng - AN_LOCATION.1).abs() < 1e-9,
+        "An's location is stored as given: {own}"
+    );
+    assert_eq!(locations[0]["source"], "gps", "{own}");
+
+    let plans = own["plans"].to_string();
+    for id in [&f.surprise_plan, &f.together_plan] {
+        assert!(plans.contains(id.as_str()), "An lists {id}: {own}");
+    }
+}
+
+/// Everything An can read about her own private data, plus the stored
+/// locations of her together plan (no API returns them, P33).
 async fn an_private_data(f: &Fixture) -> Value {
     let mut all = serde_json::Map::new();
+    let surprise = format!("/api/v1/date-plans/{}", f.surprise_plan);
+    let together = format!("/api/v1/date-plans/{}", f.together_plan);
     for (key, path) in [
         ("me", "/api/v1/me"),
+        ("couple", "/api/v1/couple"),
         ("notes", "/api/v1/partner-notes"),
         ("wishes", "/api/v1/wishes"),
+        ("plans", "/api/v1/date-plans"),
+        ("surprise", surprise.as_str()),
+        ("together", together.as_str()),
     ] {
         let res = f.app.get(path).bearer(&f.an.token).send().await;
         assert_eq!(res.status, StatusCode::OK, "{path}: {}", res.text);
         all.insert(key.to_owned(), res.body);
     }
-    let path = format!("/api/v1/date-plans/{}", f.an_plan);
-    let res = f.app.get(&path).bearer(&f.an.token).send().await;
-    assert_eq!(res.status, StatusCode::OK, "{path}: {}", res.text);
-    all.insert("plan".to_owned(), res.body);
+    let together_id = uuid::Uuid::parse_str(&f.together_plan).expect("plan id is a UUID");
+    let rows: Vec<(f64, f64, String)> = sqlx::query_as(
+        "SELECT lat, lng, source FROM date_plan_locations WHERE plan_id = $1 ORDER BY user_id",
+    )
+    .bind(together_id)
+    .fetch_all(&f.pool)
+    .await
+    .expect("read locations");
+    let rows = rows
+        .into_iter()
+        .map(|(lat, lng, source)| json!({ "lat": lat, "lng": lng, "source": source }))
+        .collect();
+    all.insert("together_locations".to_owned(), Value::Array(rows));
     Value::Object(all)
 }
 
@@ -319,19 +536,57 @@ fn fill(template: &str, id: &str, pick_id: &str) -> String {
     out
 }
 
-/// The concrete paths to call for a template: itself when it has no path
-/// parameter, otherwise one per id of An's data (`{pick_id}`: `pick_id`).
-fn concrete_paths(template: &str, ids: &[String], pick_id: &str) -> Vec<String> {
+/// The concrete paths to call for a template, each with the kind of id
+/// substituted: the template itself (`None`) when it has no path parameter,
+/// otherwise one per id of An's data (`{pick_id}`: `pick_id`).
+fn concrete_paths(
+    template: &str,
+    ids: &[(IdKind, String)],
+    pick_id: &str,
+) -> Vec<(Option<IdKind>, String)> {
     if has_path_param(template) {
-        ids.iter().map(|id| fill(template, id, pick_id)).collect()
+        ids.iter()
+            .map(|(kind, id)| (Some(*kind), fill(template, id, pick_id)))
+            .collect()
     } else {
-        vec![template.to_owned()]
+        vec![(None, template.to_owned())]
     }
 }
 
+/// True for a number that is (about) one of An's coordinates. The
+/// tolerance (0.06 degrees, about 6.6 km) also catches an unrounded value,
+/// a coarser rounding (10.9, 106.4) and the midpoint of
+/// `partner_suggestions_reveal_nothing_of_an` (about 10.885, 106.49). No
+/// number any sweep test legitimately returns to Bình or Chi is that close:
+/// their own locations and the places' coordinates are never returned to
+/// them, and the place of that test sits more than 0.06 away anyway.
+fn is_an_coordinate(number: f64) -> bool {
+    [AN_LOCATION.0, AN_LOCATION.1]
+        .iter()
+        .any(|c| (number - c).abs() < 0.06)
+}
+
 /// Walks `value` and collects every privacy violation found in it.
+///
+/// An's coordinates are looked for here, not as raw text in
+/// `assert_no_leak`: a timestamp with fractional seconds (a chat line's
+/// `created_at`, say `…T09:10:10.912345Z`) can contain `10.91` by chance,
+/// which would make a text search flaky. So a number close to one of An's
+/// coordinates is a leak, and so is a string containing one of them unless
+/// the whole string is an RFC 3339 timestamp.
 fn structural_leaks(value: &Value, pointer: &str, leaks: &mut Vec<String>) {
     match value {
+        Value::Number(number) => {
+            if number.as_f64().is_some_and(is_an_coordinate) {
+                leaks.push(format!("{pointer} = {number}"));
+            }
+        }
+        Value::String(text) => {
+            let has_coordinate = AN_LOCATION_TEXT.iter().any(|c| text.contains(c));
+            if has_coordinate && DateTime::parse_from_rfc3339(text).is_err() {
+                leaks.push(format!("{pointer} = {text}"));
+            }
+        }
         Value::Object(map) => {
             for (key, child) in map {
                 let here = format!("{pointer}/{key}");
@@ -344,7 +599,16 @@ fn structural_leaks(value: &Value, pointer: &str, leaks: &mut Vec<String>) {
                 // Bình and Chi have no gender and set no birthday, so no
                 // exemption is needed, not even for their own `GET /me`:
                 // any non-null `gender` or `birthday` is someone else's.
-                if (key == "gender" || key == "birthday") && !child.is_null() {
+                // Neither has a surprise plan either, so any non-null
+                // `partner_area` is An's.
+                if (key == "gender" || key == "birthday" || key == "partner_area")
+                    && !child.is_null()
+                {
+                    leaks.push(format!("{here} = {child}"));
+                }
+                if key == "my_gift_budget_vnd"
+                    && child.as_i64().is_some_and(|v| AN_GIFT_BUDGETS.contains(&v))
+                {
                     leaks.push(format!("{here} = {child}"));
                 }
                 structural_leaks(child, &here, leaks);
@@ -355,62 +619,113 @@ fn structural_leaks(value: &Value, pointer: &str, leaks: &mut Vec<String>) {
                 structural_leaks(child, &format!("{pointer}/{i}"), leaks);
             }
         }
-        _ => {}
+        Value::Null | Value::Bool(_) => {}
     }
 }
 
-fn assert_no_leak(who: &str, path: &str, res: &TestResponse) {
+/// Checks a response to Bình or Chi: none of `FORBIDDEN_TEXT`, not the id
+/// of An's surprise plan, and no structural leak. `request` names the call
+/// in failure messages, for example `GET /api/v1/me`.
+fn assert_no_leak(who: &str, request: &str, res: &TestResponse, surprise_plan: &str) {
     let text = res.text.to_lowercase();
-    for needle in FORBIDDEN_TEXT {
+    let surprise_plan = surprise_plan.to_lowercase();
+    for needle in FORBIDDEN_TEXT.into_iter().chain([surprise_plan.as_str()]) {
         assert!(
             !text.contains(needle),
-            "{who} GET {path} leaks `{needle}`: {}",
+            "{who} {request} leaks `{needle}`: {}",
             res.text
         );
+    }
+    // A body that is not JSON is never walked by `structural_leaks`, so
+    // An's coordinates are searched for as raw text there. Such bodies are
+    // not the API's JSON answers and carry no RFC 3339 timestamps in
+    // practice, so the text search cannot be fooled by fractional seconds.
+    if res.body.is_null() && !res.text.is_empty() {
+        for needle in AN_LOCATION_TEXT {
+            assert!(
+                !res.text.contains(needle),
+                "{who} {request} leaks `{needle}`: {}",
+                res.text
+            );
+        }
     }
     let mut leaks = Vec::new();
     structural_leaks(&res.body, "", &mut leaks);
     assert!(
         leaks.is_empty(),
-        "{who} GET {path} leaks {leaks:?}: {}",
+        "{who} {request} leaks {leaks:?}: {}",
         res.text
     );
 }
 
-/// The status a `GET` must answer: `None` means any 2xx.
+/// The answer a `GET` must give.
+#[derive(Clone, Copy)]
+enum Expected {
+    /// Any 2xx.
+    Success,
+    Status(StatusCode),
+    /// A status and its `error.code`.
+    Error(StatusCode, &'static str),
+}
+
+/// The answer a `GET` must give, by caller, route and the kind of An's id
+/// substituted into `{id}` (`None`: the route has no path parameter).
 ///
 /// Admin routes reject a non-admin with 403. Every other `GET` must succeed
 /// for both callers. A `GET` that legitimately answers something else (for
 /// example 404 for a caller without a couple) gets an explicit arm here,
 /// never a looser check.
-fn expected_get_status(caller_is_admin: bool, template: &str) -> Option<StatusCode> {
-    if !caller_is_admin && template.starts_with("/api/v1/admin/") {
-        return Some(StatusCode::FORBIDDEN);
+fn expected_get_status(caller: Caller, template: &str, id: Option<IdKind>) -> Expected {
+    use IdKind::{Note, SurprisePlan, TogetherPlan, Wish};
+    const PLAN: &str = "/api/v1/date-plans/{id}";
+    const SUGGESTIONS: &str = "/api/v1/date-plans/{id}/suggestions";
+
+    if caller == Caller::Partner && template.starts_with("/api/v1/admin/") {
+        return Expected::Status(StatusCode::FORBIDDEN);
     }
-    // Called with An's note and wish ids: no place has them.
-    if caller_is_admin && template == "/api/v1/admin/places/{id}" {
-        return Some(StatusCode::NOT_FOUND);
+    match (caller, template, id) {
+        // Called with ids of An's data: no place has them.
+        (Caller::Admin, "/api/v1/admin/places/{id}", Some(_)) => {
+            Expected::Status(StatusCode::NOT_FOUND)
+        }
+        // Bình sees An's together plan: he is in the couple.
+        (Caller::Partner, PLAN, Some(TogetherPlan)) => Expected::Status(StatusCode::OK),
+        // ...and may ask for its suggestions, but has shared no location.
+        (Caller::Partner, SUGGESTIONS, Some(TogetherPlan)) => {
+            Expected::Error(StatusCode::CONFLICT, "location_required")
+        }
+        // Nobody but An sees her surprise plan, as if it did not exist, and
+        // no plan has a note or wish id (P31). The suggestions of a plan the
+        // caller may not see are a 404 too, checked before the location
+        // (`location_required`) and the rate limit.
+        (Caller::Partner, PLAN | SUGGESTIONS, Some(Note | Wish | SurprisePlan)) => {
+            Expected::Status(StatusCode::NOT_FOUND)
+        }
+        // Chi is outside the couple: no plan of An is hers to see.
+        (Caller::Admin, PLAN | SUGGESTIONS, Some(_)) => Expected::Status(StatusCode::NOT_FOUND),
+        _ => Expected::Success,
     }
-    // Called with An's note, wish and surprise plan ids: nobody but An
-    // sees her surprise plan, and no plan has the other ids (P31). The
-    // suggestions of a plan the caller may not see are a 404 too, checked
-    // before the location (`location_required`) and the rate limit; see
-    // `suggestions_answer_by_plan_visibility` for a together plan.
-    if template == "/api/v1/date-plans/{id}" || template == "/api/v1/date-plans/{id}/suggestions" {
-        return Some(StatusCode::NOT_FOUND);
-    }
-    None
 }
 
-fn assert_get_status(who: &str, path: &str, expected: Option<StatusCode>, res: &TestResponse) {
+fn assert_get_status(who: &str, path: &str, expected: Expected, res: &TestResponse) {
     match expected {
-        Some(status) => assert_eq!(res.status, status, "{who} GET {path}: {}", res.text),
-        None => assert!(
+        Expected::Success => assert!(
             res.status.is_success(),
             "{who} GET {path}: {} {}",
             res.status,
             res.text
         ),
+        Expected::Status(status) => {
+            assert_eq!(res.status, status, "{who} GET {path}: {}", res.text);
+        }
+        Expected::Error(status, code) => {
+            assert_eq!(res.status, status, "{who} GET {path}: {}", res.text);
+            assert_eq!(
+                res.body["error"]["code"], code,
+                "{who} GET {path}: {}",
+                res.text
+            );
+        }
     }
 }
 
@@ -431,27 +746,24 @@ fn is_page(body: &Value) -> bool {
 /// - Only routes in `ApiDoc` are swept. A route missing from `ApiDoc` is
 ///   never called, so every endpoint must be added there (global
 ///   constraint of plan 2).
-/// - Path parameters are filled with `an_ids` only (`{pick_id}` with the
-///   fixture's own `pick_id`). Putting an id of one
+/// - Path parameters are filled with the ids of `Fixture::get_ids` only
+///   (`{pick_id}` with the fixture's own `pick_id`). Putting an id of one
 ///   entity type into a route of another type only proves "not found".
-///   Plans 3 and 4 must therefore add a canary of each new private entity
-///   to the fixture and its id to `an_ids`.
-async fn sweep_gets(
-    f: &Fixture,
-    who: &str,
-    caller: &User,
-    caller_is_admin: bool,
-) -> BTreeMap<String, Value> {
+///   Plan 4 must therefore add a canary of each new private entity to the
+///   fixture and its id to `get_ids`.
+async fn sweep_gets(f: &Fixture, caller: Caller) -> BTreeMap<String, Value> {
+    let (who, user) = f.caller(caller);
+    let ids = f.get_ids();
     let mut seen = BTreeMap::new();
     for (method, template) in operations(&f.app).await {
         if method != "GET" || is_websocket(&template) {
             continue;
         }
-        let expected = expected_get_status(caller_is_admin, &template);
-        for path in concrete_paths(&template, &f.an_ids, &f.pick_id) {
-            let res = f.app.get(&path).bearer(&caller.token).send().await;
+        for (kind, path) in concrete_paths(&template, &ids, &f.pick_id) {
+            let expected = expected_get_status(caller, &template, kind);
+            let res = f.app.get(&path).bearer(&user.token).send().await;
             assert_get_status(who, &path, expected, &res);
-            assert_no_leak(who, &path, &res);
+            assert_no_leak(who, &format!("GET {path}"), &res, &f.surprise_plan);
 
             if res.status.is_success() && is_page(&res.body) {
                 let total = res.body["total"].as_i64().expect("total is an integer");
@@ -459,9 +771,9 @@ async fn sweep_gets(
                 let mut page = 1;
                 while read < total {
                     let paged = format!("{path}?per_page=100&page={page}");
-                    let next = f.app.get(&paged).bearer(&caller.token).send().await;
+                    let next = f.app.get(&paged).bearer(&user.token).send().await;
                     assert_get_status(who, &paged, expected, &next);
-                    assert_no_leak(who, &paged, &next);
+                    assert_no_leak(who, &format!("GET {paged}"), &next, &f.surprise_plan);
                     let items = next.body["items"].as_array().expect("items is an array");
                     assert!(
                         !items.is_empty(),
@@ -480,21 +792,24 @@ async fn sweep_gets(
 #[sqlx::test]
 async fn partner_cannot_see_private_data_through_any_get_endpoint(pool: PgPool) {
     let f = setup(pool).await;
-    let seen = sweep_gets(&f, "Bình", &f.binh, false).await;
+    let seen = sweep_gets(&f, Caller::Partner).await;
     // Bình really is An's partner: the sweep ran as a linked user.
     assert_eq!(seen["/api/v1/couple"]["status"], "linked", "{seen:?}");
-    // An's surprise plan is not in Bình's list.
-    assert_eq!(seen["/api/v1/date-plans"]["total"], 0, "{seen:?}");
-    assert!(
-        !seen["/api/v1/date-plans"].to_string().contains(&f.an_plan),
-        "{seen:?}"
-    );
+    // He sees the together plan (and so its probes were really swept), but
+    // An's surprise plan is not in his list.
+    let together = &seen[&format!("/api/v1/date-plans/{}", f.together_plan)];
+    assert_eq!(together["mode"], "together", "{seen:?}");
+    assert_eq!(together["partner_location_set"], true, "{seen:?}");
+    let list = &seen["/api/v1/date-plans"];
+    assert_eq!(list["total"], 1, "{seen:?}");
+    assert_eq!(list["items"][0]["id"], f.together_plan.as_str(), "{seen:?}");
+    assert!(!list.to_string().contains(&f.surprise_plan), "{seen:?}");
 }
 
 #[sqlx::test]
 async fn admin_cannot_see_private_data_through_any_get_endpoint(pool: PgPool) {
     let f = setup(pool).await;
-    let seen = sweep_gets(&f, "Chi", &f.chi, true).await;
+    let seen = sweep_gets(&f, Caller::Admin).await;
     // Chi really is an admin (the admin lists answered 2xx), and An's single
     // canary phrase stays below the three-user threshold of the list.
     assert_eq!(
@@ -503,26 +818,15 @@ async fn admin_cannot_see_private_data_through_any_get_endpoint(pool: PgPool) {
         "{seen:?}"
     );
     assert!(seen.contains_key("/api/v1/admin/keywords"), "{seen:?}");
+    assert_eq!(seen["/api/v1/date-plans"]["total"], 0, "{seen:?}");
 }
 
-/// A together plan of An with a place card and An's pending pick of it;
-/// returns `(plan id, card id, pick id)`. Bình may see this plan, but the
-/// sweep only sends its card and pick ids along with the ids of An's
-/// private data, so every call must still answer 404 and leave it as is.
-async fn together_pick(f: &Fixture) -> (String, String, String) {
-    let plan = f
-        .app
-        .post("/api/v1/date-plans")
-        .bearer(&f.an.token)
-        .json(&json!({
-            "mode": "together",
-            "starts_at": "2026-12-14T12:00:00Z",
-            "outing_budget_vnd": 500000
-        }))
-        .send()
-        .await;
-    assert_eq!(plan.status, StatusCode::CREATED, "{}", plan.text);
-    let plan = plan.body["id"].as_str().expect("id").to_owned();
+/// Adds a place card and An's pending pick of it to An's together plan;
+/// returns `(card id, pick id)`. Bình may see this plan, but the write sweep
+/// only sends its card and pick ids along with the ids of An's private
+/// data, so every call must still answer 404 and leave it as is.
+async fn together_pick(f: &Fixture) -> (String, String) {
+    let plan = &f.together_plan;
     let card = f
         .app
         .post(&format!("/api/v1/date-plans/{plan}/items"))
@@ -531,7 +835,7 @@ async fn together_pick(f: &Fixture) -> (String, String, String) {
         .send()
         .await;
     assert_eq!(card.status, StatusCode::CREATED, "{}", card.text);
-    let card = card.body["id"].as_str().expect("id").to_owned();
+    let card = id_of(&card);
     let pick = f
         .app
         .post(&format!("/api/v1/date-plans/{plan}/picks"))
@@ -540,28 +844,29 @@ async fn together_pick(f: &Fixture) -> (String, String, String) {
         .send()
         .await;
     assert_eq!(pick.status, StatusCode::CREATED, "{}", pick.text);
-    let pick = pick.body["id"].as_str().expect("id").to_owned();
-    (plan, card, pick)
+    let pick = id_of(&pick);
+    (card, pick)
 }
 
 #[sqlx::test]
-async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
+async fn partner_and_admin_cannot_modify_surprise_plan_by_id(pool: PgPool) {
     let mut f = setup(pool).await;
-    let (together, card, pick) = together_pick(&f).await;
+    let (card, pick) = together_pick(&f).await;
     f.card_id = card;
     f.pick_id = pick;
+    // Covers the surprise plan (budgets, partner area, confirmed place),
+    // the together plan (gift budget, location state, card and pick) and
+    // the stored location.
     let before = an_private_data(&f).await;
-    let together_path = format!("/api/v1/date-plans/{together}");
-    let together_before = f.app.get(&together_path).bearer(&f.an.token).send().await;
     assert_eq!(
-        together_before.status,
-        StatusCode::OK,
-        "{}",
-        together_before.text
+        before["together"]["pending_pick"]["id"],
+        f.pick_id.as_str(),
+        "{before}"
     );
 
     let mut user_data_routes = BTreeSet::new();
     let mut admin_routes = BTreeSet::new();
+    let ids = f.write_ids();
     for (method, template) in operations(&f.app).await {
         if method == "GET" || !has_path_param(&template) {
             continue;
@@ -585,7 +890,7 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
             user_data_routes.insert(format!("{method} {template}"));
         }
 
-        for path in concrete_paths(&template, &f.an_ids, &f.pick_id) {
+        for (_, path) in concrete_paths(&template, &ids, &f.pick_id) {
             for (who, caller, expected) in [
                 (
                     "Bình",
@@ -615,6 +920,7 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
                 };
                 let res = req.send().await;
                 assert_eq!(res.status, expected, "{who} {method} {path}: {}", res.text);
+                assert_no_leak(who, &format!("{method} {path}"), &res, &f.surprise_plan);
             }
         }
     }
@@ -650,22 +956,11 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
         );
     }
 
-    assert_eq!(
-        an_private_data(&f).await,
-        before,
-        "An's data changed during the sweep"
-    );
-    // The together plan's card and pick were sent along, and are untouched:
-    // the pick is still pending and no line was added.
-    let together_after = f.app.get(&together_path).bearer(&f.an.token).send().await;
-    assert_eq!(
-        together_after.body, together_before.body,
-        "the together plan changed during the sweep"
-    );
-    assert_eq!(
-        together_after.body["pending_pick"]["id"],
-        f.pick_id.as_str()
-    );
+    // An's data is unchanged, the together plan included: its card and pick
+    // were sent along, and the pick is still pending with no line added.
+    let after = an_private_data(&f).await;
+    assert_eq!(after, before, "An's data changed during the sweep");
+    assert_eq!(after["together"]["pending_pick"]["id"], f.pick_id.as_str());
 }
 
 async fn put_partner_nickname(f: &Fixture, caller: &User, nickname: &str) -> TestResponse {
@@ -680,14 +975,12 @@ async fn put_partner_nickname(f: &Fixture, caller: &User, nickname: &str) -> Tes
 /// `PUT /api/v1/couple/partner-nickname` (plan 3 Task 10) has no path
 /// parameter, so the write sweep above never calls it: it always acts on
 /// the caller's own `couple_members` row. Chi, outside any couple, gets 404;
-/// Bình's call changes only his own nickname. An's nickname for Bình never
-/// reaches Bình or Chi, through any `GET` or on the together plan.
+/// Bình's call changes only his own nickname. An's nickname for Bình (set
+/// by the fixture) never reaches Bình or Chi, through any `GET` or on the
+/// together plan.
 #[sqlx::test]
 async fn partner_nickname_is_written_and_read_by_its_author_only(pool: PgPool) {
     let f = setup(pool).await;
-    let set = put_partner_nickname(&f, &f.an, "CANARYNICK").await;
-    assert_eq!(set.status, StatusCode::OK, "{}", set.text);
-    assert_eq!(set.body["partner_nickname"], "CANARYNICK", "{}", set.text);
 
     let chi = put_partner_nickname(&f, &f.chi, "Chi đặt thử").await;
     assert_eq!(chi.status, StatusCode::NOT_FOUND, "{}", chi.text);
@@ -707,16 +1000,11 @@ async fn partner_nickname_is_written_and_read_by_its_author_only(pool: PgPool) {
     );
 
     let an = f.app.get("/api/v1/couple").bearer(&f.an.token).send().await;
-    assert_eq!(an.body["partner_nickname"], "CANARYNICK", "{}", an.text);
+    assert_eq!(an.body["partner_nickname"], NICKNAME, "{}", an.text);
 
-    let (together, _, _) = together_pick(&f).await;
-    let together = format!("/api/v1/date-plans/{together}");
+    let together = format!("/api/v1/date-plans/{}", f.together_plan);
     let an_view = f.app.get(&together).bearer(&f.an.token).send().await;
-    assert_eq!(
-        an_view.body["partner_label"], "CANARYNICK",
-        "{}",
-        an_view.text
-    );
+    assert_eq!(an_view.body["partner_label"], NICKNAME, "{}", an_view.text);
     let binh_view = f.app.get(&together).bearer(&f.binh.token).send().await;
     assert_eq!(binh_view.status, StatusCode::OK, "{}", binh_view.text);
     assert_eq!(
@@ -725,8 +1013,9 @@ async fn partner_nickname_is_written_and_read_by_its_author_only(pool: PgPool) {
         binh_view.text
     );
 
-    for (who, caller, admin) in [("Bình", &f.binh, false), ("Chi", &f.chi, true)] {
-        let seen = sweep_gets(&f, who, caller, admin).await;
+    for caller in [Caller::Partner, Caller::Admin] {
+        let (who, _) = f.caller(caller);
+        let seen = sweep_gets(&f, caller).await;
         for (path, body) in seen {
             let text = body.to_string().to_lowercase();
             assert!(!text.contains("canarynick"), "{who} GET {path}: {body}");
@@ -752,12 +1041,15 @@ async fn sweep_covers_at_least_the_known_get_paths(pool: PgPool) {
         "/api/v1/note-prompts",
         "/api/v1/admin/keywords",
         "/api/v1/admin/unrecognized-keywords",
+        // Plan 3.
         "/api/v1/places",
         "/api/v1/admin/places",
         "/api/v1/admin/places/{id}",
         "/api/v1/date-plans",
         "/api/v1/date-plans/{id}",
         "/api/v1/date-plans/{id}/suggestions",
+        // Documented, but skipped by the sweep (`is_websocket`).
+        "/api/v1/date-plans/{id}/ws",
         "/api/v1/areas",
     ] {
         assert!(gets.contains(path), "GET {path} not in OpenAPI: {gets:?}");
@@ -765,30 +1057,16 @@ async fn sweep_covers_at_least_the_known_get_paths(pool: PgPool) {
 }
 
 /// `GET /api/v1/date-plans/{id}/suggestions` by plan and caller (plan 3
-/// Task 6). The sweep above only fills in ids of An's private data, so it
-/// sees 404s; here Bình also asks about a together plan he may see.
+/// Task 6), with ids beyond the sweep's: an unknown id and a malformed one.
 #[sqlx::test]
 async fn suggestions_answer_by_plan_visibility(pool: PgPool) {
     let f = setup(pool).await;
-    let together = f
-        .app
-        .post("/api/v1/date-plans")
-        .bearer(&f.an.token)
-        .json(&json!({
-            "mode": "together",
-            "starts_at": "2026-12-14T12:00:00Z",
-            "outing_budget_vnd": 500000
-        }))
-        .send()
-        .await;
-    assert_eq!(together.status, StatusCode::CREATED, "{}", together.text);
-    let together = together.body["id"].as_str().expect("id").to_owned();
     let suggestions = |id: &str| format!("/api/v1/date-plans/{id}/suggestions");
 
     // Bình sees the together plan but has shared no location.
     let res = f
         .app
-        .get(&suggestions(&together))
+        .get(&suggestions(&f.together_plan))
         .bearer(&f.binh.token)
         .send()
         .await;
@@ -802,10 +1080,10 @@ async fn suggestions_answer_by_plan_visibility(pool: PgPool) {
     let unknown = uuid::Uuid::new_v4().to_string();
     for (who, caller, id) in [
         // An's surprise plan: as if it did not exist.
-        ("Bình", &f.binh, f.an_plan.as_str()),
+        ("Bình", &f.binh, f.surprise_plan.as_str()),
         // Chi is an admin outside the couple.
-        ("Chi", &f.chi, together.as_str()),
-        ("Chi", &f.chi, f.an_plan.as_str()),
+        ("Chi", &f.chi, f.together_plan.as_str()),
+        ("Chi", &f.chi, f.surprise_plan.as_str()),
         ("Bình", &f.binh, unknown.as_str()),
         ("Bình", &f.binh, "not-a-uuid"),
     ] {
@@ -817,6 +1095,146 @@ async fn suggestions_answer_by_plan_visibility(pool: PgPool) {
             "{who} GET {path}: {}",
             res.text
         );
-        assert_no_leak(who, &path, &res);
+        assert_no_leak(who, &format!("GET {path}"), &res, &f.surprise_plan);
     }
+}
+
+/// Where Bình says he is in `partner_suggestions_reveal_nothing_of_an`:
+/// about 14 km from An's location, and about 7 km from the midpoint
+/// (10.885, 106.49), inside the widened 10 km radius of spec §7.1.
+const BINH_LOCATION: (f64, f64) = (10.86, 106.55);
+
+/// The place Chi adds in `partner_suggestions_reveal_nothing_of_an`: about
+/// 2.2 km south of Bình and about 8.2 km from the midpoint (inside the
+/// widened 10 km radius). Its latitude and longitude are both more than
+/// 0.06 from An's, so even if they were returned, `is_an_coordinate` would
+/// not mistake them for hers.
+const NEAR_BINH_PLACE: (f64, f64) = (10.84, 106.55);
+
+/// The keys of a suggested place card, and nothing else. A copy of
+/// `CARD_KEYS` in `date_plan_suggestions.rs` (test files share no
+/// constants): no coordinates, score, distance or midpoint (P33).
+const CARD_KEYS: [&str; 10] = [
+    "address",
+    "category",
+    "district",
+    "id",
+    "name",
+    "photo_url",
+    "price_min_vnd",
+    "price_max_vnd",
+    "rating",
+    "tags",
+];
+
+/// Collects every key, at any depth, that names a coordinate, a distance
+/// or a midpoint.
+fn location_keys(value: &Value, pointer: &str, found: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                let here = format!("{pointer}/{key}");
+                let lower = key.to_lowercase();
+                if lower == "lat"
+                    || lower == "lng"
+                    || lower.starts_with("distance")
+                    || lower.starts_with("midpoint")
+                {
+                    found.push(here.clone());
+                }
+                location_keys(child, &here, found);
+            }
+        }
+        Value::Array(items) => {
+            for (i, child) in items.iter().enumerate() {
+                location_keys(child, &format!("{pointer}/{i}"), found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// A `200` from `/suggestions` (carried from plan 3 Task 6): Bình has shared
+/// a location for An's together plan and gets a non-empty list. Ranked
+/// around both locations, it must still reveal nothing of An: not her
+/// coordinates, the midpoint or any distance, nor any other probe.
+#[sqlx::test]
+async fn partner_suggestions_reveal_nothing_of_an(pool: PgPool) {
+    let f = setup(pool).await;
+    let place = f
+        .app
+        .post("/api/v1/admin/places")
+        .bearer(&f.chi.token)
+        .json(&json!({
+            "name": "Quán gần Bình",
+            "address": "1 Đường Gần",
+            "district": "Hóc Môn",
+            "lat": NEAR_BINH_PLACE.0,
+            "lng": NEAR_BINH_PLACE.1,
+            "price_min_vnd": 50000,
+            "price_max_vnd": 120000,
+            "rating": 4.3,
+            "category": "cafe",
+            "tags": [],
+            "opening_hours": []
+        }))
+        .send()
+        .await;
+    assert_eq!(place.status, StatusCode::CREATED, "{}", place.text);
+    let place = id_of(&place);
+
+    let location = f
+        .app
+        .put(&format!(
+            "/api/v1/date-plans/{}/my-location",
+            f.together_plan
+        ))
+        .bearer(&f.binh.token)
+        .json(&json!({ "lat": BINH_LOCATION.0, "lng": BINH_LOCATION.1 }))
+        .send()
+        .await;
+    assert_eq!(location.status, StatusCode::NO_CONTENT, "{}", location.text);
+
+    let path = format!("/api/v1/date-plans/{}/suggestions", f.together_plan);
+    let res = f.app.get(&path).bearer(&f.binh.token).send().await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    let items = res.body["items"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no items: {}", res.text));
+    assert!(
+        items.iter().any(|item| item["id"] == place.as_str()),
+        "the place near Bình is suggested: {}",
+        res.text
+    );
+    // Place cards only: no coordinates, distance or midpoint, which
+    // `assert_no_leak` alone would not catch (the midpoint is not An's
+    // location, and a distance is just a number).
+    for item in items {
+        let keys = item
+            .as_object()
+            .unwrap_or_else(|| panic!("an item is an object: {}", res.text));
+        for key in keys.keys() {
+            assert!(
+                CARD_KEYS.contains(&key.as_str()),
+                "unexpected key `{key}` in a suggestion: {}",
+                res.text
+            );
+        }
+    }
+    let mut found = Vec::new();
+    location_keys(&res.body, "", &mut found);
+    assert!(
+        found.is_empty(),
+        "location keys {found:?} in the suggestions: {}",
+        res.text
+    );
+    assert_no_leak("Bình", &format!("GET {path}"), &res, &f.surprise_plan);
+
+    // His view of the plan, now with both locations set, shows only flags.
+    let plan = format!("/api/v1/date-plans/{}", f.together_plan);
+    let res = f.app.get(&plan).bearer(&f.binh.token).send().await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    assert_eq!(res.body["my_location_set"], true, "{}", res.text);
+    assert_eq!(res.body["partner_location_set"], true, "{}", res.text);
+    assert_no_leak("Bình", &format!("GET {plan}"), &res, &f.surprise_plan);
 }
