@@ -419,3 +419,11 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Decision:** when unlinking wins the race against the partner's ♥, the ♥ answers 409 `plan_closed`, not 404 as the example column of P41 in plan 3 said. The P41 example now says so. The rule itself is unchanged; only the example was wrong.
 - **Rationale:** P31 keeps a cancelled together plan visible to both former partners as history, and every write to it answers 409 `plan_closed`; a 404 would mean the partner lost sight of the plan, which P31 does not allow. The Task 8 race test asserts exactly 409 `plan_closed`, and Task 16 (frontend) should handle that code on ♥.
 - **Source:** plan 3 Task 8 code review; owner's approval in chat on 2026-12-05 ("Yes, fix it").
+
+## #44 — Accept the duplicate crates that axum's `ws` feature pulls in (addendum to #37 P45)
+
+- **Date:** 2026-12-05
+- **Decision:** plan 3 Task 9 turns on axum's `ws` feature even though it adds 7 older duplicate crate lines next to the newer ones the project already uses: `digest` 0.10, `block-buffer` 0.10, `crypto-common` 0.1 and `cpufeatures` 0.2 (via `tungstenite` → `sha1`, for the WebSocket handshake key), and `rand` 0.9, `rand_core` 0.9 and `getrandom` 0.3 (via `tungstenite`, for frame masks). Verified on 2026-12-05 with `cargo tree -d -e normal --features axum/ws` against the tree without it. Task 9's check becomes "only these 7 extra duplicates, nothing else".
+- **Options considered:** accept the duplicates (chosen); another WebSocket crate instead of axum's built-in support (changes the approved stack §2.1 and adds a new crate); pin other crates to older versions to match (not possible: sqlx 0.9 needs the newer lines).
+- **Rationale:** axum 0.8.9 requires `tokio-tungstenite` ^0.29, so the duplicates cannot be avoided while keeping the approved stack. They cost a little build time and binary size; they cause no behaviour difference and remain covered by dependency audits.
+- **Source:** owner's choice in chat on 2026-12-05 ("Accept duplicates"), following Claude's recommendation.

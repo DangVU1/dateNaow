@@ -767,7 +767,7 @@ async fn events_carry_no_plan_data(pool: PgPool)                         // mọ
 ```
 
 - [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** `cargo add --dev tokio-tungstenite@=0.29.0`, kiểm tra `cargo tree -d` không có bản trùng. Viết code; thêm `ws` vào `ApiDoc` dưới dạng mô tả (OpenAPI không mô tả được WebSocket, chỉ ghi đường dẫn và mã đóng).
+- [ ] **Step 3:** `cargo add --dev tokio-tungstenite@=0.29.0`, kiểm tra `cargo tree -d`: chỉ được có thêm đúng 7 bản trùng đã chấp nhận ở #44 (`digest` 0.10, `block-buffer` 0.10, `crypto-common` 0.1, `cpufeatures` 0.2, `rand` 0.9, `rand_core` 0.9, `getrandom` 0.3), không có bản trùng nào khác. Viết code; thêm `ws` vào `ApiDoc` dưới dạng mô tả (OpenAPI không mô tả được WebSocket, chỉ ghi đường dẫn và mã đóng).
 - [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
 - [ ] **Step 5: Commit:** `feat(date-plans): notify plan changes over websocket`
 
