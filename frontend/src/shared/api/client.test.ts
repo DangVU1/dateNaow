@@ -454,3 +454,43 @@ test('a throwing listener does not skip others or replace the ApiError', async (
     consoleError.mockRestore();
   }
 });
+
+test('apiFetch sends FormData without a content type and retries once after 401', async () => {
+  setAccessToken('old');
+  const form = new FormData();
+  form.append('photo', new Blob(['png-bytes'], { type: 'image/png' }), 'a.png');
+  fetchMock
+    .mockResolvedValueOnce(errorResponse(401, 'unauthorized'))
+    .mockResolvedValueOnce(jsonResponse(200, authResponse('new')))
+    .mockResolvedValueOnce(jsonResponse(200, { id: 'place' }));
+
+  const result = await apiFetch<{ id: string }>('/admin/places/p1/photo', {
+    method: 'PUT',
+    formData: form,
+  });
+
+  expect(result).toEqual({ id: 'place' });
+  expect(calledUrls()).toEqual([
+    '/api/v1/admin/places/p1/photo',
+    '/api/v1/auth/refresh',
+    '/api/v1/admin/places/p1/photo',
+  ]);
+  for (const call of [0, 2]) {
+    const init = fetchMock.mock.calls[call]?.[1];
+    expect(init?.method).toBe('PUT');
+    // The same FormData is sent both times; the browser adds the boundary.
+    expect(init?.body).toBe(form);
+    expect(headersOf(call).has('Content-Type')).toBe(false);
+  }
+  expect(headersOf(0).get('Authorization')).toBe('Bearer old');
+  expect(headersOf(2).get('Authorization')).toBe('Bearer new');
+});
+
+test('apiFetch rejects json and formData together without sending', async () => {
+  const options = { json: { a: 1 }, formData: new FormData() };
+  await expect(
+    // @ts-expect-error -- the options type allows only one kind of body.
+    apiFetch('/x', options),
+  ).rejects.toThrow(TypeError);
+  expect(fetchMock).not.toHaveBeenCalled();
+});

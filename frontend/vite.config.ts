@@ -6,6 +6,8 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': { target: 'http://localhost:8080', ws: true },
+      // Place photos (plan 3 Task 3), served by the backend.
+      '/media': 'http://localhost:8080',
     },
   },
   test: {

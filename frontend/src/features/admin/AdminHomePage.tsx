@@ -12,6 +12,9 @@ export function AdminHomePage() {
           <li>
             <Link to="/admin/unrecognized-keywords">Từ khóa chưa nhận ra</Link>
           </li>
+          <li>
+            <Link to="/admin/places">Địa điểm</Link>
+          </li>
         </ul>
       </nav>
     </section>

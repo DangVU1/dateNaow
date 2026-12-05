@@ -54,6 +54,7 @@ const LINKED: LinkedCoupleDto = {
   // 01:30 on 28/11 in Vietnam, still 27/11 in UTC.
   linked_at: '2026-11-27T18:30:00Z',
   anniversary_on: null,
+  partner_nickname: null,
 };
 
 const UNLINK_QUESTION =
