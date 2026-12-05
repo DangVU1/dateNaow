@@ -4,6 +4,8 @@ use crate::modules::auth::application::services::attempt_limiter::{
     AttemptLimiter, DATE_PLAN_CHAT_ACTION, DATE_PLAN_CHAT_PER_USER, LimitKey,
 };
 use crate::modules::auth::domain::AttemptRepository;
+use crate::modules::couples::application::get_my_nickname_for_partner::GetMyNicknameForPartnerHandler;
+use crate::modules::couples::domain::CoupleRepository;
 use crate::modules::date_plans::application::update_plan::UpdatePlanCommand;
 use crate::modules::date_plans::application::validation;
 use crate::modules::date_plans::application::{
@@ -15,23 +17,26 @@ use crate::modules::places::domain::PlaceRepository;
 use crate::shared::clock::Clock;
 use crate::shared::error::FieldErrors;
 
-pub struct UpdatePlanHandler<R, P, A: AttemptRepository> {
+pub struct UpdatePlanHandler<R, P, A: AttemptRepository, C> {
     plans: R,
     details: PlanDetails<R, P>,
+    nicknames: Arc<GetMyNicknameForPartnerHandler<C>>,
     limiter: AttemptLimiter<A>,
     events: Arc<dyn PlanEvents>,
     clock: Arc<dyn Clock>,
 }
 
-impl<R, P, A> UpdatePlanHandler<R, P, A>
+impl<R, P, A, C> UpdatePlanHandler<R, P, A, C>
 where
     R: DatePlanRepository + Clone,
     P: PlaceRepository,
     A: AttemptRepository,
+    C: CoupleRepository,
 {
     pub fn new(
         plans: R,
         catalog: Arc<PlaceCatalog<P>>,
+        nicknames: Arc<GetMyNicknameForPartnerHandler<C>>,
         limiter: AttemptLimiter<A>,
         events: Arc<dyn PlanEvents>,
         clock: Arc<dyn Clock>,
@@ -39,6 +44,7 @@ where
         Self {
             details: PlanDetails::new(plans.clone(), catalog),
             plans,
+            nicknames,
             limiter,
             events,
             clock,
@@ -111,6 +117,8 @@ where
         if outcome.changed {
             self.events.changed(outcome.plan.id);
         }
-        self.details.build(outcome.plan, viewer, user_id).await
+        self.details
+            .build(outcome.plan, viewer, user_id, &self.nicknames)
+            .await
     }
 }

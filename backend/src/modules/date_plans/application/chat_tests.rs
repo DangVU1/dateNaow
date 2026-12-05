@@ -10,6 +10,11 @@ use chrono::Duration;
 use uuid::Uuid;
 
 use crate::modules::auth::application::services::attempt_limiter::AttemptLimiter;
+use crate::modules::couples::application::get_my_nickname_for_partner::GetMyNicknameForPartnerHandler;
+use crate::modules::couples::application::test_support::{
+    Call as CouplesCall, FakeCouples, bo_with_an,
+};
+use crate::modules::couples::domain::{CoupleView, PartnerNickname};
 use crate::modules::date_plans::application::add_item::{AddItemCommand, AddItemHandler};
 use crate::modules::date_plans::application::confirm_surprise::{
     ConfirmSurpriseCommand, ConfirmSurpriseHandler,
@@ -41,6 +46,7 @@ use crate::shared::error::FieldErrors;
 type Repo = Arc<FakeDatePlans>;
 type Places = Arc<FakePlaces>;
 type Attempts = Arc<FakeAttempts>;
+type Couples = Arc<FakeCouples>;
 
 /// The chat use cases on one fake repository, clock, attempt store and
 /// event sink.
@@ -48,13 +54,15 @@ struct Kit {
     repo: Repo,
     clock: Arc<FakeClock>,
     attempts: Attempts,
-    create: CreatePlanHandler<Repo, Places>,
-    get: GetPlanHandler<Repo, Places>,
+    /// The couples side of every plan detail (`partner_label`).
+    couples: Couples,
+    create: CreatePlanHandler<Repo, Places, Couples>,
+    get: GetPlanHandler<Repo, Places, Couples>,
     add: AddItemHandler<Repo, Places, Attempts>,
     propose: ProposePickHandler<Repo, Attempts>,
-    respond: RespondPickHandler<Repo, Places>,
+    respond: RespondPickHandler<Repo, Places, Couples>,
     withdraw: WithdrawPickHandler<Repo>,
-    confirm: ConfirmSurpriseHandler<Repo, Places, Attempts>,
+    confirm: ConfirmSurpriseHandler<Repo, Places, Attempts, Couples>,
 }
 
 fn kit_with(repo: Repo, events: Arc<dyn PlanEvents>) -> Kit {
@@ -62,9 +70,16 @@ fn kit_with(repo: Repo, events: Arc<dyn PlanEvents>) -> Kit {
     let attempts = FakeAttempts::new();
     let catalog = Arc::new(PlaceCatalog::new(FakePlaces::new()));
     let limiter = || AttemptLimiter::new(attempts.clone(), clock.clone());
+    let couples = FakeCouples::new();
+    let nicknames = Arc::new(GetMyNicknameForPartnerHandler::new(couples.clone()));
     Kit {
-        create: CreatePlanHandler::new(repo.clone(), catalog.clone(), clock.clone()),
-        get: GetPlanHandler::new(repo.clone(), catalog.clone()),
+        create: CreatePlanHandler::new(
+            repo.clone(),
+            catalog.clone(),
+            nicknames.clone(),
+            clock.clone(),
+        ),
+        get: GetPlanHandler::new(repo.clone(), catalog.clone(), nicknames.clone()),
         add: AddItemHandler::new(
             repo.clone(),
             catalog.clone(),
@@ -76,6 +91,7 @@ fn kit_with(repo: Repo, events: Arc<dyn PlanEvents>) -> Kit {
         respond: RespondPickHandler::new(
             repo.clone(),
             catalog.clone(),
+            nicknames.clone(),
             events.clone(),
             clock.clone(),
         ),
@@ -83,6 +99,7 @@ fn kit_with(repo: Repo, events: Arc<dyn PlanEvents>) -> Kit {
         confirm: ConfirmSurpriseHandler::new(
             repo.clone(),
             catalog,
+            nicknames,
             limiter(),
             events,
             clock.clone(),
@@ -90,6 +107,7 @@ fn kit_with(repo: Repo, events: Arc<dyn PlanEvents>) -> Kit {
         repo,
         clock,
         attempts,
+        couples,
     }
 }
 
@@ -275,6 +293,62 @@ async fn accept_sets_confirmed_item_and_adds_system_item() {
         .await
         .expect_err("answered");
     assert!(matches!(err, DatePlansError::NotFound), "{err:?}");
+}
+
+#[tokio::test]
+async fn answer_and_confirm_carry_the_viewers_partner_label() {
+    let (k, _) = kit();
+    let couple_id = k.repo.link(AN, BINH);
+    // Bình's own nickname for An (the fake answers for its one viewer).
+    k.couples.set_couple(Some(CoupleView {
+        couple_id,
+        partner_nickname: PartnerNickname::parse("Mèo").expect("valid"),
+        ..bo_with_an()
+    }));
+    let create = |mode: &str| {
+        k.create.execute(CreatePlanCommand {
+            actor: user(AN),
+            mode: mode.to_owned(),
+            starts_at: t0() + Duration::days(3),
+            outing_budget_vnd: 500_000,
+            gift_budget_vnd: None,
+            partner_area: None,
+        })
+    };
+    let plan = create("together").await.expect("together");
+    let card = k.card(user(AN), plan.id, "Quán An").await;
+    let proposed = k
+        .propose
+        .execute(pick(user(AN), plan.id, card))
+        .await
+        .expect("propose");
+    let accepted = k
+        .respond
+        .execute(answer(user(BINH), plan.id, proposed.id, true))
+        .await
+        .expect("accept");
+    assert_eq!(accepted.partner_label.as_deref(), Some("Mèo"));
+    assert_eq!(
+        k.couples.calls().last(),
+        Some(&CouplesCall::NicknameForPartner(BINH, couple_id))
+    );
+
+    // Confirming a surprise place: no label, and couples is never asked.
+    let surprise = create("surprise").await.expect("surprise");
+    let asked = k.couples.calls().len();
+    let confirmed = k
+        .confirm
+        .execute(ConfirmSurpriseCommand {
+            actor: user(AN),
+            plan_id: surprise.id,
+            place_id: None,
+            custom_name: Some("Quán bất ngờ".to_owned()),
+            custom_address: Some("1 Pasteur".to_owned()),
+        })
+        .await
+        .expect("confirm");
+    assert_eq!(confirmed.partner_label, None);
+    assert_eq!(k.couples.calls().len(), asked);
 }
 
 #[tokio::test]

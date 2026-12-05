@@ -11,7 +11,7 @@ use crate::modules::auth::domain::{AttemptRepoError, AttemptRepository};
 use crate::modules::couples::application::DatePlanEvents;
 use crate::modules::couples::domain::{
     CoupleRepoError, CoupleRepository, CoupleView, InviteCode, NotePromptKind, OpenInvite,
-    RedeemError,
+    PartnerNickname, RedeemError,
 };
 use crate::modules::users::domain::Email;
 use crate::shared::actor::{Actor, Role};
@@ -53,6 +53,7 @@ pub fn an_with_bo() -> CoupleView {
         partner_email: Email::parse("bo@example.com").expect("valid email"),
         linked_at: t0(),
         anniversary_on: None,
+        partner_nickname: None,
     }
 }
 
@@ -73,6 +74,10 @@ pub enum Call {
     ReplaceInvite(Uuid),
     Redeem(Uuid),
     SetAnniversary(Uuid, Option<NaiveDate>),
+    /// The cleaned nickname that reached storage.
+    SetPartnerNickname(Uuid, Option<String>),
+    /// `(user_id, couple_id)`.
+    NicknameForPartner(Uuid, Uuid),
     Unlink(Uuid),
     ListPrompts(Uuid),
     DeletePrompt(Uuid, NotePromptKind),
@@ -106,6 +111,11 @@ impl FakeCouples {
         let fake = Self::default();
         *fake.couple.lock().expect("couple mutex") = Some(view);
         Arc::new(fake)
+    }
+
+    /// Replaces the couple the fake returns (`None`: single).
+    pub fn set_couple(&self, view: Option<CoupleView>) {
+        *self.couple.lock().expect("couple mutex") = view;
     }
 
     pub fn set_invite(&self, invite: OpenInvite) {
@@ -237,6 +247,36 @@ impl CoupleRepository for Arc<FakeCouples> {
             view.anniversary_on = anniversary_on;
             view.clone()
         }))
+    }
+
+    async fn set_partner_nickname(
+        &self,
+        user_id: Uuid,
+        nickname: Option<&PartnerNickname>,
+    ) -> Result<Option<CoupleView>, CoupleRepoError> {
+        self.log(Call::SetPartnerNickname(
+            user_id,
+            nickname.map(|n| n.as_str().to_owned()),
+        ));
+        let mut couple = self.couple.lock().expect("couple mutex");
+        Ok(couple.as_mut().map(|view| {
+            view.partner_nickname = nickname.cloned();
+            view.clone()
+        }))
+    }
+
+    /// The nickname of the couple this fake holds, when `couple_id` is that
+    /// couple's id: the fake has a single active couple and no history.
+    async fn nickname_for_partner(
+        &self,
+        user_id: Uuid,
+        couple_id: Uuid,
+    ) -> Result<Option<PartnerNickname>, CoupleRepoError> {
+        self.log(Call::NicknameForPartner(user_id, couple_id));
+        Ok(self
+            .couple()
+            .filter(|view| view.couple_id == couple_id)
+            .and_then(|view| view.partner_nickname))
     }
 
     async fn unlink(

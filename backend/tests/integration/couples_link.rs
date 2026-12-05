@@ -852,7 +852,13 @@ fn keys(value: &Value) -> Vec<&str> {
 fn assert_linked_with(res: &TestResponse, partner_email: &str) {
     assert_eq!(
         keys(&res.body),
-        ["anniversary_on", "linked_at", "partner_email", "status"],
+        [
+            "anniversary_on",
+            "linked_at",
+            "partner_email",
+            "partner_nickname",
+            "status"
+        ],
         "{}",
         res.text
     );
@@ -1256,7 +1262,13 @@ async fn couple_response_never_contains_gender(pool: PgPool) {
         assert!(!res.text.contains(partner_gender), "{}", res.text);
         assert_eq!(
             keys(&res.body),
-            ["anniversary_on", "linked_at", "partner_email", "status"]
+            [
+                "anniversary_on",
+                "linked_at",
+                "partner_email",
+                "partner_nickname",
+                "status"
+            ]
         );
     }
 }
@@ -1307,6 +1319,7 @@ async fn openapi_documents_couples(pool: PgPool) {
         (COUPLE, "get"),
         (COUPLE, "patch"),
         (COUPLE, "delete"),
+        ("/api/v1/couple/partner-nickname", "put"),
         (INVITES, "post"),
         (REDEEM, "post"),
     ] {
@@ -1319,7 +1332,11 @@ async fn openapi_documents_couples(pool: PgPool) {
     let variants = res.body["components"]["schemas"]["CoupleResponse"]["oneOf"]
         .as_array()
         .expect("CoupleResponse is a oneOf");
-    for (status, field) in [("single", "invite"), ("linked", "anniversary_on")] {
+    for (status, field) in [
+        ("single", "invite"),
+        ("linked", "anniversary_on"),
+        ("linked", "partner_nickname"),
+    ] {
         let variant = variants
             .iter()
             .find(|v| v["properties"]["status"]["enum"] == json!([status]))
@@ -1336,6 +1353,7 @@ async fn openapi_documents_couples(pool: PgPool) {
         "InviteResponse",
         "RedeemRequest",
         "UpdateCoupleRequest",
+        "SetPartnerNicknameRequest",
     ] {
         assert!(
             res.body["components"]["schemas"][schema].is_object(),

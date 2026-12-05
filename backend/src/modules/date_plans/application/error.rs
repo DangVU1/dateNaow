@@ -3,6 +3,7 @@
 use std::fmt;
 
 use crate::modules::auth::application::AuthError;
+use crate::modules::couples::application::CouplesError;
 use crate::modules::date_plans::domain::DatePlanRepoError;
 use crate::modules::partner_notes::application::PartnerNotesError;
 use crate::modules::places::application::PlacesError;
@@ -157,6 +158,23 @@ impl From<PartnerNotesError> for DatePlansError {
             | PartnerNotesError::NotFound
             | PartnerNotesError::LimitReached
             | PartnerNotesError::Internal(_) => Self::internal(error),
+        }
+    }
+}
+
+impl From<CouplesError> for DatePlansError {
+    /// Date plans only read the viewer's own nickname for the partner
+    /// through `GetMyNicknameForPartnerHandler`, which fails only on storage
+    /// errors; any error from it is internal here. `CouplesError`'s `Debug`
+    /// prints only the `Display` chain.
+    fn from(error: CouplesError) -> Self {
+        match error {
+            CouplesError::Validation(_)
+            | CouplesError::AlreadyLinked
+            | CouplesError::NotLinked
+            | CouplesError::NoPendingPrompt
+            | CouplesError::RateLimited { .. }
+            | CouplesError::Internal(_) => Self::internal(error),
         }
     }
 }

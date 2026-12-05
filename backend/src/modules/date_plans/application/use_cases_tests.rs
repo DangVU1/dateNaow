@@ -9,6 +9,11 @@ use chrono::{DateTime, Duration, Utc};
 use uuid::Uuid;
 
 use crate::modules::auth::application::services::attempt_limiter::AttemptLimiter;
+use crate::modules::couples::application::get_my_nickname_for_partner::GetMyNicknameForPartnerHandler;
+use crate::modules::couples::application::test_support::{
+    Call as CouplesCall, FakeCouples, an_with_bo,
+};
+use crate::modules::couples::domain::{CoupleView, PartnerNickname};
 use crate::modules::date_plans::application::cancel_plan::{CancelPlanCommand, CancelPlanHandler};
 use crate::modules::date_plans::application::create_plan::{CreatePlanCommand, CreatePlanHandler};
 use crate::modules::date_plans::application::get_plan::{GetPlanHandler, GetPlanQuery};
@@ -34,6 +39,7 @@ use crate::shared::error::FieldErrors;
 
 type Repo = Arc<FakeDatePlans>;
 type Places = Arc<FakePlaces>;
+type Couples = Arc<FakeCouples>;
 
 /// Every use case on one fake repository, clock, attempt store and event
 /// recorder.
@@ -42,10 +48,13 @@ struct Kit {
     clock: Arc<FakeClock>,
     attempts: Arc<FakeAttempts>,
     events: Arc<RecordingPlanEvents>,
-    create: CreatePlanHandler<Repo, Places>,
+    /// The couples side of every plan detail: the viewer's nickname for
+    /// the partner (`partner_label`).
+    couples: Couples,
+    create: CreatePlanHandler<Repo, Places, Couples>,
     list: ListPlansHandler<Repo, Places>,
-    get: GetPlanHandler<Repo, Places>,
-    update: UpdatePlanHandler<Repo, Places, Arc<FakeAttempts>>,
+    get: GetPlanHandler<Repo, Places, Couples>,
+    update: UpdatePlanHandler<Repo, Places, Arc<FakeAttempts>, Couples>,
     cancel: CancelPlanHandler<Repo>,
     gift: SetGiftBudgetHandler<Repo>,
     location: SetLocationHandler<Repo, Arc<FakeAttempts>>,
@@ -56,15 +65,23 @@ fn kit() -> Kit {
     let clock = FakeClock::at(t0());
     let attempts = FakeAttempts::new();
     let events = RecordingPlanEvents::new();
+    let couples = FakeCouples::new();
+    let nicknames = Arc::new(GetMyNicknameForPartnerHandler::new(couples.clone()));
     let catalog = Arc::new(PlaceCatalog::new(FakePlaces::new()));
     let limiter = || AttemptLimiter::new(attempts.clone(), clock.clone());
     Kit {
-        create: CreatePlanHandler::new(repo.clone(), catalog.clone(), clock.clone()),
+        create: CreatePlanHandler::new(
+            repo.clone(),
+            catalog.clone(),
+            nicknames.clone(),
+            clock.clone(),
+        ),
         list: ListPlansHandler::new(repo.clone(), catalog.clone(), clock.clone()),
-        get: GetPlanHandler::new(repo.clone(), catalog.clone()),
+        get: GetPlanHandler::new(repo.clone(), catalog.clone(), nicknames.clone()),
         update: UpdatePlanHandler::new(
             repo.clone(),
             catalog,
+            nicknames,
             limiter(),
             events.clone(),
             clock.clone(),
@@ -76,6 +93,7 @@ fn kit() -> Kit {
         clock,
         attempts,
         events,
+        couples,
     }
 }
 
@@ -299,6 +317,93 @@ async fn partner_area_only_for_surprise_and_must_be_known() {
         .await
         .expect_err("together has no area");
     assert!(matches!(err, DatePlansError::WrongMode), "{err:?}");
+}
+
+// --------------------------------------------------------- partner label
+
+/// An's couples view of the couple `couple_id`, with her nickname for Bình.
+fn an_names_binh(couple_id: Uuid, nickname: &str) -> Option<CoupleView> {
+    Some(CoupleView {
+        couple_id,
+        partner_nickname: PartnerNickname::parse(nickname).expect("valid"),
+        ..an_with_bo()
+    })
+}
+
+#[tokio::test]
+async fn every_plan_detail_shows_the_viewers_nickname_on_a_together_plan() {
+    let k = kit();
+    let couple_id = k.repo.link(AN, BINH);
+    k.couples.set_couple(an_names_binh(couple_id, "Gấu"));
+    let together = k
+        .create
+        .execute(create(user(AN), "together", Duration::days(3)))
+        .await
+        .expect("together");
+    assert_eq!(together.partner_label.as_deref(), Some("Gấu"), "create");
+
+    let read = k
+        .get
+        .execute(GetPlanQuery {
+            actor: user(AN),
+            plan_id: together.id,
+        })
+        .await
+        .expect("get");
+    assert_eq!(read.partner_label.as_deref(), Some("Gấu"), "get");
+
+    let updated = k
+        .update
+        .execute(budget(user(AN), together.id, 600_000))
+        .await
+        .expect("update");
+    assert_eq!(updated.partner_label.as_deref(), Some("Gấu"), "update");
+    // Each time asked for the viewer, in the plan's own couple.
+    assert_eq!(
+        k.couples.calls(),
+        vec![CouplesCall::NicknameForPartner(AN, couple_id); 3]
+    );
+}
+
+#[tokio::test]
+async fn no_partner_label_on_surprise_or_earlier_couple_plans() {
+    let k = kit();
+    let old_couple = k.repo.link(AN, BINH);
+    k.couples.set_couple(an_names_binh(old_couple, "Gấu"));
+    // A surprise plan never asks couples at all, not even on create.
+    let surprise = k
+        .create
+        .execute(create(user(AN), "surprise", Duration::days(3)))
+        .await
+        .expect("surprise");
+    assert_eq!(surprise.partner_label, None);
+    assert!(k.couples.calls().is_empty(), "{:?}", k.couples.calls());
+    let old_plan = k
+        .create
+        .execute(create(user(AN), "together", Duration::days(3)))
+        .await
+        .expect("together");
+    assert_eq!(old_plan.partner_label.as_deref(), Some("Gấu"));
+
+    k.repo.unlink(old_couple);
+    let new_couple = k.repo.link(AN, BINH);
+    k.couples.set_couple(an_names_binh(new_couple, "Gấu mới"));
+    let get = |plan_id| {
+        k.get.execute(GetPlanQuery {
+            actor: user(AN),
+            plan_id,
+        })
+    };
+    let read = get(surprise.id).await.expect("surprise");
+    assert_eq!(read.partner_label, None);
+    // A plan of the earlier couple: the new couple's nickname is not shown.
+    let read = get(old_plan.id).await.expect("history");
+    assert_eq!(read.partner_label, None);
+    assert_eq!(
+        k.couples.calls(),
+        vec![CouplesCall::NicknameForPartner(AN, old_couple); 2],
+        "only the together plan asked, both times for its own couple"
+    );
 }
 
 // ------------------------------------------------------------ visibility

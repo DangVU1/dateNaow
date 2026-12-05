@@ -6,7 +6,9 @@
 //! - locations are flags only, never coordinates or areas (P33);
 //! - the partner area of a surprise plan is shown to its creator only (the
 //!   only person who sees a surprise plan);
-//! - people are `Me` / `Partner`, never user ids.
+//! - people are `Me` / `Partner`, never user ids;
+//! - `partner_label` is the viewer's own nickname for the partner, on a
+//!   together plan of a couple the viewer is still in (DECISIONS #34).
 
 use std::collections::HashMap;
 use std::fmt;
@@ -15,6 +17,8 @@ use std::sync::Arc;
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+use crate::modules::couples::application::get_my_nickname_for_partner::GetMyNicknameForPartnerHandler;
+use crate::modules::couples::domain::CoupleRepository;
 use crate::modules::date_plans::application::DatePlansError;
 use crate::modules::date_plans::domain::{
     CancelReason, ChatItem, CustomPlace, DatePlan, DatePlanRepository, ItemContent, Mode, Pick,
@@ -114,6 +118,9 @@ pub struct PlanDetail {
     pub cancel_reason: Option<CancelReason>,
     /// The viewer's own gift budget (P32).
     pub my_gift_budget_vnd: Option<i64>,
+    /// The viewer's own private nickname for the partner (DECISIONS #34):
+    /// together plans of the viewer's current couple only, else `None`.
+    pub partner_label: Option<String>,
     /// Surprise plans only (whose only viewer is the creator).
     pub partner_area: Option<String>,
     pub my_location_set: bool,
@@ -149,12 +156,23 @@ impl<R: DatePlanRepository, P: PlaceRepository> PlanDetails<R, P> {
 
     /// The detail of `plan` for `viewer_id`, who may see it as `viewer`
     /// (checked by the caller).
-    pub async fn build(
+    ///
+    /// Every use case that answers with a plan builds it here, so each of
+    /// them carries the same `partner_label`. It is read through `couples`
+    /// (`nicknames`, P44: no new trait between modules) for the plan's own
+    /// couple, so a plan of an earlier couple shows none; a surprise plan,
+    /// or one without a couple, never asks.
+    pub async fn build<C: CoupleRepository>(
         &self,
         plan: DatePlan,
         viewer: Viewer,
         viewer_id: Uuid,
+        nicknames: &GetMyNicknameForPartnerHandler<C>,
     ) -> Result<PlanDetail, DatePlansError> {
+        let partner_label = match plan.couple_id.filter(|_| plan.mode == Mode::Together) {
+            Some(couple_id) => nicknames.execute(viewer_id, couple_id).await?,
+            None => None,
+        };
         let my_gift = self.plans.my_gift_budget(plan.id, viewer_id).await?;
         let flags = self.plans.location_flags(plan.id, viewer_id).await?;
         // The pending pick is read before the items: a pick's item always
@@ -175,6 +193,7 @@ impl<R: DatePlanRepository, P: PlaceRepository> PlanDetails<R, P> {
             status: plan.status,
             cancel_reason: plan.cancel_reason,
             my_gift_budget_vnd: my_gift.map(|budget| budget.vnd()),
+            partner_label,
             partner_area: plan.partner_area.filter(|_| creator_of_surprise),
             my_location_set: flags.mine,
             partner_location_set: (plan.mode == Mode::Together).then_some(flags.partner),

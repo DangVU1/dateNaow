@@ -34,7 +34,7 @@ use uuid::Uuid;
 
 use crate::modules::couples::domain::{
     CoupleRepoError, CoupleRepository, CoupleView, InviteCode, NotePromptKind, OpenInvite,
-    RedeemError,
+    PartnerNickname, RedeemError,
 };
 use crate::modules::users::domain::Email;
 use crate::modules::{date_plans, partner_notes, wishes};
@@ -64,6 +64,8 @@ struct CoupleRow {
     partner_email: String,
     linked_at: DateTime<Utc>,
     anniversary_on: Option<NaiveDate>,
+    /// The viewer's own nickname for the partner (`me.partner_nickname`).
+    partner_nickname: Option<String>,
 }
 
 impl TryFrom<CoupleRow> for CoupleView {
@@ -76,6 +78,7 @@ impl TryFrom<CoupleRow> for CoupleView {
             partner_email: Email::parse(&row.partner_email).map_err(corrupt)?,
             linked_at: row.linked_at,
             anniversary_on: row.anniversary_on,
+            partner_nickname: row.partner_nickname.map(PartnerNickname::from_stored),
         })
     }
 }
@@ -96,7 +99,8 @@ impl TryFrom<InviteRow> for OpenInvite {
     }
 }
 
-/// The active couple of `user_id` as that user sees it.
+/// The active couple of `user_id` as that user sees it. The nickname is the
+/// one in the user's own row (`me`), never the partner's (DECISIONS #34).
 async fn active_couple_on(
     conn: &mut PgConnection,
     user_id: Uuid,
@@ -104,7 +108,7 @@ async fn active_couple_on(
     sqlx::query_as!(
         CoupleRow,
         r#"SELECT c.id AS couple_id, p.user_id AS partner_id, u.email AS partner_email,
-                  c.linked_at, c.anniversary_on
+                  c.linked_at, c.anniversary_on, me.partner_nickname
            FROM couple_members me
            JOIN couples c ON c.id = me.couple_id
            JOIN couple_members p ON p.couple_id = me.couple_id AND p.user_id <> me.user_id
@@ -397,6 +401,51 @@ impl CoupleRepository for PgCoupleRepository {
         Ok(view)
     }
 
+    async fn set_partner_nickname(
+        &self,
+        user_id: Uuid,
+        nickname: Option<&PartnerNickname>,
+    ) -> Result<Option<CoupleView>, CoupleRepoError> {
+        let mut tx = self.pool.begin().await.map_err(database)?;
+        // Only the caller's own active row. Locks just that `couple_members`
+        // row and no `users` row, so the lock order is kept; a concurrent
+        // unlink either waits for this commit (and then clears the nickname)
+        // or commits first, and then no active row is left here (`None`).
+        let updated = sqlx::query!(
+            r#"UPDATE couple_members SET partner_nickname = $2
+               WHERE user_id = $1 AND left_at IS NULL"#,
+            user_id,
+            nickname.map(PartnerNickname::as_str),
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(database)?;
+        if updated.rows_affected() == 0 {
+            return Ok(None);
+        }
+        let view = active_couple_on(&mut tx, user_id).await?;
+        tx.commit().await.map_err(database)?;
+        Ok(view)
+    }
+
+    async fn nickname_for_partner(
+        &self,
+        user_id: Uuid,
+        couple_id: Uuid,
+    ) -> Result<Option<PartnerNickname>, CoupleRepoError> {
+        let stored = sqlx::query_scalar!(
+            r#"SELECT partner_nickname FROM couple_members
+               WHERE couple_id = $1 AND user_id = $2 AND left_at IS NULL"#,
+            couple_id,
+            user_id,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(database)?
+        .flatten();
+        Ok(stored.map(PartnerNickname::from_stored))
+    }
+
     async fn unlink(
         &self,
         user_id: Uuid,
@@ -428,8 +477,10 @@ impl CoupleRepository for PgCoupleRepository {
         if ended.rows_affected() == 0 {
             return Ok(None);
         }
+        // The rows are kept as history; the private nicknames are not
+        // (DECISIONS #34: they disappear on unlinking).
         let members = sqlx::query_scalar!(
-            r#"UPDATE couple_members SET left_at = $2
+            r#"UPDATE couple_members SET left_at = $2, partner_nickname = NULL
                WHERE couple_id = $1 AND left_at IS NULL
                RETURNING user_id"#,
             couple_id,

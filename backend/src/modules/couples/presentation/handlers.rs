@@ -17,7 +17,7 @@ use crate::modules::couples::application::unlink::UnlinkCommand;
 use crate::modules::couples::domain::NotePromptKind;
 use crate::modules::couples::presentation::dto::{
     AnswerNotePromptRequest, CoupleResponse, InviteResponse, NotePromptsResponse, RedeemRequest,
-    UpdateCoupleRequest,
+    SetPartnerNicknameRequest, UpdateCoupleRequest,
 };
 use crate::shared::client_ip::ClientIp;
 use crate::shared::error::{ApiError, ErrorResponse};
@@ -129,6 +129,30 @@ pub async fn update_couple(
 ) -> Result<Json<CoupleResponse>, ApiError> {
     let command = request.into_command(actor)?;
     let view = state.couples.update_anniversary.execute(command).await?;
+    Ok(Json(view.into()))
+}
+
+#[utoipa::path(
+    put,
+    path = "/api/v1/couple/partner-nickname",
+    tag = "couples",
+    security(("bearer_auth" = [])),
+    request_body = SetPartnerNicknameRequest,
+    responses(
+        (status = 200, description = "The caller's own nickname for the partner set (or cleared with `null`, `\"\"` or blanks); same shape as `GET /api/v1/couple` with `status: linked`. Only the caller ever sees it", body = CoupleResponse),
+        (status = 400, description = "`invalid_json`: malformed JSON, non-string `nickname` or unknown field", body = ErrorResponse),
+        (status = 401, description = "`unauthorized`", body = ErrorResponse),
+        (status = 404, description = "`not_found`: the user is not in a couple", body = ErrorResponse),
+        (status = 422, description = "`nickname`: `required` when missing, `too_long` when over 30 characters after cleaning", body = ErrorResponse),
+    )
+)]
+pub async fn set_partner_nickname(
+    State(state): State<AppState>,
+    CurrentUser(actor): CurrentUser,
+    ValidatedJson(request): ValidatedJson<SetPartnerNicknameRequest>,
+) -> Result<Json<CoupleResponse>, ApiError> {
+    let command = request.into_command(actor)?;
+    let view = state.couples.set_partner_nickname.execute(command).await?;
     Ok(Json(view.into()))
 }
 

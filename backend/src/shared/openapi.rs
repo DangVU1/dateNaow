@@ -12,7 +12,7 @@ use crate::modules::auth::presentation::dto::{
 use crate::modules::auth::presentation::handlers as auth;
 use crate::modules::couples::presentation::dto::{
     AnswerNotePromptRequest, CoupleResponse, InviteResponse, NotePromptKindResponse,
-    NotePromptsResponse, RedeemRequest, UpdateCoupleRequest,
+    NotePromptsResponse, RedeemRequest, SetPartnerNicknameRequest, UpdateCoupleRequest,
 };
 use crate::modules::couples::presentation::handlers as couples;
 use crate::modules::date_plans::presentation::dto::{
@@ -72,6 +72,7 @@ use crate::shared::health;
         couples::create_invite,
         couples::redeem_invite,
         couples::update_couple,
+        couples::set_partner_nickname,
         couples::unlink,
         couples::list_note_prompts,
         couples::answer_note_prompt,
@@ -128,6 +129,7 @@ use crate::shared::health;
         InviteResponse,
         RedeemRequest,
         UpdateCoupleRequest,
+        SetPartnerNicknameRequest,
         NotePromptsResponse,
         NotePromptKindResponse,
         AnswerNotePromptRequest,

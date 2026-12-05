@@ -5,7 +5,8 @@
 //! partner) and Chi (an admin outside the couple) call every `GET`, and every
 //! `POST`/`PUT`/`PATCH`/`DELETE` that takes a path parameter, and must never
 //! see or change An's notes, partner birthday, wishes, gender or surprise
-//! date plan (plan 3 Task 5: Bình gets 404 for it, like for any unknown id).
+//! date plan (plan 3 Task 5: Bình gets 404 for it, like for any unknown id),
+//! nor An's private nickname for Bình (plan 3 Task 10).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -665,6 +666,72 @@ async fn partner_and_admin_cannot_modify_private_data_by_id(pool: PgPool) {
         together_after.body["pending_pick"]["id"],
         f.pick_id.as_str()
     );
+}
+
+async fn put_partner_nickname(f: &Fixture, caller: &User, nickname: &str) -> TestResponse {
+    f.app
+        .put("/api/v1/couple/partner-nickname")
+        .bearer(&caller.token)
+        .json(&json!({ "nickname": nickname }))
+        .send()
+        .await
+}
+
+/// `PUT /api/v1/couple/partner-nickname` (plan 3 Task 10) has no path
+/// parameter, so the write sweep above never calls it: it always acts on
+/// the caller's own `couple_members` row. Chi, outside any couple, gets 404;
+/// Bình's call changes only his own nickname. An's nickname for Bình never
+/// reaches Bình or Chi, through any `GET` or on the together plan.
+#[sqlx::test]
+async fn partner_nickname_is_written_and_read_by_its_author_only(pool: PgPool) {
+    let f = setup(pool).await;
+    let set = put_partner_nickname(&f, &f.an, "CANARYNICK").await;
+    assert_eq!(set.status, StatusCode::OK, "{}", set.text);
+    assert_eq!(set.body["partner_nickname"], "CANARYNICK", "{}", set.text);
+
+    let chi = put_partner_nickname(&f, &f.chi, "Chi đặt thử").await;
+    assert_eq!(chi.status, StatusCode::NOT_FOUND, "{}", chi.text);
+    assert_eq!(chi.body["error"]["code"], "not_found", "{}", chi.text);
+
+    let binh = put_partner_nickname(&f, &f.binh, "Bình đặt thử").await;
+    assert_eq!(binh.status, StatusCode::OK, "{}", binh.text);
+    assert_eq!(
+        binh.body["partner_nickname"], "Bình đặt thử",
+        "{}",
+        binh.text
+    );
+    assert!(
+        !binh.text.to_lowercase().contains("canarynick"),
+        "{}",
+        binh.text
+    );
+
+    let an = f.app.get("/api/v1/couple").bearer(&f.an.token).send().await;
+    assert_eq!(an.body["partner_nickname"], "CANARYNICK", "{}", an.text);
+
+    let (together, _, _) = together_pick(&f).await;
+    let together = format!("/api/v1/date-plans/{together}");
+    let an_view = f.app.get(&together).bearer(&f.an.token).send().await;
+    assert_eq!(
+        an_view.body["partner_label"], "CANARYNICK",
+        "{}",
+        an_view.text
+    );
+    let binh_view = f.app.get(&together).bearer(&f.binh.token).send().await;
+    assert_eq!(binh_view.status, StatusCode::OK, "{}", binh_view.text);
+    assert_eq!(
+        binh_view.body["partner_label"], "Bình đặt thử",
+        "{}",
+        binh_view.text
+    );
+
+    for (who, caller, admin) in [("Bình", &f.binh, false), ("Chi", &f.chi, true)] {
+        let seen = sweep_gets(&f, who, caller, admin).await;
+        for (path, body) in seen {
+            let text = body.to_string().to_lowercase();
+            assert!(!text.contains("canarynick"), "{who} GET {path}: {body}");
+        }
+    }
 }
 
 #[sqlx::test]

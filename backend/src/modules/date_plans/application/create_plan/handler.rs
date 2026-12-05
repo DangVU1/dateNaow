@@ -1,5 +1,7 @@
 use std::sync::Arc;
 
+use crate::modules::couples::application::get_my_nickname_for_partner::GetMyNicknameForPartnerHandler;
+use crate::modules::couples::domain::CoupleRepository;
 use crate::modules::date_plans::application::create_plan::CreatePlanCommand;
 use crate::modules::date_plans::application::validation::{self, NOT_ALLOWED};
 use crate::modules::date_plans::application::{DatePlansError, PlanDetail, PlanDetails};
@@ -9,21 +11,32 @@ use crate::modules::places::domain::PlaceRepository;
 use crate::shared::clock::Clock;
 use crate::shared::error::FieldErrors;
 
-pub struct CreatePlanHandler<R, P> {
+/// Generic over the date plan (`R`), place (`P`) and couple (`C`)
+/// repositories; `C` is behind the viewer's nickname for the partner
+/// (`PlanDetail.partner_label`).
+pub struct CreatePlanHandler<R, P, C> {
     plans: R,
     details: PlanDetails<R, P>,
+    nicknames: Arc<GetMyNicknameForPartnerHandler<C>>,
     clock: Arc<dyn Clock>,
 }
 
-impl<R, P> CreatePlanHandler<R, P>
+impl<R, P, C> CreatePlanHandler<R, P, C>
 where
     R: DatePlanRepository + Clone,
     P: PlaceRepository,
+    C: CoupleRepository,
 {
-    pub fn new(plans: R, catalog: Arc<PlaceCatalog<P>>, clock: Arc<dyn Clock>) -> Self {
+    pub fn new(
+        plans: R,
+        catalog: Arc<PlaceCatalog<P>>,
+        nicknames: Arc<GetMyNicknameForPartnerHandler<C>>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         Self {
             details: PlanDetails::new(plans.clone(), catalog),
             plans,
+            nicknames,
             clock,
         }
     }
@@ -78,6 +91,8 @@ where
                 now,
             )
             .await?;
-        self.details.build(plan, Viewer::Creator, user_id).await
+        self.details
+            .build(plan, Viewer::Creator, user_id, &self.nicknames)
+            .await
     }
 }

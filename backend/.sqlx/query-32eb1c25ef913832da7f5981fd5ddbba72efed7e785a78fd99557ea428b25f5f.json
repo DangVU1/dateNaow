@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT partner_nickname FROM couple_members\n               WHERE couple_id = $1 AND user_id = $2 AND left_at IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "partner_nickname",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "couple_members",
+            "name": "partner_nickname"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "32eb1c25ef913832da7f5981fd5ddbba72efed7e785a78fd99557ea428b25f5f"
+}

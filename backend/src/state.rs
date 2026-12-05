@@ -23,9 +23,11 @@ use crate::modules::couples::application::DatePlanEvents;
 use crate::modules::couples::application::answer_note_prompt::AnswerNotePromptHandler;
 use crate::modules::couples::application::create_invite::CreateInviteHandler;
 use crate::modules::couples::application::get_my_couple::GetMyCoupleHandler;
+use crate::modules::couples::application::get_my_nickname_for_partner::GetMyNicknameForPartnerHandler;
 use crate::modules::couples::application::get_partner::GetPartnerHandler;
 use crate::modules::couples::application::list_note_prompts::ListNotePromptsHandler;
 use crate::modules::couples::application::redeem_invite::RedeemInviteHandler;
+use crate::modules::couples::application::set_partner_nickname::SetPartnerNicknameHandler;
 use crate::modules::couples::application::unlink::UnlinkHandler;
 use crate::modules::couples::application::update_anniversary::UpdateAnniversaryHandler;
 use crate::modules::couples::infrastructure::PgCoupleRepository;
@@ -140,11 +142,14 @@ pub type GetMyCouple = GetMyCoupleHandler<PgCoupleRepository>;
 pub type CreateInvite = CreateInviteHandler<PgCoupleRepository>;
 pub type RedeemInvite = RedeemInviteHandler<PgCoupleRepository, PgAttemptRepository>;
 pub type UpdateAnniversary = UpdateAnniversaryHandler<PgCoupleRepository>;
+pub type SetPartnerNickname = SetPartnerNicknameHandler<PgCoupleRepository>;
 pub type Unlink = UnlinkHandler<PgCoupleRepository>;
 pub type ListNotePrompts = ListNotePromptsHandler<PgCoupleRepository>;
 pub type AnswerNotePrompt = AnswerNotePromptHandler<PgCoupleRepository>;
 /// Internal only (no HTTP route): used by date plans and gift suggestions.
 pub type GetPartner = GetPartnerHandler<PgCoupleRepository>;
+/// Internal only (no HTTP route): `partner_label` of a date plan.
+pub type GetMyNicknameForPartner = GetMyNicknameForPartnerHandler<PgCoupleRepository>;
 
 pub type SearchPlaces = SearchPlacesHandler<PgPlaceRepository>;
 /// Internal only (no HTTP route): how `date_plans` reads the catalogue (P44).
@@ -156,11 +161,16 @@ pub type UpdatePlace = UpdatePlaceHandler<PgPlaceRepository>;
 pub type SetPlaceHidden = SetPlaceHiddenHandler<PgPlaceRepository>;
 pub type SetPlacePhoto = SetPlacePhotoHandler<PgPlaceRepository, PhotoStore>;
 
-pub type CreateDatePlan = CreatePlanHandler<PgDatePlanRepository, PgPlaceRepository>;
+pub type CreateDatePlan =
+    CreatePlanHandler<PgDatePlanRepository, PgPlaceRepository, PgCoupleRepository>;
 pub type ListDatePlans = ListPlansHandler<PgDatePlanRepository, PgPlaceRepository>;
-pub type GetDatePlan = GetPlanHandler<PgDatePlanRepository, PgPlaceRepository>;
-pub type UpdateDatePlan =
-    UpdatePlanHandler<PgDatePlanRepository, PgPlaceRepository, PgAttemptRepository>;
+pub type GetDatePlan = GetPlanHandler<PgDatePlanRepository, PgPlaceRepository, PgCoupleRepository>;
+pub type UpdateDatePlan = UpdatePlanHandler<
+    PgDatePlanRepository,
+    PgPlaceRepository,
+    PgAttemptRepository,
+    PgCoupleRepository,
+>;
 pub type CancelDatePlan = CancelPlanHandler<PgDatePlanRepository>;
 pub type SetGiftBudget = SetGiftBudgetHandler<PgDatePlanRepository>;
 pub type SetPlanLocation = SetLocationHandler<PgDatePlanRepository, PgAttemptRepository>;
@@ -174,10 +184,15 @@ pub type GetPlanSuggestions = GetSuggestionsHandler<
 >;
 pub type AddChatItem = AddItemHandler<PgDatePlanRepository, PgPlaceRepository, PgAttemptRepository>;
 pub type ProposePick = ProposePickHandler<PgDatePlanRepository, PgAttemptRepository>;
-pub type RespondPick = RespondPickHandler<PgDatePlanRepository, PgPlaceRepository>;
+pub type RespondPick =
+    RespondPickHandler<PgDatePlanRepository, PgPlaceRepository, PgCoupleRepository>;
 pub type WithdrawPick = WithdrawPickHandler<PgDatePlanRepository>;
-pub type ConfirmSurprisePlace =
-    ConfirmSurpriseHandler<PgDatePlanRepository, PgPlaceRepository, PgAttemptRepository>;
+pub type ConfirmSurprisePlace = ConfirmSurpriseHandler<
+    PgDatePlanRepository,
+    PgPlaceRepository,
+    PgAttemptRepository,
+    PgCoupleRepository,
+>;
 pub type WatchDatePlan = WatchPlanHandler<PgDatePlanRepository>;
 
 /// The auth use cases, each shared behind an `Arc`.
@@ -346,6 +361,7 @@ impl DatePlansHandlers {
         clock: &Arc<dyn Clock>,
         catalog: &Arc<PlaceCatalogService>,
         tags: &Arc<GetPartnerTags>,
+        nicknames: &Arc<GetMyNicknameForPartner>,
         events: &Arc<dyn PlanEvents>,
         weights: Weights,
     ) -> Self {
@@ -355,6 +371,7 @@ impl DatePlansHandlers {
             create: Arc::new(CreatePlanHandler::new(
                 repo(),
                 catalog.clone(),
+                nicknames.clone(),
                 clock.clone(),
             )),
             list: Arc::new(ListPlansHandler::new(
@@ -362,10 +379,15 @@ impl DatePlansHandlers {
                 catalog.clone(),
                 clock.clone(),
             )),
-            get: Arc::new(GetPlanHandler::new(repo(), catalog.clone())),
+            get: Arc::new(GetPlanHandler::new(
+                repo(),
+                catalog.clone(),
+                nicknames.clone(),
+            )),
             update: Arc::new(UpdatePlanHandler::new(
                 repo(),
                 catalog.clone(),
+                nicknames.clone(),
                 limiter(),
                 events.clone(),
                 clock.clone(),
@@ -401,6 +423,7 @@ impl DatePlansHandlers {
             respond_pick: Arc::new(RespondPickHandler::new(
                 repo(),
                 catalog.clone(),
+                nicknames.clone(),
                 events.clone(),
                 clock.clone(),
             )),
@@ -412,6 +435,7 @@ impl DatePlansHandlers {
             confirm_surprise: Arc::new(ConfirmSurpriseHandler::new(
                 repo(),
                 catalog.clone(),
+                nicknames.clone(),
                 limiter(),
                 events.clone(),
                 clock.clone(),
@@ -428,10 +452,12 @@ pub struct CouplesHandlers {
     pub create_invite: Arc<CreateInvite>,
     pub redeem: Arc<RedeemInvite>,
     pub update_anniversary: Arc<UpdateAnniversary>,
+    pub set_partner_nickname: Arc<SetPartnerNickname>,
     pub unlink: Arc<Unlink>,
     pub list_note_prompts: Arc<ListNotePrompts>,
     pub answer_note_prompt: Arc<AnswerNotePrompt>,
     pub get_partner: Arc<GetPartner>,
+    pub get_nickname_for_partner: Arc<GetMyNicknameForPartner>,
 }
 
 impl CouplesHandlers {
@@ -447,6 +473,7 @@ impl CouplesHandlers {
             create_invite: Arc::new(CreateInviteHandler::new(repo(), clock.clone())),
             redeem: Arc::new(RedeemInviteHandler::new(repo(), limiter, clock.clone())),
             update_anniversary: Arc::new(UpdateAnniversaryHandler::new(repo(), clock.clone())),
+            set_partner_nickname: Arc::new(SetPartnerNicknameHandler::new(repo())),
             unlink: Arc::new(UnlinkHandler::new(
                 repo(),
                 clock.clone(),
@@ -455,6 +482,7 @@ impl CouplesHandlers {
             list_note_prompts: Arc::new(ListNotePromptsHandler::new(repo())),
             answer_note_prompt: Arc::new(AnswerNotePromptHandler::new(repo())),
             get_partner: Arc::new(GetPartnerHandler::new(repo())),
+            get_nickname_for_partner: Arc::new(GetMyNicknameForPartnerHandler::new(repo())),
         }
     }
 }
@@ -557,6 +585,7 @@ impl AppState {
             &clock,
             &places.catalog,
             &partner_notes.get_tags,
+            &couples.get_nickname_for_partner,
             &plan_events,
             config.place_weights,
         );

@@ -19,6 +19,10 @@ pub const OWN_CODE: &str = "own_code";
 pub const ANNIVERSARY_FIELD: &str = "anniversary_on";
 /// The anniversary is after today (Vietnam time) or before 1950 (P24).
 pub const OUT_OF_RANGE: &str = "out_of_range";
+/// Field of the partner nickname error.
+pub const NICKNAME_FIELD: &str = "nickname";
+/// The nickname is over 30 characters after cleaning (DECISIONS #34).
+pub const TOO_LONG: &str = "too_long";
 
 #[derive(thiserror::Error)]
 pub enum CouplesError {

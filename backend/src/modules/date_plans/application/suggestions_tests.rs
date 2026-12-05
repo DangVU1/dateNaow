@@ -13,6 +13,8 @@ use chrono::{Duration, NaiveTime};
 use uuid::Uuid;
 
 use crate::modules::auth::application::services::attempt_limiter::AttemptLimiter;
+use crate::modules::couples::application::get_my_nickname_for_partner::GetMyNicknameForPartnerHandler;
+use crate::modules::couples::application::test_support::FakeCouples;
 use crate::modules::date_plans::application::DatePlansError;
 use crate::modules::date_plans::application::cancel_plan::{CancelPlanCommand, CancelPlanHandler};
 use crate::modules::date_plans::application::create_plan::{CreatePlanCommand, CreatePlanHandler};
@@ -59,7 +61,7 @@ struct Kit {
     attempts: Arc<FakeAttempts>,
     places: Places,
     notes: Notes,
-    create: CreatePlanHandler<Repo, Places>,
+    create: CreatePlanHandler<Repo, Places, Arc<FakeCouples>>,
     cancel: CancelPlanHandler<Repo>,
     location: SetLocationHandler<Repo, Arc<FakeAttempts>>,
     suggest: Suggest,
@@ -91,7 +93,12 @@ fn kit_with(keywords: Keywords) -> Kit {
         analysis(keywords, FakeUnrecognized::new()),
     ));
     Kit {
-        create: CreatePlanHandler::new(repo.clone(), catalog.clone(), clock.clone()),
+        create: CreatePlanHandler::new(
+            repo.clone(),
+            catalog.clone(),
+            Arc::new(GetMyNicknameForPartnerHandler::new(FakeCouples::new())),
+            clock.clone(),
+        ),
         cancel: CancelPlanHandler::new(repo.clone(), RecordingPlanEvents::new(), clock.clone()),
         location: SetLocationHandler::new(repo.clone(), limiter(), clock.clone()),
         suggest: GetSuggestionsHandler::new(

@@ -318,9 +318,11 @@ pub struct PlanDetailResponse {
     /// The caller's own gift budget, or `null`. Never the partner's.
     #[schema(required = true, example = 300000)]
     pub my_gift_budget_vnd: Option<i64>,
-    /// The caller's private nickname for the partner; `null` for now (the
-    /// app shows "Người ấy").
-    #[schema(value_type = Option<String>, required = true, example = json!(null))]
+    /// The caller's own private nickname for the partner on a together
+    /// plan of the caller's current couple, else `null` (the app shows
+    /// "Người ấy"). The same in every response that returns a plan. Never
+    /// the nickname the partner chose; always `null` on a surprise plan.
+    #[schema(value_type = Option<String>, required = true, example = "Gấu")]
     pub partner_label: Option<String>,
     /// Surprise plans only (seen by their creator only), else `null`.
     #[schema(required = true, example = json!(null))]
@@ -349,7 +351,7 @@ impl From<PlanDetail> for PlanDetailResponse {
             status: plan.status.as_str(),
             cancel_reason: plan.cancel_reason.map(|reason| reason.as_str()),
             my_gift_budget_vnd: plan.my_gift_budget_vnd,
-            partner_label: None,
+            partner_label: plan.partner_label,
             partner_area: plan.partner_area,
             my_location_set: plan.my_location_set,
             partner_location_set: plan.partner_location_set,
