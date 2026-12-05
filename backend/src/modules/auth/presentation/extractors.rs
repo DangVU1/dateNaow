@@ -19,15 +19,20 @@ impl FromRequestParts<AppState> for CurrentUser {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
         let token = bearer_token(&parts.headers).ok_or(UNAUTHORIZED)?;
-        let claims = state
-            .jwt
-            .verify(token, state.clock.now())
-            .map_err(|_| UNAUTHORIZED)?;
-        Ok(Self(Actor {
-            user_id: claims.sub,
-            role: claims.role,
-        }))
+        actor_from_token(state, token).map(Self).ok_or(UNAUTHORIZED)
     }
+}
+
+/// The actor of an access token, or `None` for a bad signature, an expired
+/// token or wrong claims. The one place that turns a token into an actor:
+/// used by `CurrentUser` and by the date plan WebSocket, which receives the
+/// token in its first message instead of a header (DECISIONS #35).
+pub fn actor_from_token(state: &AppState, token: &str) -> Option<Actor> {
+    let claims = state.jwt.verify(token, state.clock.now()).ok()?;
+    Some(Actor {
+        user_id: claims.sub,
+        role: claims.role,
+    })
 }
 
 const UNAUTHORIZED: ApiError = ApiError::Unauthorized("unauthorized");

@@ -427,3 +427,11 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** accept the duplicates (chosen); another WebSocket crate instead of axum's built-in support (changes the approved stack §2.1 and adds a new crate); pin other crates to older versions to match (not possible: sqlx 0.9 needs the newer lines).
 - **Rationale:** axum 0.8.9 requires `tokio-tungstenite` ^0.29, so the duplicates cannot be avoided while keeping the approved stack. They cost a little build time and binary size; they cause no behaviour difference and remain covered by dependency audits.
 - **Source:** owner's choice in chat on 2026-12-05 ("Accept duplicates"), following Claude's recommendation.
+
+## #45 — WebSocket server errors, non-upgrade requests and `APP_BASE_URL` checks (addendum to #37 P42)
+
+- **Date:** 2026-12-05
+- **Decision:** three details the P42 protocol did not cover, found while building plan 3 Task 9: (1) when the server fails while checking whether the user may watch the plan (for example a database error), the socket closes with the standard code `1011`; clients treat it as a temporary failure and reconnect with growing waits, like a lost connection (Task 16). (2) A plain HTTP request to `/api/v1/date-plans/{id}/ws` that is not a WebSocket upgrade answers 400 with the error code `websocket_required`, in the project's usual JSON error format. (3) `APP_BASE_URL` must be an http(s) URL; otherwise the server refuses to start, because the `Origin` check needs its origin (scheme, host, port).
+- **Options considered:** accept all three (chosen); close with `4404` on a server error too (no new code, but the client would think the plan is gone and stop reconnecting).
+- **Rationale:** `1011` is the RFC 6455 code for an unexpected server condition and keeps "plan not available" (`4404`) distinct from "try again". Failing at startup on a bad `APP_BASE_URL` is better than every socket being refused with 403 without a clear cause.
+- **Source:** plan 3 Task 9 code review; owner's approval in chat on 2026-12-05 ("Chấp nhận cả ba"), following Claude's recommendation.

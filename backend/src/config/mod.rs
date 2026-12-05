@@ -12,6 +12,8 @@ use crate::modules::places::domain::Weights;
 const DEFAULT_BIND_ADDR: &str = "0.0.0.0:8080";
 /// Default request timeout (P9).
 const DEFAULT_REQUEST_TIMEOUT_SECS: u64 = 15;
+/// Default wait for the first (`auth`) message of a date plan WebSocket (P42).
+const DEFAULT_WS_AUTH_TIMEOUT_SECS: u64 = 5;
 /// Default access-token lifetime: 15 minutes (P3).
 const DEFAULT_ACCESS_TOKEN_TTL_SECS: i64 = 900;
 /// Shortest accepted `JWT_SECRET`, in bytes (the HS256 key size).
@@ -47,10 +49,17 @@ pub struct Config {
     /// PostgreSQL connection string. Contains the database password.
     pub database_url: String,
     pub bind_addr: SocketAddr,
-    /// Public origin of the web app, used to build links in emails.
+    /// Public address of the web app, used to build links in emails. Must
+    /// be an `http://` or `https://` URL: its origin is the only `Origin`
+    /// accepted by the date plan WebSocket (P42).
     pub app_base_url: String,
     /// Requests running longer than this are answered with 408 (P9).
     pub request_timeout: Duration,
+    /// How long a new date plan WebSocket may stay silent before its first
+    /// (`auth`) message; then it is closed with `4408` (P42). From
+    /// `WS_AUTH_TIMEOUT_SECS`, default 5 seconds. A `Duration` so tests can
+    /// use milliseconds.
+    pub ws_auth_timeout: Duration,
     /// HS256 signing secret for access tokens, at least 32 bytes.
     pub jwt_secret: String,
     /// Access-token lifetime in seconds (P3).
@@ -108,6 +117,11 @@ impl Config {
 
         let database_url = required("DATABASE_URL")?;
         let app_base_url = required("APP_BASE_URL")?;
+        if web_origin(&app_base_url).is_none() {
+            return Err(anyhow!(
+                "APP_BASE_URL must be an http:// or https:// URL such as http://localhost:5173"
+            ));
+        }
         let bind_addr = lookup("BIND_ADDR")
             .unwrap_or_else(|| DEFAULT_BIND_ADDR.to_owned())
             .parse::<SocketAddr>()
@@ -117,6 +131,7 @@ impl Config {
                 .ok_or_else(|| anyhow!("{key} must be a positive whole number"))
         };
         let request_timeout_secs = positive("REQUEST_TIMEOUT_SECS", DEFAULT_REQUEST_TIMEOUT_SECS)?;
+        let ws_auth_timeout_secs = positive("WS_AUTH_TIMEOUT_SECS", DEFAULT_WS_AUTH_TIMEOUT_SECS)?;
 
         let jwt_secret = required("JWT_SECRET")?;
         if jwt_secret.len() < MIN_JWT_SECRET_BYTES {
@@ -186,6 +201,7 @@ impl Config {
             bind_addr,
             app_base_url,
             request_timeout: Duration::from_secs(request_timeout_secs),
+            ws_auth_timeout: Duration::from_secs(ws_auth_timeout_secs),
             jwt_secret,
             access_token_ttl_secs,
             refresh_token_ttl_days,
@@ -221,6 +237,13 @@ impl Config {
         Ok(config)
     }
 
+    /// The origin (`scheme://host[:port]`) of `app_base_url`, as a browser
+    /// sends it in the `Origin` header. `None` if `app_base_url` is not an
+    /// http(s) URL, which `from_env` refuses.
+    pub fn app_origin(&self) -> Option<String> {
+        web_origin(&self.app_base_url)
+    }
+
     /// The Argon2id parameters built from `argon2_*`.
     pub fn argon2_params(&self) -> anyhow::Result<argon2::Params> {
         argon2::Params::new(
@@ -233,6 +256,56 @@ impl Config {
             anyhow!("ARGON2_MEMORY_KIB, ARGON2_ITERATIONS and ARGON2_PARALLELISM are invalid: {e}")
         })
     }
+}
+
+/// The origin of an `http://` or `https://` URL, serialised the way browsers
+/// send it in `Origin` (RFC 6454): lowercase scheme and host, the port only
+/// when it is not the scheme's default, no path. `None` for anything else,
+/// including user info (`user@host`) and an empty or invalid port.
+fn web_origin(url: &str) -> Option<String> {
+    let (scheme, rest) = url.trim().split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let default_port = match scheme.as_str() {
+        "http" => 80,
+        "https" => 443,
+        _ => return None,
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.is_empty()
+        || authority.contains('@')
+        || authority
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
+    // An IPv6 host is bracketed: `[::1]:8080`.
+    let (host, port) = match authority.strip_prefix('[') {
+        Some(bracketed) => {
+            let (address, after) = bracketed.split_once(']')?;
+            let port = match after {
+                "" => None,
+                _ => Some(after.strip_prefix(':')?),
+            };
+            (format!("[{address}]"), port)
+        }
+        None => match authority.split_once(':') {
+            Some((host, port)) => (host.to_owned(), Some(port)),
+            None => (authority.to_owned(), None),
+        },
+    };
+    if host.is_empty() || host == "[]" {
+        return None;
+    }
+    let port = match port {
+        None => None,
+        Some(port) => Some(port.parse::<u16>().ok().filter(|p| *p > 0)?),
+    };
+    let host = host.to_ascii_lowercase();
+    Some(match port {
+        Some(port) if port != default_port => format!("{scheme}://{host}:{port}"),
+        _ => format!("{scheme}://{host}"),
+    })
 }
 
 /// Parses an optional numeric variable. A missing or blank value gives
@@ -300,6 +373,7 @@ impl fmt::Debug for Config {
             .field("bind_addr", &self.bind_addr)
             .field("app_base_url", &self.app_base_url)
             .field("request_timeout", &self.request_timeout)
+            .field("ws_auth_timeout", &self.ws_auth_timeout)
             .field("jwt_secret", &"***")
             .field("access_token_ttl_secs", &self.access_token_ttl_secs)
             .field("refresh_token_ttl_days", &self.refresh_token_ttl_days)
@@ -743,6 +817,96 @@ mod tests {
                 ("REQUEST_TIMEOUT_SECS", value),
             ]));
             assert!(result.is_err(), "{value} should be rejected");
+        }
+    }
+
+    #[test]
+    fn web_origin_is_scheme_host_and_port() {
+        for (url, origin) in [
+            ("http://localhost:5173", "http://localhost:5173"),
+            ("http://localhost:5173/", "http://localhost:5173"),
+            (
+                " HTTPS://App.Example.COM/path?q=1#x ",
+                "https://app.example.com",
+            ),
+            ("https://example.com:443/", "https://example.com"),
+            ("http://example.com:80", "http://example.com"),
+            ("http://example.com:443", "http://example.com:443"),
+            ("http://127.0.0.1:8080", "http://127.0.0.1:8080"),
+            ("http://[::1]:5173/", "http://[::1]:5173"),
+            ("http://[::1]", "http://[::1]"),
+        ] {
+            assert_eq!(web_origin(url).as_deref(), Some(origin), "{url}");
+        }
+    }
+
+    #[test]
+    fn web_origin_refuses_what_is_not_an_http_url() {
+        for url in [
+            "",
+            "localhost:5173",
+            "ftp://example.com",
+            "ws://example.com",
+            "http://",
+            "http:///path",
+            "http://user@example.com",
+            "http://example.com:",
+            "http://example.com:0",
+            "http://example.com:65536",
+            "http://example.com:abc",
+            "http://exa mple.com",
+            "http://[::1",
+            "http://[::1]x",
+            "http://[]:80",
+        ] {
+            assert_eq!(web_origin(url), None, "{url:?}");
+        }
+    }
+
+    #[test]
+    fn app_base_url_must_be_an_http_url() {
+        let err = Config::from_lookup(lookup_from(&[
+            ("DATABASE_URL", "postgres://localhost/db"),
+            ("APP_BASE_URL", "localhost:5173"),
+        ]))
+        .unwrap_err();
+        assert!(err.to_string().contains("APP_BASE_URL"), "{err}");
+
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[]))).unwrap();
+        assert_eq!(
+            config.app_origin().as_deref(),
+            Some("http://localhost:5173")
+        );
+    }
+
+    #[test]
+    fn ws_auth_timeout_defaults_to_five_seconds() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[]))).unwrap();
+        assert_eq!(config.ws_auth_timeout, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn reads_ws_auth_timeout() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[(
+            "WS_AUTH_TIMEOUT_SECS",
+            " 10 ",
+        )])))
+        .unwrap();
+        assert_eq!(config.ws_auth_timeout, Duration::from_secs(10));
+    }
+
+    #[test]
+    fn invalid_ws_auth_timeout_is_an_error() {
+        for value in ["0", "-1", "abc", "1.5"] {
+            let err = Config::from_lookup(lookup_from(&minimal_with(&[(
+                "WS_AUTH_TIMEOUT_SECS",
+                value,
+            )])))
+            .expect_err("invalid timeout");
+            assert!(
+                err.to_string().contains("WS_AUTH_TIMEOUT_SECS"),
+                "{value}: {err}"
+            );
         }
     }
 

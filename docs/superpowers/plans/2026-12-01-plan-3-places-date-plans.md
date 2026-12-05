@@ -742,7 +742,7 @@ async fn stale_location_sweep_removes_past_plan_locations(pool: PgPool)
 - Route WebSocket nằm chung các lớp middleware như mọi route (`TimeoutLayer` chỉ áp tới phản hồi 101, không cắt kết nối đã nâng cấp); request log chỉ ghi đường dẫn.
 - `tests/common/ws.rs`: `spawn_server(app_state) -> SocketAddr` (bind `127.0.0.1:0`, `axum::serve(listener, router.into_make_service_with_connect_info::<SocketAddr>())` trong `tokio::spawn`, vì extractor IP của app cần `ConnectInfo`), `connect(addr, path, origin) -> WebSocketStream`, `auth(ws, token)`, `next_json(ws, timeout)`.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 // hub.rs
@@ -766,10 +766,10 @@ async fn client_message_other_than_auth_closes_1008(pool: PgPool)
 async fn events_carry_no_plan_data(pool: PgPool)                         // mọi tin nhận được chỉ có khóa "type"
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL.
-- [ ] **Step 3:** `cargo add --dev tokio-tungstenite@=0.29.0`, kiểm tra `cargo tree -d`: chỉ được có thêm đúng 7 bản trùng đã chấp nhận ở #44 (`digest` 0.10, `block-buffer` 0.10, `crypto-common` 0.1, `cpufeatures` 0.2, `rand` 0.9, `rand_core` 0.9, `getrandom` 0.3), không có bản trùng nào khác. Viết code; thêm `ws` vào `ApiDoc` dưới dạng mô tả (OpenAPI không mô tả được WebSocket, chỉ ghi đường dẫn và mã đóng).
-- [ ] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(date-plans): notify plan changes over websocket`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: FAIL. *(Gắn tạm hub Noop: 11 test tích hợp đỏ đúng lý do, 8 test về Origin, xác thực và 4404 vẫn xanh vì không phụ thuộc sự kiện.)*
+- [x] **Step 3:** `cargo add --dev tokio-tungstenite@=0.29.0`, kiểm tra `cargo tree -d`: chỉ được có thêm đúng 7 bản trùng đã chấp nhận ở #44 (`digest` 0.10, `block-buffer` 0.10, `crypto-common` 0.1, `cpufeatures` 0.2, `rand` 0.9, `rand_core` 0.9, `getrandom` 0.3), không có bản trùng nào khác. Viết code; thêm `ws` vào `ApiDoc` dưới dạng mô tả (OpenAPI không mô tả được WebSocket, chỉ ghi đường dẫn và mã đóng). *Đã làm (2026-12-05): `cargo tree -d -e normal` chỉ thêm đúng 7 bản trùng của #44. Use case mới `watch_plan` (cùng kiểm tra `get_for_viewer` như `get_plan`, thêm kiểm tra phase) thay vì dựng cả `PlanDetail`. `subscribe` trả `PlanSubscription` (đổi `Lagged` thành `Changed`, bỏ kênh khi người cuối rời đi); socket đăng ký kênh **trước** khi kiểm tra quyền, nên không lỡ sự kiện hủy xảy ra giữa hai bước. Token kiểm tra qua `actor_from_token`, dùng chung với `CurrentUser`. Client test dùng client đồng bộ của `tungstenite` qua adapter không chặn, để không cần thêm `futures-util`. Bổ sung ngoài P42 (mã `1011`, 400 `websocket_required`, `APP_BASE_URL` phải là http(s)) ghi ở #45.*
+- [x] **Step 4:** Chạy đủ kiểm tra backend. Kết quả mong đợi: PASS. *(534 unit + 398 integration xanh; fmt, clippy, check, build, `sqlx prepare --check` sạch.)*
+- [x] **Step 5: Commit:** `feat(date-plans): notify plan changes over websocket`
 
 ---
 

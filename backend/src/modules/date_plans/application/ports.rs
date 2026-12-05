@@ -11,8 +11,8 @@ use uuid::Uuid;
 /// partner's screen would tell them "the other one just did something
 /// private".
 ///
-/// Plan 3 Task 9 implements it with the WebSocket hub; until then the app
-/// uses [`NoopPlanEvents`].
+/// The app implements it with the WebSocket hub
+/// (`date_plans::infrastructure::DatePlanHub`); unit tests record the calls.
 pub trait PlanEvents: Send + Sync {
     /// Something visible to both changed (a line, a pick, the time or the
     /// outing budget): listeners reload the plan.
@@ -22,7 +22,7 @@ pub trait PlanEvents: Send + Sync {
     fn cancelled(&self, plan_ids: &[Uuid]);
 }
 
-/// Sends nothing.
+/// Sends nothing. For tests and tools that build use cases without a hub.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoopPlanEvents;
 

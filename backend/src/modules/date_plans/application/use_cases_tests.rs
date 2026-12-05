@@ -24,6 +24,7 @@ use crate::modules::date_plans::application::test_support::{
     admin, t0, user,
 };
 use crate::modules::date_plans::application::update_plan::{UpdatePlanCommand, UpdatePlanHandler};
+use crate::modules::date_plans::application::watch_plan::{WatchPlanHandler, WatchPlanQuery};
 use crate::modules::date_plans::application::{Author, DatePlansError, ItemBody, PlanDetail};
 use crate::modules::date_plans::domain::{Areas, LocationSource, Mode, SystemEvent};
 use crate::modules::places::application::PlaceCatalog;
@@ -793,4 +794,75 @@ async fn list_validates_scope_and_page() {
     let past = k.list.execute(query("past")).await.expect("past");
     assert_eq!(past.items.len(), 1);
     assert_eq!(past.items[0].confirmed_place_name, None);
+}
+
+// ---------------------------------------------------------------- watch
+
+impl Kit {
+    async fn watch(&self, actor: Actor, plan_id: Uuid) -> Result<(), DatePlansError> {
+        WatchPlanHandler::new(self.repo.clone(), self.clock.clone())
+            .execute(WatchPlanQuery { actor, plan_id })
+            .await
+    }
+}
+
+#[tokio::test]
+async fn only_people_who_see_an_upcoming_plan_may_watch_it() {
+    let k = kit();
+    let together = k.linked_plan("together").await;
+    let surprise = k
+        .create
+        .execute(create(user(AN), "surprise", Duration::days(3)))
+        .await
+        .expect("surprise");
+
+    for (actor, plan) in [
+        (user(AN), together.id),
+        (user(BINH), together.id),
+        (user(AN), surprise.id),
+    ] {
+        k.watch(actor, plan).await.expect("may watch");
+    }
+    // The partner on a surprise plan, a stranger, an admin, no such plan:
+    // all `NotFound`, like reading the plan.
+    for (actor, plan) in [
+        (user(BINH), surprise.id),
+        (user(CHI), together.id),
+        (admin(CHI), together.id),
+        (user(AN), Uuid::new_v4()),
+    ] {
+        let err = k.watch(actor, plan).await.expect_err("may not watch");
+        assert!(matches!(err, DatePlansError::NotFound), "{err:?}");
+    }
+    assert!(k.repo.writes().iter().all(|w| matches!(w, Write::Create)));
+    assert!(k.events.events().is_empty());
+}
+
+#[tokio::test]
+async fn past_and_cancelled_plans_cannot_be_watched() {
+    let k = kit();
+    let plan = k.linked_plan("together").await;
+    let cancelled = k
+        .create
+        .execute(create(user(AN), "together", Duration::days(3)))
+        .await
+        .expect("create");
+    k.cancel
+        .execute(CancelPlanCommand {
+            actor: user(AN),
+            plan_id: cancelled.id,
+        })
+        .await
+        .expect("cancel");
+    for actor in [user(AN), user(BINH)] {
+        let err = k.watch(actor, cancelled.id).await.expect_err("cancelled");
+        assert!(matches!(err, DatePlansError::PlanClosed), "{err:?}");
+    }
+
+    // Up to its start time it is upcoming; from then on, history.
+    k.clock.advance(Duration::days(3) - Duration::seconds(1));
+    k.watch(user(BINH), plan.id).await.expect("still upcoming");
+    k.clock.advance(Duration::seconds(1));
+    let err = k.watch(user(BINH), plan.id).await.expect_err("past");
+    assert!(matches!(err, DatePlansError::PlanClosed), "{err:?}");
 }

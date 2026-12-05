@@ -33,6 +33,8 @@ use datenaow::routes::with_middleware;
 use datenaow::shared::clock::Clock;
 use datenaow::{AppState, build_router};
 
+pub mod ws;
+
 /// Peer address that every test request appears to come from.
 pub const TEST_PEER_ADDR: ([u8; 4], u16) = ([203, 0, 113, 7], 40000);
 
@@ -49,6 +51,10 @@ pub fn test_config() -> Config {
         bind_addr: SocketAddr::from(([127, 0, 0, 1], 0)),
         app_base_url: "http://localhost:5173".to_owned(),
         request_timeout: Duration::from_secs(15),
+        // Tests run on real time (no paused tokio clock). Long enough that a
+        // busy test machine never misses it; the "no auth message" test sets
+        // its own short value.
+        ws_auth_timeout: Duration::from_secs(2),
         jwt_secret: "test-jwt-secret-that-is-at-least-32-bytes".to_owned(),
         access_token_ttl_secs: 900,
         refresh_token_ttl_days: 30,

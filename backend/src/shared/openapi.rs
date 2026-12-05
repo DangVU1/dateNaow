@@ -22,6 +22,7 @@ use crate::modules::date_plans::presentation::dto::{
     ProposePickRequest, RespondPickRequest, SuggestionsResponse, UpdatePlanRequest,
 };
 use crate::modules::date_plans::presentation::handlers as date_plans;
+use crate::modules::date_plans::presentation::ws as date_plan_ws;
 use crate::modules::partner_notes::presentation::dto::{
     PartnerBirthdayResponse, PartnerNoteRequest, PartnerNoteResponse, PartnerNotesResponse,
     SetPartnerBirthdayRequest,
@@ -102,7 +103,8 @@ use crate::shared::health;
         date_plans::respond_pick,
         date_plans::withdraw_pick,
         date_plans::confirm_place,
-        date_plans::list_areas
+        date_plans::list_areas,
+        date_plan_ws::plan_socket
     ),
     components(schemas(
         ErrorResponse,

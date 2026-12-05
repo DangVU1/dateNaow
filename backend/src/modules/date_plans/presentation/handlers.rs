@@ -38,7 +38,7 @@ use crate::state::AppState;
 /// A plan id from the path. Anything that is not a UUID becomes the nil
 /// UUID, which is never an id (ids come from `uuidv7()`), so it answers 404
 /// like any unknown id; a body is still validated first.
-fn plan_id(path: Result<Path<String>, PathRejection>) -> Uuid {
+pub(super) fn plan_id(path: Result<Path<String>, PathRejection>) -> Uuid {
     path.ok()
         .and_then(|Path(raw)| raw.parse().ok())
         .unwrap_or(Uuid::nil())

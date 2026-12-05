@@ -19,6 +19,7 @@ use crate::modules::auth::application::services::{
 use crate::modules::auth::infrastructure::{
     PgAttemptRepository, PgPasswordResetRepository, PgRefreshTokenRepository,
 };
+use crate::modules::couples::application::DatePlanEvents;
 use crate::modules::couples::application::answer_note_prompt::AnswerNotePromptHandler;
 use crate::modules::couples::application::create_invite::CreateInviteHandler;
 use crate::modules::couples::application::get_my_couple::GetMyCoupleHandler;
@@ -27,8 +28,8 @@ use crate::modules::couples::application::list_note_prompts::ListNotePromptsHand
 use crate::modules::couples::application::redeem_invite::RedeemInviteHandler;
 use crate::modules::couples::application::unlink::UnlinkHandler;
 use crate::modules::couples::application::update_anniversary::UpdateAnniversaryHandler;
-use crate::modules::couples::application::{DatePlanEvents, NoopDatePlanEvents};
 use crate::modules::couples::infrastructure::PgCoupleRepository;
+use crate::modules::date_plans::application::PlanEvents;
 use crate::modules::date_plans::application::add_item::AddItemHandler;
 use crate::modules::date_plans::application::cancel_plan::CancelPlanHandler;
 use crate::modules::date_plans::application::confirm_surprise::ConfirmSurpriseHandler;
@@ -41,9 +42,9 @@ use crate::modules::date_plans::application::respond_pick::RespondPickHandler;
 use crate::modules::date_plans::application::set_gift_budget::SetGiftBudgetHandler;
 use crate::modules::date_plans::application::set_location::SetLocationHandler;
 use crate::modules::date_plans::application::update_plan::UpdatePlanHandler;
+use crate::modules::date_plans::application::watch_plan::WatchPlanHandler;
 use crate::modules::date_plans::application::withdraw_pick::WithdrawPickHandler;
-use crate::modules::date_plans::application::{NoopPlanEvents, PlanEvents};
-use crate::modules::date_plans::infrastructure::PgDatePlanRepository;
+use crate::modules::date_plans::infrastructure::{DatePlanHub, PgDatePlanRepository};
 use crate::modules::partner_notes::application::clear_partner_birthday::ClearPartnerBirthdayHandler;
 use crate::modules::partner_notes::application::create_partner_note::CreatePartnerNoteHandler;
 use crate::modules::partner_notes::application::delete_partner_note::DeletePartnerNoteHandler;
@@ -177,6 +178,7 @@ pub type RespondPick = RespondPickHandler<PgDatePlanRepository, PgPlaceRepositor
 pub type WithdrawPick = WithdrawPickHandler<PgDatePlanRepository>;
 pub type ConfirmSurprisePlace =
     ConfirmSurpriseHandler<PgDatePlanRepository, PgPlaceRepository, PgAttemptRepository>;
+pub type WatchDatePlan = WatchPlanHandler<PgDatePlanRepository>;
 
 /// The auth use cases, each shared behind an `Arc`.
 #[derive(Clone)]
@@ -318,7 +320,7 @@ impl AdminPlacesHandlers {
     }
 }
 
-/// The date plan use cases (plan 3 Tasks 5-7), each shared behind an `Arc`.
+/// The date plan use cases (plan 3 Tasks 5-7, 9), each shared behind an `Arc`.
 #[derive(Clone)]
 pub struct DatePlansHandlers {
     pub create: Arc<CreateDatePlan>,
@@ -334,6 +336,8 @@ pub struct DatePlansHandlers {
     pub respond_pick: Arc<RespondPick>,
     pub withdraw_pick: Arc<WithdrawPick>,
     pub confirm_surprise: Arc<ConfirmSurprisePlace>,
+    /// Internal to the WebSocket handler (P42): may this user watch a plan.
+    pub watch: Arc<WatchDatePlan>,
 }
 
 impl DatePlansHandlers {
@@ -412,6 +416,7 @@ impl DatePlansHandlers {
                 events.clone(),
                 clock.clone(),
             )),
+            watch: Arc::new(WatchPlanHandler::new(repo(), clock.clone())),
         }
     }
 }
@@ -472,6 +477,10 @@ pub struct AppState {
     pub places: PlacesHandlers,
     pub admin_places: AdminPlacesHandlers,
     pub date_plans: DatePlansHandlers,
+    /// The live channels of the open date plan WebSockets (P42). The same
+    /// hub is the `PlanEvents` of the date plan use cases and the
+    /// `DatePlanEvents` of unlinking.
+    pub date_plan_hub: Arc<DatePlanHub>,
 }
 
 impl AppState {
@@ -535,14 +544,14 @@ impl AppState {
         let text_analysis = TextAnalysis::new(dictionary, record_unrecognized);
         let partner_notes = PartnerNotesHandlers::new(&db, clock.clone(), &text_analysis);
         let wishes = WishesHandlers::new(&db, &text_analysis);
-        // Plan 3 Task 9 replaces this with the WebSocket hub, which forwards
-        // to `PlanEvents::cancelled`.
-        let date_plan_events: Arc<dyn DatePlanEvents> = Arc::new(NoopDatePlanEvents);
+        // One hub for every plan signal: unlinking (`DatePlanEvents`, which
+        // forwards to `PlanEvents::cancelled`) and the date plan use cases.
+        let date_plan_hub = Arc::new(DatePlanHub::new());
+        let date_plan_events: Arc<dyn DatePlanEvents> = date_plan_hub.clone();
         let couples = CouplesHandlers::new(&db, &clock, &date_plan_events);
         let places = PlacesHandlers::new(&db);
         let admin_places = AdminPlacesHandlers::new(&db, &config);
-        // Plan 3 Task 9 replaces this with the WebSocket hub.
-        let plan_events: Arc<dyn PlanEvents> = Arc::new(NoopPlanEvents);
+        let plan_events: Arc<dyn PlanEvents> = date_plan_hub.clone();
         let date_plans = DatePlansHandlers::new(
             &db,
             &clock,
@@ -584,6 +593,7 @@ impl AppState {
             places,
             admin_places,
             date_plans,
+            date_plan_hub,
         })
     }
 }

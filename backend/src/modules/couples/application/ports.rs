@@ -7,13 +7,14 @@ use uuid::Uuid;
 /// `UnlinkHandler` **after** the unlink transaction has committed, and only
 /// when at least one plan was cancelled.
 ///
-/// Plan 3 Task 9 implements it with the WebSocket hub (which forwards to
-/// `PlanEvents::cancelled`); until then the app uses [`NoopDatePlanEvents`].
+/// The app implements it with the WebSocket hub of `date_plans`
+/// (`DatePlanHub`, which forwards to `PlanEvents::cancelled`), so this layer
+/// does not depend on `date_plans`.
 pub trait DatePlanEvents: Send + Sync {
     fn plans_cancelled(&self, plan_ids: &[Uuid]);
 }
 
-/// Sends nothing.
+/// Sends nothing. For tests and tools that build use cases without a hub.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoopDatePlanEvents;
 

@@ -1,8 +1,9 @@
 //! Date plans application layer: the use cases of plans, private gift
 //! budgets and locations (plan 3 Task 5), place suggestions (Task 6), the
 //! place-picking chat, picks and confirming a surprise plan's place
-//! (Task 7), the module's error type, the `PlanEvents` port and the
-//! `PlanDetail` every answer is built from.
+//! (Task 7), who may watch a plan over WebSocket (Task 9), the module's
+//! error type, the `PlanEvents` port and the `PlanDetail` every answer is
+//! built from.
 //!
 //! Every use case reads the user id from the actor, never from the client,
 //! and asks the repository for the plan **as that user** first: a plan the
@@ -40,6 +41,7 @@ pub mod update_plan;
 #[cfg(test)]
 mod use_cases_tests;
 pub mod validation;
+pub mod watch_plan;
 pub mod withdraw_pick;
 
 pub use error::DatePlansError;

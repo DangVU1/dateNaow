@@ -284,6 +284,14 @@ async fn operations(app: &TestApp) -> Vec<(String, String)> {
     ops
 }
 
+/// The date plan WebSocket (plan 3 Task 9) is documented in OpenAPI but
+/// is not a REST `GET`: it answers 403 without the app's `Origin` and
+/// carries no data. Its permissions are tested in `date_plan_ws.rs`
+/// (`4404` for the partner on a surprise plan and for strangers).
+fn is_websocket(template: &str) -> bool {
+    template.ends_with("/ws")
+}
+
 fn has_path_param(path: &str) -> bool {
     path.contains('{')
 }
@@ -435,7 +443,7 @@ async fn sweep_gets(
 ) -> BTreeMap<String, Value> {
     let mut seen = BTreeMap::new();
     for (method, template) in operations(&f.app).await {
-        if method != "GET" {
+        if method != "GET" || is_websocket(&template) {
             continue;
         }
         let expected = expected_get_status(caller_is_admin, &template);

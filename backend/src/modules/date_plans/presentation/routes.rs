@@ -4,7 +4,7 @@
 use axum::Router;
 use axum::routing::{delete, get, post, put};
 
-use crate::modules::date_plans::presentation::handlers;
+use crate::modules::date_plans::presentation::{handlers, ws};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
@@ -39,5 +39,8 @@ pub fn routes() -> Router<AppState> {
             post(handlers::respond_pick),
         )
         .route("/date-plans/{id}/confirm", post(handlers::confirm_place))
+        // WebSocket (P42). It stays inside the shared middleware: the
+        // request timeout only bounds the handshake, up to the 101 response.
+        .route("/date-plans/{id}/ws", get(ws::plan_socket))
         .route("/areas", get(handlers::list_areas))
 }

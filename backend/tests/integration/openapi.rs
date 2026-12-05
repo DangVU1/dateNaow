@@ -152,3 +152,34 @@ async fn openapi_lists_every_plan_2_path(pool: PgPool) {
         );
     }
 }
+
+#[sqlx::test(migrations = false)]
+async fn openapi_describes_the_date_plan_socket(pool: PgPool) {
+    // Plan 3 Task 9: OpenAPI cannot describe WebSocket messages, so the
+    // path documents the protocol and its close codes in words.
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    let socket = &res.body["paths"]["/api/v1/date-plans/{id}/ws"]["get"];
+    let description = socket["description"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no socket description: {}", res.text));
+    for needle in [
+        "Origin",
+        "auth",
+        "ready",
+        "changed",
+        "cancelled",
+        "4408",
+        "4401",
+        "4404",
+        "4410",
+        "1008",
+    ] {
+        assert!(
+            description.contains(needle),
+            "{needle} missing: {description}"
+        );
+    }
+    for status in ["101", "400", "403"] {
+        assert!(socket["responses"][status].is_object(), "missing {status}");
+    }
+}
