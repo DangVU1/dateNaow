@@ -185,9 +185,88 @@
   font-size: 0.9375rem;
 }
 
+/* Opening hours: the whole field, then one frame per weekday. */
+.fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.fieldset > legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.day {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+}
+
+.dayLabel {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--tap-size);
+}
+
+.check > input {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+}
+
+.badge {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+}
+
+/* Small photo on a place card; never wider than the card. */
+.thumb {
+  width: 96px;
+  height: 72px;
+  border-radius: var(--radius);
+  object-fit: cover;
+}
+
+.photo {
+  display: block;
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  border-radius: var(--radius);
+}
+
 .link {
   display: inline-flex;
   align-items: center;
   min-height: var(--tap-size);
   font-weight: 600;
+}
+
+/* A message that takes focus once (tabIndex -1), right under the title. */
+.notice {
+  color: var(--color-text-muted);
+}
+
+.notice:focus {
+  outline: none;
 }
