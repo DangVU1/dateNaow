@@ -896,7 +896,7 @@ test('create then redirects to the edit page with the photo field')
 - `DatePlansPage` (`/date-plans`): hai tab "Sắp tới" / "Đã qua"; mỗi dòng: tiêu đề `planTitle`, ngày `dd/MM HH:mm`, nhãn "Cùng chọn" hoặc "Bất ngờ 🤫", ngân sách, tên chỗ đã chốt nếu có, nhãn "Đã hủy" (kèm "vì đã hủy liên kết" khi `cancel_reason = unlinked`). Trống: "Chưa có buổi hẹn nào. Tạo một buổi nhé!" Nút "Tạo buổi hẹn". Phân trang bằng `Pagination` của kế hoạch 2 (`per_page` 20).
 - `NewDatePlanPage` (`/date-plans/new`): "Ngày giờ" (`<input type="datetime-local">`, `min` = bây giờ; giá trị luôn được hiểu là **giờ Việt Nam** và gửi lên kèm `+07:00`, bất kể múi giờ của máy), "Ngân sách đi chơi (cho cả hai)" với nút nhanh 300k/500k/1tr, "Ngân sách quà của bạn (không bắt buộc)" với dòng "Chỉ mình bạn thấy, người ấy không bao giờ thấy số này.", chế độ: "Cùng chọn" ("Hai bạn cùng chọn chỗ trong khung chat") và "Bất ngờ" ("Chỉ mình bạn thấy buổi hẹn này, kể cả ngày giờ"). Chưa liên kết: "Cùng chọn" có `aria-disabled` kèm dòng "Liên kết với người ấy để dùng chế độ này" và link `/couple`. Chọn "Bất ngờ": thêm ô "Người ấy ở khu nào? (không bắt buộc)" (chọn quận). Tạo xong chuyển tới `/date-plans/:id`.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:**
 
 ```rust
 // backend/tests/integration/date_plans.rs (#47)
@@ -913,8 +913,8 @@ test('creating a plan navigates to its page')
 test('inputs are read-only while creating')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
-- [ ] **Step 3: Commit:** `feat(frontend): add date plan list and create pages`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
+- [x] **Step 3: Commit:** `feat(frontend): add date plan list and create pages`
 
 ---
 
