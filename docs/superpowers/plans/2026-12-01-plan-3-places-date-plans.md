@@ -932,7 +932,7 @@ test('inputs are read-only while creating')
 - `LocationPrompt` (P33): hiện khi `my_location_set = false`: "Cho mèo biết bạn đang ở đâu để gợi ý chỗ gần cả hai." [Dùng vị trí hiện tại] [Chọn quận]. `useGeolocation`: `getCurrentPosition({ enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 })`; bị từ chối, lỗi hoặc trình duyệt không hỗ trợ → "Không lấy được vị trí. Bạn chọn quận nhé." và mở ô chọn quận. Có vị trí rồi: dòng nhỏ "Đã có vị trí của bạn · Cập nhật". Nếu `partner_location_set = false`: "Người ấy chưa chia sẻ vị trí, mèo gợi ý quanh chỗ bạn trước." Không bao giờ hiện tọa độ.
 - Thao tác thành công làm mới `['date-plan', id]` theo quy ước `cancelQueries → setQueryData → invalidateQueries`. Gợi ý dùng `suggestionsQueryOptions(id)` và chỉ được làm mới riêng sau khi đổi vị trí, giờ hẹn hoặc ngân sách đi chơi (#46).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi** (giả `navigator.geolocation` và `features/date-plans/api`):
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi** (giả `navigator.geolocation` và `features/date-plans/api`):
 
 ```tsx
 test('chat bar shows nickname or Người ấy, title and budget')
@@ -947,8 +947,8 @@ test('past plan is read-only')
 test('not found shows the same message for any id')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
-- [ ] **Step 3: Commit:** `feat(frontend): add together date plan page with place-picking chat`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
+- [x] **Step 3: Commit:** `feat(frontend): add together date plan page with place-picking chat`
 
 ---
 
