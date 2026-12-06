@@ -155,3 +155,8 @@ export function priceRange(minVnd: number, maxVnd: number): string {
   if (minVnd === 0) return `Tối đa ${formatVnd(maxVnd)}/người`;
   return `${formatVnd(minVnd)}-${formatVnd(maxVnd)}/người`;
 }
+
+/** "4,3": a rating with one decimal and a Vietnamese comma. */
+export function formatRating(rating: number): string {
+  return rating.toFixed(1).replace('.', ',');
+}

@@ -12,6 +12,7 @@ import { Pagination } from '../admin/Pagination';
 import { datePlansQueryKey, listDatePlans } from './api';
 import { formatVnd, planDateTime, planTitle } from './format';
 import { datePlanErrorMessage } from './messages';
+import { cancelledText } from './planStatus';
 import styles from './DatePlans.module.css';
 
 const EMPTY_MESSAGE = 'Chưa có buổi hẹn nào. Tạo một buổi nhé!';
@@ -215,13 +216,6 @@ function PlanList({
       )}
     </>
   );
-}
-
-function cancelledText(plan: DatePlanSummaryDto): string | null {
-  if (plan.status !== 'cancelled') return null;
-  return plan.cancel_reason === 'unlinked'
-    ? 'Đã hủy vì đã hủy liên kết'
-    : 'Đã hủy';
 }
 
 function PlanRow({ plan }: { plan: DatePlanSummaryDto }) {

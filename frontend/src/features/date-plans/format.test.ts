@@ -1,4 +1,5 @@
 import {
+  formatRating,
   formatVnd,
   planDateTime,
   planStartBounds,
@@ -144,4 +145,9 @@ test('start bounds: from the next minute to 12 months ahead, in Vietnam time', (
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+test('rating has one decimal with a comma', () => {
+  expect(formatRating(4.3)).toBe('4,3');
+  expect(formatRating(5)).toBe('5,0');
 });

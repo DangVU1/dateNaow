@@ -4,6 +4,7 @@ import {
   datePlanFieldErrors,
   datePlanFieldMessage,
   isPickAlreadySettled,
+  systemLineText,
 } from './messages';
 
 const GENERIC = 'Đã có lỗi, bạn thử lại sau nhé.';
@@ -102,4 +103,39 @@ test('field messages cover the date plan fields', () => {
   expect(datePlanFieldMessage('content', 'exactly_one')).toBe(
     'Giá trị chưa hợp lệ.',
   );
+});
+
+test('system lines read from the viewer side', () => {
+  const cases: [string, 'me' | 'partner' | null, string][] = [
+    ['time_changed', 'me', 'Bạn đã đổi giờ hẹn'],
+    ['time_changed', 'partner', 'Người ấy đã đổi giờ hẹn'],
+    ['time_changed', null, 'Giờ hẹn đã được đổi'],
+    ['budget_changed', 'me', 'Bạn đã đổi ngân sách đi chơi'],
+    ['budget_changed', 'partner', 'Người ấy đã đổi ngân sách đi chơi'],
+    ['budget_changed', null, 'Ngân sách đi chơi đã được đổi'],
+    ['pick_declined', 'me', 'Bạn muốn xem chỗ khác'],
+    ['pick_declined', 'partner', 'Người ấy muốn xem chỗ khác'],
+    ['pick_declined', null, 'Lựa chọn chưa được đồng ý'],
+    ['pick_withdrawn', 'me', 'Bạn đã rút lại lựa chọn'],
+    ['pick_withdrawn', 'partner', 'Người ấy đã rút lại lựa chọn'],
+    ['pick_withdrawn', null, 'Lựa chọn đã được rút lại'],
+    ['confirmed', 'me', 'Chốt kèo! 🎉'],
+    ['confirmed', null, 'Chốt kèo! 🎉'],
+  ];
+  for (const [code, author, text] of cases) {
+    expect(systemLineText(code, author, null)).toBe(text);
+  }
+});
+
+test('only a confirmed line takes the place name', () => {
+  expect(systemLineText('confirmed', 'partner', 'Cà phê Mây')).toBe(
+    'Chốt kèo! 🎉 Cà phê Mây',
+  );
+  expect(systemLineText('time_changed', 'me', 'Cà phê Mây')).toBe(
+    'Bạn đã đổi giờ hẹn',
+  );
+});
+
+test('an unknown system code is not shown', () => {
+  expect(systemLineText('something_new', 'me', null)).toBeNull();
 });

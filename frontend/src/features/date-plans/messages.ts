@@ -1,4 +1,5 @@
 import { ApiError, isNotFound } from '../../shared/api/errors';
+import type { ChatAuthor } from '../../shared/api/types';
 import { anyErrorMessage } from '../auth/messages';
 
 /** Texts for the date plan error codes (409, and 403 `not_your_turn`). */
@@ -89,4 +90,55 @@ export function datePlanFieldErrors(err: unknown): Record<string, string> {
     if (code !== undefined) out[field] = datePlanFieldMessage(field, code);
   }
   return out;
+}
+
+/** System line texts by code: for me, for the partner, with no author. */
+const SYSTEM_LINES: Readonly<
+  Record<string, Readonly<Record<ChatAuthor | 'none', string>>>
+> = {
+  time_changed: {
+    me: 'Bạn đã đổi giờ hẹn',
+    partner: 'Người ấy đã đổi giờ hẹn',
+    none: 'Giờ hẹn đã được đổi',
+  },
+  budget_changed: {
+    me: 'Bạn đã đổi ngân sách đi chơi',
+    partner: 'Người ấy đã đổi ngân sách đi chơi',
+    none: 'Ngân sách đi chơi đã được đổi',
+  },
+  // The author is the one who declined (✕).
+  pick_declined: {
+    me: 'Bạn muốn xem chỗ khác',
+    partner: 'Người ấy muốn xem chỗ khác',
+    none: 'Lựa chọn chưa được đồng ý',
+  },
+  pick_withdrawn: {
+    me: 'Bạn đã rút lại lựa chọn',
+    partner: 'Người ấy đã rút lại lựa chọn',
+    none: 'Lựa chọn đã được rút lại',
+  },
+};
+
+const CONFIRMED_LINE = 'Chốt kèo! 🎉';
+
+/**
+ * The text of a system line as the signed-in user reads it (P35): "Bạn …"
+ * for their own action, "Người ấy …" for the partner's, a neutral text when
+ * the author's account is gone (`null`). `confirmedPlace` is appended to a
+ * `confirmed` line only; pass it for the current confirmation (the last
+ * such line) and `null` elsewhere. `null` for a code this app does not
+ * know: such a line is not shown.
+ */
+export function systemLineText(
+  code: string,
+  author: ChatAuthor | null,
+  confirmedPlace: string | null,
+): string | null {
+  if (code === 'confirmed') {
+    return confirmedPlace === null
+      ? CONFIRMED_LINE
+      : `${CONFIRMED_LINE} ${confirmedPlace}`;
+  }
+  if (!Object.hasOwn(SYSTEM_LINES, code)) return null;
+  return SYSTEM_LINES[code][author ?? 'none'];
 }

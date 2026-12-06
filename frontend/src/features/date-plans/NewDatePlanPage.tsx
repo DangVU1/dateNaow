@@ -19,12 +19,9 @@ import {
   DATE_PLAN_LISTS_KEY,
   datePlanQueryKey,
 } from './api';
-import { planStartBounds, vnLocalToRfc3339 } from './format';
-import {
-  datePlanErrorMessage,
-  datePlanFieldErrors,
-  datePlanFieldMessage,
-} from './messages';
+import { planStartBounds } from './format';
+import { datePlanErrorMessage, datePlanFieldErrors } from './messages';
+import { checkGiftBudget, checkOutingBudget, checkStartsAt } from './planForm';
 import styles from './DatePlans.module.css';
 
 const TITLE = 'Tạo buổi hẹn';
@@ -35,29 +32,7 @@ const GIFT_NOTE = 'Chỉ mình bạn thấy, người ấy không bao giờ th�
 const AREA_LABEL = 'Người ấy ở khu nào? (không bắt buộc)';
 const LINK_LINE = 'Liên kết với người ấy để dùng chế độ này';
 const SENDING_MESSAGE = 'Đang tạo buổi hẹn…';
-const DATE_REQUIRED_MESSAGE = 'Bạn chọn ngày giờ nhé.';
-const OUTING_REQUIRED_MESSAGE = 'Bạn nhập ngân sách đi chơi nhé.';
-const MONEY_FORMAT_MESSAGE = 'Ngân sách là số nguyên, ví dụ 500000.';
 const MODE_REQUIRED_MESSAGE = 'Bạn chọn chế độ cho buổi hẹn nhé.';
-
-/** P32: outing 50 000 - 100 000 000, gift 0 - 100 000 000 VND. */
-const MIN_OUTING_VND = 50_000;
-const MAX_BUDGET_VND = 100_000_000;
-
-type Budget =
-  { ok: true; value: number | null } | { ok: false; tooLarge: boolean };
-
-/**
- * `parseVnd`, except that an amount whose digits are all there but too many
- * for `parseVnd` (over 9, e.g. "1000000000" or "1.000.000.000") is reported
- * as too large rather than malformed: it is out of range either way.
- */
-function parseBudget(raw: string): Budget {
-  const parsed = parseVnd(raw);
-  if (parsed.ok) return parsed;
-  const digits = raw.trim().replace(/[.,\s]/g, '');
-  return { ok: false, tooLarge: /^\d{10,}$/.test(digits) };
-}
 
 const QUICK_OUTING: readonly { label: string; vnd: number }[] = [
   { label: '300k', vnd: 300_000 },
@@ -106,52 +81,18 @@ function toCreateInput(
 ): { input: CreateDatePlanInput } | { errors: FieldErrors } {
   const errors: FieldErrors = {};
   if (mode === null) errors.mode = MODE_REQUIRED_MESSAGE;
-  const startsAt = vnLocalToRfc3339(draft.startsAt);
-  const minute = draft.startsAt.slice(0, 16);
-  if (startsAt === null) errors.starts_at = DATE_REQUIRED_MESSAGE;
-  // Same format on all sides, so the strings compare as times. The server
-  // wants a start strictly after now (the current minute is already too
-  // early) and at most 12 months ahead (P31).
-  else if (minute <= bounds.now || minute > bounds.max) {
-    errors.starts_at = datePlanFieldMessage('starts_at', 'out_of_range');
-  }
-  const outing = parseBudget(draft.outing);
-  if (!outing.ok) {
-    errors.outing_budget_vnd = outing.tooLarge
-      ? datePlanFieldMessage('outing_budget_vnd', 'out_of_range')
-      : MONEY_FORMAT_MESSAGE;
-  } else if (outing.value === null) {
-    errors.outing_budget_vnd = OUTING_REQUIRED_MESSAGE;
-  } else if (outing.value < MIN_OUTING_VND || outing.value > MAX_BUDGET_VND) {
-    errors.outing_budget_vnd = datePlanFieldMessage(
-      'outing_budget_vnd',
-      'out_of_range',
-    );
-  }
-  const gift = parseBudget(draft.gift);
-  if (!gift.ok) {
-    errors.gift_budget_vnd = gift.tooLarge
-      ? datePlanFieldMessage('gift_budget_vnd', 'out_of_range')
-      : MONEY_FORMAT_MESSAGE;
-  } else if (gift.value !== null && gift.value > MAX_BUDGET_VND) {
-    errors.gift_budget_vnd = datePlanFieldMessage(
-      'gift_budget_vnd',
-      'out_of_range',
-    );
-  }
-  if (
-    Object.keys(errors).length > 0 ||
-    mode === null ||
-    startsAt === null ||
-    !outing.ok ||
-    outing.value === null ||
-    !gift.ok
-  ) {
+  const startsAt = checkStartsAt(draft.startsAt, bounds);
+  if (!startsAt.ok) errors.starts_at = startsAt.error;
+  const outing = checkOutingBudget(draft.outing);
+  if (!outing.ok) errors.outing_budget_vnd = outing.error;
+  const gift = checkGiftBudget(draft.gift);
+  if (!gift.ok) errors.gift_budget_vnd = gift.error;
+  if (mode === null || !startsAt.ok || !outing.ok || !gift.ok) {
     return { errors };
   }
   const input: CreateDatePlanInput = {
     mode,
-    starts_at: startsAt,
+    starts_at: startsAt.value,
     outing_budget_vnd: outing.value,
   };
   if (gift.value !== null) input.gift_budget_vnd = gift.value;

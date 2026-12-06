@@ -131,7 +131,8 @@ test('/link keeps ?code through sign-up', async () => {
 const DATE_PLAN_ROUTES: [string, string][] = [
   ['/date-plans', 'Buổi hẹn'],
   ['/date-plans/new', 'Tạo buổi hẹn'],
-  ['/date-plans/01936f3a-1b2c-7d4e-8f00-112233445566', 'Buổi hẹn của hai bạn'],
+  // The plan page's heading while the plan loads.
+  ['/date-plans/01936f3a-1b2c-7d4e-8f00-112233445566', 'Buổi hẹn'],
 ];
 
 const ADMIN_PLACE_ROUTES: [string, string][] = [
