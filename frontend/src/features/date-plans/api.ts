@@ -20,8 +20,11 @@ import type {
 /** Page size of the plan list (Task 14); fixed, so it is not in the key. */
 export const DATE_PLANS_PER_PAGE = 20;
 
+/** Prefix of every plan list page (any scope or page). */
+export const DATE_PLAN_LISTS_KEY = ['date-plans'] as const;
+
 export const datePlansQueryKey = (scope: DatePlanScope, page: number) =>
-  ['date-plans', scope, page] as const;
+  [...DATE_PLAN_LISTS_KEY, scope, page] as const;
 
 /** One plan. Reloading it never touches its suggestions (DECISIONS #46). */
 export const datePlanQueryKey = (id: string) => ['date-plan', id] as const;

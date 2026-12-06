@@ -2972,6 +2972,74 @@ async fn list_splits_upcoming_and_past_with_cancelled_in_past(pool: PgPool) {
     assert_eq!(res.status, StatusCode::BAD_REQUEST, "{}", res.text);
 }
 
+/// The `cancel_reason` of a listed plan, panicking unless the row is there
+/// and carries the field (`null` included).
+fn listed_cancel_reason(list: &TestResponse, id: &str) -> Value {
+    let row = list.body["items"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no items: {}", list.text))
+        .iter()
+        .find(|item| item["id"] == id)
+        .unwrap_or_else(|| panic!("{id} not listed: {}", list.text));
+    row.get("cancel_reason")
+        .unwrap_or_else(|| panic!("no cancel_reason: {row}"))
+        .clone()
+}
+
+/// DECISIONS #47: list rows carry the same `cancel_reason` as the detail.
+#[sqlx::test]
+async fn list_rows_carry_cancel_reason(pool: PgPool) {
+    let c = api_couple(pool).await;
+    let by_user = plan_id(&c.app, &c.an.token, together(2)).await;
+    let by_unlink = plan_id(&c.app, &c.binh.token, together(3)).await;
+    let surprise = plan_id(&c.app, &c.an.token, surprise(4)).await;
+
+    // Not cancelled: the field is there and `null`, for both partners.
+    for token in [&c.an.token, &c.binh.token] {
+        let upcoming = list_plans(&c.app, token, "?scope=upcoming").await;
+        assert_eq!(upcoming.status, StatusCode::OK, "{}", upcoming.text);
+        assert_eq!(listed_cancel_reason(&upcoming, &by_user), Value::Null);
+        assert_eq!(listed_cancel_reason(&upcoming, &by_unlink), Value::Null);
+    }
+    let an_upcoming = list_plans(&c.app, &c.an.token, "?scope=upcoming").await;
+    assert_eq!(listed_cancel_reason(&an_upcoming, &surprise), Value::Null);
+
+    // Cancelled by a user: `by_user` for both, as in the detail.
+    let res = delete_plan(&c.app, &c.an.token, &by_user).await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.text);
+    for token in [&c.an.token, &c.binh.token] {
+        let past = list_plans(&c.app, token, "?scope=past").await;
+        assert_eq!(listed_cancel_reason(&past, &by_user), "by_user");
+        let detail = get_plan(&c.app, token, &by_user).await;
+        assert_eq!(detail.body["cancel_reason"], "by_user");
+    }
+
+    // Cancelled by unlinking: `unlinked` for both former partners.
+    let res = c
+        .app
+        .delete("/api/v1/couple")
+        .bearer(&c.binh.token)
+        .send()
+        .await;
+    assert_eq!(res.status, StatusCode::NO_CONTENT, "{}", res.text);
+    for token in [&c.an.token, &c.binh.token] {
+        let past = list_plans(&c.app, token, "?scope=past").await;
+        assert_eq!(listed_cancel_reason(&past, &by_unlink), "unlinked");
+        assert_eq!(listed_cancel_reason(&past, &by_user), "by_user");
+        let detail = get_plan(&c.app, token, &by_unlink).await;
+        assert_eq!(detail.body["cancel_reason"], "unlinked");
+    }
+    // The surprise plan stays An's alone, now cancelled by the unlink.
+    let an_past = list_plans(&c.app, &c.an.token, "?scope=past").await;
+    assert_eq!(listed_cancel_reason(&an_past, &surprise), "unlinked");
+    let binh_past = list_plans(&c.app, &c.binh.token, "?scope=past").await;
+    assert!(
+        !ids_of(&binh_past).contains(&surprise),
+        "{}",
+        binh_past.text
+    );
+}
+
 #[sqlx::test]
 async fn list_and_detail_show_confirmed_places_and_cards(pool: PgPool) {
     let c = api_couple(pool.clone()).await;

@@ -329,6 +329,8 @@ export interface DatePlanSummaryDto {
   starts_at: string;
   outing_budget_vnd: number;
   status: DatePlanStatus;
+  /** Same as the detail's: set when `status` is `cancelled` (#47). */
+  cancel_reason: CancelReason | null;
   /** The confirmed place, or `null` before one is chosen. */
   confirmed_place_name: string | null;
 }

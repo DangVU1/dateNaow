@@ -36,6 +36,82 @@ export function planTitle(startsAt: string): string {
   return `Buổi hẹn ${partOfDay(shifted.getUTCHours())} ${weekday}`;
 }
 
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** `instant` moved by +7 hours, to be read with the `getUTC*` methods. */
+function vnShifted(instant: Date): Date {
+  return new Date(instant.getTime() + VN_OFFSET_MS);
+}
+
+/**
+ * "24/12 19:30": day, month and time of a plan in Vietnam time; "" for a
+ * timestamp that does not parse.
+ */
+export function planDateTime(startsAt: string): string {
+  const time = new Date(startsAt).getTime();
+  if (Number.isNaN(time)) return '';
+  const d = vnShifted(new Date(time));
+  return `${pad2(d.getUTCDate())}/${pad2(d.getUTCMonth() + 1)} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+}
+
+/**
+ * `now` in Vietnam as `YYYY-MM-DDTHH:mm`, the value format of
+ * `<input type="datetime-local">` (used for its `min`).
+ */
+export function vnDateTimeLocal(now: Date = new Date()): string {
+  const d = vnShifted(now);
+  return `${String(d.getUTCFullYear())}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}T${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+}
+
+/** P31: a plan starts at most this many calendar months after now. */
+const MAX_MONTHS_AHEAD = 12;
+
+/**
+ * `instant` plus `months` calendar months in UTC, the day kept inside the
+ * month (31/01 + 1 is 28/02), as the server's `checked_add_months` does.
+ */
+function addMonthsUtc(instant: Date, months: number): Date {
+  const year = instant.getUTCFullYear();
+  const month = instant.getUTCMonth() + months;
+  const lastDay = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const result = new Date(instant.getTime());
+  result.setUTCFullYear(year, month, Math.min(instant.getUTCDate(), lastDay));
+  return result;
+}
+
+/**
+ * The start times a new plan may have at `now`, as `datetime-local` values
+ * in Vietnam time (P31: strictly after now, at most 12 months ahead):
+ * `now` is the current minute (not allowed), `min` the next one, `max` the
+ * last minute not after now + 12 months. Values of this format compare
+ * correctly as strings.
+ */
+export function planStartBounds(now: Date = new Date()): {
+  now: string;
+  min: string;
+  max: string;
+} {
+  return {
+    now: vnDateTimeLocal(now),
+    min: vnDateTimeLocal(new Date(now.getTime() + 60_000)),
+    max: vnDateTimeLocal(addMonthsUtc(now, MAX_MONTHS_AHEAD)),
+  };
+}
+
+const DATETIME_LOCAL = /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2})?$/;
+
+/**
+ * A `datetime-local` value read as Vietnam wall time, as RFC 3339 with
+ * `+07:00`: "2026-12-24T19:30" is "2026-12-24T19:30:00+07:00", whatever
+ * the device's time zone. `null` for anything else (an empty or partly
+ * filled input).
+ */
+export function vnLocalToRfc3339(value: string): string | null {
+  const match = DATETIME_LOCAL.exec(value);
+  if (match === null) return null;
+  return `${match[1]}${match[2] ?? ':00'}+07:00`;
+}
+
 /**
  * `scaled / 10^places` with a Vietnamese decimal comma and no trailing
  * zeros: `decimal(15, 1)` is "1,5", `decimal(100, 2)` is "1".

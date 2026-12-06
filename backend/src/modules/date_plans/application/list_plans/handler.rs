@@ -9,7 +9,7 @@ use crate::modules::date_plans::application::DatePlansError;
 use crate::modules::date_plans::application::list_plans::ListPlansQuery;
 use crate::modules::date_plans::application::validation::{self, INVALID_CHOICE};
 use crate::modules::date_plans::domain::{
-    ConfirmedPlace, DatePlanRepository, ListScope, Mode, PlanStatus,
+    CancelReason, ConfirmedPlace, DatePlanRepository, ListScope, Mode, PlanStatus,
 };
 use crate::modules::places::application::PlaceCatalog;
 use crate::modules::places::domain::PlaceRepository;
@@ -19,7 +19,8 @@ use crate::shared::pagination::{Page, Paged};
 
 /// One row of the plan list.
 ///
-/// `Debug` is written by hand: only the id, mode and status (P43).
+/// `Debug` is written by hand: only the id, mode, status and cancel
+/// reason (P43).
 #[derive(Clone, PartialEq, Eq)]
 pub struct PlanSummary {
     pub id: Uuid,
@@ -27,6 +28,8 @@ pub struct PlanSummary {
     pub starts_at: DateTime<Utc>,
     pub outing_budget_vnd: i64,
     pub status: PlanStatus,
+    /// Set when cancelled; the same value as the plan detail's (#47).
+    pub cancel_reason: Option<CancelReason>,
     /// The confirmed place's name (a catalogue place, hidden or not, or a
     /// place typed in by hand), or `None` before a place is confirmed.
     pub confirmed_place_name: Option<String>,
@@ -38,6 +41,7 @@ impl fmt::Debug for PlanSummary {
             .field("id", &self.id)
             .field("mode", &self.mode)
             .field("status", &self.status)
+            .field("cancel_reason", &self.cancel_reason)
             .finish_non_exhaustive()
     }
 }
@@ -126,6 +130,7 @@ where
                     starts_at: plan.starts_at,
                     outing_budget_vnd: plan.outing_budget_vnd,
                     status: plan.status,
+                    cancel_reason: plan.cancel_reason,
                     confirmed_place_name,
                 }
             })

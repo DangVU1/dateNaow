@@ -1,4 +1,12 @@
-import { formatVnd, planTitle, priceRange } from './format';
+import {
+  formatVnd,
+  planDateTime,
+  planStartBounds,
+  planTitle,
+  priceRange,
+  vnDateTimeLocal,
+  vnLocalToRfc3339,
+} from './format';
 
 test('plan title names the part of day and weekday in Vietnam time', () => {
   // Saturday 12/12/2026 19:00 in Vietnam is 12:00 UTC.
@@ -73,4 +81,67 @@ test('price range shows both ends per person, or one when equal', () => {
   expect(priceRange(150000, 150000)).toBe('150k/người');
   expect(priceRange(0, 100000)).toBe('Tối đa 100k/người');
   expect(priceRange(0, 0)).toBe('Miễn phí');
+});
+
+test('plan date is dd/MM HH:mm in Vietnam time', () => {
+  // 19:30 on 24/12 in Vietnam.
+  expect(planDateTime('2026-12-24T12:30:00Z')).toBe('24/12 19:30');
+  // Still 31/12 in UTC, already 00:05 on 01/01 in Vietnam.
+  expect(planDateTime('2026-12-31T17:05:00Z')).toBe('01/01 00:05');
+  expect(planDateTime('not a date')).toBe('');
+});
+
+test('datetime-local value is sent as Vietnam wall time with +07:00 in any time zone', () => {
+  for (const tz of ['UTC', 'America/Los_Angeles', 'Asia/Tokyo']) {
+    vi.stubEnv('TZ', tz);
+    try {
+      expect(vnLocalToRfc3339('2026-12-24T19:30')).toBe(
+        '2026-12-24T19:30:00+07:00',
+      );
+      expect(vnLocalToRfc3339('2026-12-24T19:30:15')).toBe(
+        '2026-12-24T19:30:15+07:00',
+      );
+      // Now (10:00 UTC) is 17:00 in Vietnam: the `min` of the input.
+      expect(vnDateTimeLocal(new Date('2026-12-06T10:00:00Z'))).toBe(
+        '2026-12-06T17:00',
+      );
+      // 18:30 UTC on 06/12 is already 01:30 on 07/12 in Vietnam.
+      expect(vnDateTimeLocal(new Date('2026-12-06T18:30:45Z'))).toBe(
+        '2026-12-07T01:30',
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  }
+});
+
+test('a datetime-local value that is not complete is not sent', () => {
+  expect(vnLocalToRfc3339('')).toBeNull();
+  expect(vnLocalToRfc3339('2026-12-24')).toBeNull();
+  expect(vnLocalToRfc3339('2026-12-24T19:30Z')).toBeNull();
+});
+
+test('start bounds: from the next minute to 12 months ahead, in Vietnam time', () => {
+  vi.stubEnv('TZ', 'America/Los_Angeles');
+  try {
+    // 17:00:30 on 06/12/2026 in Vietnam.
+    expect(planStartBounds(new Date('2026-12-06T10:00:30Z'))).toEqual({
+      now: '2026-12-06T17:00',
+      min: '2026-12-06T17:01',
+      max: '2027-12-06T17:00',
+    });
+    // The server adds 12 calendar months in UTC and keeps the day inside
+    // the month: 29/02/2028 becomes 28/02/2029.
+    expect(planStartBounds(new Date('2028-02-29T10:00:00Z'))).toEqual({
+      now: '2028-02-29T17:00',
+      min: '2028-02-29T17:01',
+      max: '2029-02-28T17:00',
+    });
+    // 23:59:59 in Vietnam: the next minute is the next day.
+    expect(planStartBounds(new Date('2026-12-31T16:59:59Z')).min).toBe(
+      '2027-01-01T00:00',
+    );
+  } finally {
+    vi.unstubAllEnvs();
+  }
 });

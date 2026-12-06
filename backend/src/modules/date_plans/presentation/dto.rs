@@ -378,6 +378,10 @@ pub struct PlanSummaryResponse {
     /// `active` or `cancelled`.
     #[schema(example = "active")]
     pub status: &'static str,
+    /// `by_user` or `unlinked` when cancelled, else `null`; the same value
+    /// as in the plan detail.
+    #[schema(required = true, example = json!(null))]
+    pub cancel_reason: Option<&'static str>,
     /// The confirmed place, or `null` before one is chosen.
     #[schema(required = true, example = "Cà phê Mây")]
     pub confirmed_place_name: Option<String>,
@@ -391,6 +395,7 @@ impl From<PlanSummary> for PlanSummaryResponse {
             starts_at: plan.starts_at,
             outing_budget_vnd: plan.outing_budget_vnd,
             status: plan.status.as_str(),
+            cancel_reason: plan.cancel_reason.map(|reason| reason.as_str()),
             confirmed_place_name: plan.confirmed_place_name,
         }
     }

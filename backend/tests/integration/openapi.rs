@@ -1,4 +1,5 @@
 use axum::http::StatusCode;
+use serde_json::json;
 use sqlx::PgPool;
 
 use crate::common::TestApp;
@@ -223,4 +224,29 @@ async fn openapi_describes_the_date_plan_socket(pool: PgPool) {
     for status in ["101", "400", "403"] {
         assert!(socket["responses"][status].is_object(), "missing {status}");
     }
+}
+
+/// DECISIONS #47: list rows document `cancel_reason` exactly like the plan
+/// detail does (always present, nullable).
+#[sqlx::test(migrations = false)]
+async fn openapi_plan_summary_has_cancel_reason_like_the_detail(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    let schemas = &res.body["components"]["schemas"];
+    let summary = &schemas["PlanSummaryResponse"];
+    let detail = &schemas["PlanDetailResponse"];
+    let property = &summary["properties"]["cancel_reason"];
+    assert!(property.is_object(), "summary: {summary}");
+    assert_eq!(property["type"], json!(["string", "null"]), "{property}");
+    assert_eq!(
+        property["type"],
+        detail["properties"]["cancel_reason"]["type"]
+    );
+    let required = summary["required"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no required list: {summary}"));
+    assert!(
+        required.iter().any(|name| name == "cancel_reason"),
+        "summary: {summary}"
+    );
 }
