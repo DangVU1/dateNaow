@@ -869,7 +869,7 @@ test('home links to date plans')
 - `PlaceFormPage` (`/admin/places/new`, `/admin/places/:id`): các trường P39; "Quận" là ô chọn danh sách Phụ lục A kèm "Khác…" mở ô chữ; "Tọa độ" là một ô dán `10.7769, 106.7009` (dạng Google Maps "lat, lng") tách thành hai số, kèm link "Mở Google Maps" để admin kiểm tra; thẻ cách nhau bằng dấu phẩy; `OpeningHoursField`: mỗi thứ một dòng "Đóng cửa" hoặc 1-2 khoảng giờ (`<input type="time">`), nút "Áp dụng cho mọi ngày"; ghi chú "Giờ đóng nhỏ hơn giờ mở nghĩa là đóng sau nửa đêm."
 - `PlacePhotoField` (chỉ khi sửa): xem trước ảnh, `<input type="file" accept="image/jpeg,image/png,image/webp">`, kiểm tra ≤ 2 MiB ở trình duyệt trước khi gửi ("Ảnh lớn hơn 2 MB."), "Xóa ảnh". Dòng nhắc O8: "Nên dùng ảnh đã xuất lại hoặc chụp màn hình; ảnh gốc từ điện thoại có thể chứa vị trí nơi chụp." `unsupported_type`: "Chỉ nhận ảnh JPG, PNG hoặc WebP." 413: "Ảnh lớn hơn 2 MB."
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:**
 
 ```tsx
 test('pasting "10.7769, 106.7009" fills latitude and longitude')
@@ -880,8 +880,8 @@ test('hide asks for confirmation and updates the card')
 test('create then redirects to the edit page with the photo field')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
-- [ ] **Step 3: Commit:** `feat(frontend): add admin place management pages`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
+- [x] **Step 3: Commit:** `feat(frontend): add admin place management pages`
 
 ---
 
