@@ -1024,10 +1024,10 @@ test('couple page saves and clears a private nickname')
   - `location.spec.ts`: context **không** cấp quyền định vị → bấm "Dùng vị trí hiện tại" → hiện chọn quận → chọn "Quận 3" → có gợi ý.
 - README (Task 19) ghi các bước: `docker compose up -d`, `npm ci`, `npx playwright install chromium`, `npm run e2e`.
 
-- [ ] **Step 1:** Cài đặt (đã duyệt ở P45): `npm install -D --save-exact @playwright/test@1.65.1`, `npx playwright install chromium`. Ghi lại `npx playwright --version` và in thông số `devices['Pixel 7']`.
-- [ ] **Step 2:** Viết các kịch bản. Chạy `npm run e2e` với backend đang chạy. Kết quả mong đợi: 3 file PASS. Lỗi thì chẩn đoán gốc rễ (không thêm `waitForTimeout` cố định; chờ theo phần tử hoặc theo phản hồi mạng).
-- [ ] **Step 3:** Chạy lint, format:check, typecheck, `npm test` (Vitest không chạy nhầm `e2e/`).
-- [ ] **Step 4: Commit:** `test(e2e): add playwright scenarios for together and surprise date plans`
+- [x] **Step 1:** Cài đặt (đã duyệt ở P45): `npm install -D --save-exact @playwright/test@1.65.1`, `npx playwright install chromium`. Ghi lại `npx playwright --version` và in thông số `devices['Pixel 7']`.
+- [x] **Step 2:** Viết các kịch bản. Chạy `npm run e2e` với backend đang chạy. Kết quả mong đợi: 3 file PASS. Lỗi thì chẩn đoán gốc rễ (không thêm `waitForTimeout` cố định; chờ theo phần tử hoặc theo phản hồi mạng).
+- [x] **Step 3:** Chạy lint, format:check, typecheck, `npm test` (Vitest không chạy nhầm `e2e/`).
+- [x] **Step 4: Commit:** `test(e2e): add playwright scenarios for together and surprise date plans`
 
 ---
 
