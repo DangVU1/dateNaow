@@ -994,7 +994,7 @@ test('refreshes the token once after 4401')
 - `SurprisePlan`: tiêu đề "Buổi hẹn bất ngờ 🤫 · {planTitle}", dòng "Chỉ mình bạn thấy buổi hẹn này. Muốn báo trước thì bạn tự nhắn người ấy nhé." Khu "Người ấy ở khu nào?" (sửa `partner_area`). `LocationPrompt` cho vị trí của mình. Danh sách gợi ý (thẻ như Task 15) với nút "Chốt chỗ này"; tab "Tìm trong kho" và "Tự nhập" như `AddPlaceSheet`. Đã chốt: thẻ chỗ đã chốt ở đầu trang, nút "Đổi chỗ". Không có khung chat, không có WebSocket.
 - `CouplePage` (đã liên kết): ô "Bạn gọi người ấy là gì? (chỉ mình bạn thấy)", tối đa 30 ký tự, "Lưu" / "Xóa".
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:**
 
 ```tsx
 test('surprise plan explains that only you can see it')
@@ -1003,8 +1003,8 @@ test('surprise plan never opens a websocket')
 test('couple page saves and clears a private nickname')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck, build.
-- [ ] **Step 3: Commit:** `feat(frontend): add surprise date plan page and partner nickname`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck, build.
+- [x] **Step 3: Commit:** `feat(frontend): add surprise date plan page and partner nickname`
 
 ---
 
