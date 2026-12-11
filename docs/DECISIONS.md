@@ -451,3 +451,11 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** add the field in Task 14 (chosen); drop the "vì đã hủy liên kết" suffix from the list and show it only on the plan page.
 - **Rationale:** Task 14 asked for the suffix on list rows, but the Task 5 list contract had no `cancel_reason`, so the plan contradicted itself (found by the plan 3 Task 12 code review). The field reveals nothing new: both partners already see a cancelled together plan and its `cancel_reason` in the detail (P31), and a surprise plan is listed only for its creator.
 - **Source:** plan 3 Task 12 code review; owner's choice in chat on 2026-12-06 ("Thêm trong Task 14"), following Claude's recommendation.
+
+## #48 — The together plan page is a vertical chat (amends #37 P38)
+
+- **Date:** 2026-12-10
+- **Decision:** on `/date-plans/:id` (together mode) the chat lines, place cards included, stack vertically in `seq` order: the user's lines on the right, the partner's on the left, system lines centred, as plan 3 Task 15 built it. Only the quick-reply row scrolls sideways. P38's words "thẻ xếp ngang cuộn được" (cards in a sideways-scrolling row) no longer apply.
+- **Options considered:** keep the vertical chat (chosen); rebuild the page as a sideways-scrolling row of cards, as P38 said.
+- **Rationale:** P38 and the Task 15 text contradicted each other (found in the plan 3 Task 15 code review). A vertical chat reads in time order like a messaging app and keeps each system line ("Người ấy muốn xem chỗ khác", "Chốt kèo!") next to the card it is about; the Task 16 pick dialog sits in the middle of the screen, so it works the same either way. Rebuilding would have redone part of Task 15 and its tests.
+- **Source:** owner's choice in chat on 2026-12-10 ("Giữ chat dọc"), following Claude's recommendation.

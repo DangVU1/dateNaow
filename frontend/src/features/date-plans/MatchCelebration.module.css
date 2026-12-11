@@ -1,0 +1,104 @@
+/* "Chốt kèo! 🎉" and the rising hearts (P37). CSS only; it never takes a
+   tap, so the page under it stays usable. */
+
+.layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.text {
+  padding: 12px 24px;
+  border: 2px solid var(--color-primary);
+  border-radius: 999px;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-size: 1.75rem;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgb(43 33 36 / 20%);
+  animation: pop 350ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.fading .text {
+  animation: fade-out 300ms ease-out forwards;
+}
+
+/* Each heart starts under the text and rises while it fades. */
+.heart {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  color: var(--color-primary);
+  font-size: 1.75rem;
+  line-height: 1;
+  opacity: 0;
+  animation: rise 1200ms ease-out var(--delay) both;
+}
+
+.reduced .text {
+  animation: fade-in 200ms ease-out;
+}
+
+.reduced.fading .text {
+  animation: fade-out 300ms ease-out forwards;
+}
+
+@keyframes pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translate(calc(var(--x) - 50%), 40px) scale(0.8);
+    opacity: 1;
+  }
+
+  to {
+    transform: translate(calc(var(--x) - 50%), -160px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+/* The page may render before the setting is read: hide the motion here
+   too. */
+@media (prefers-reduced-motion: reduce) {
+  .heart {
+    display: none;
+  }
+
+  .text {
+    animation: fade-in 200ms ease-out;
+  }
+
+  .fading .text {
+    animation: fade-out 300ms ease-out forwards;
+  }
+}
+
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}

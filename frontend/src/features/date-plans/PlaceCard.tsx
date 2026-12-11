@@ -31,6 +31,8 @@ export interface PlaceCardProps {
    * "Chốt chỗ này"…), decided by the page that shows it.
    */
   action?: ReactNode;
+  /** The id of the name element, for a dialog that refers to it. */
+  nameId?: string;
 }
 
 /**
@@ -43,8 +45,10 @@ export function PlaceCard({
   confirmed = false,
   note = null,
   action,
+  nameId: givenNameId,
 }: PlaceCardProps) {
-  const nameId = useId();
+  const ownNameId = useId();
+  const nameId = givenNameId ?? ownNameId;
   if (place === null && custom === null) return null;
   // `available` exists only on chat cards; `false` once an admin hid it.
   const unavailable =
