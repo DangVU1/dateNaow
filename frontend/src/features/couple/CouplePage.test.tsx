@@ -15,6 +15,7 @@ import {
   createInvite,
   getCouple,
   redeemInvite,
+  setPartnerNickname,
   unlink,
   updateAnniversary,
 } from './api';
@@ -26,6 +27,7 @@ vi.mock('./api', async (importOriginal) => ({
   createInvite: vi.fn(),
   redeemInvite: vi.fn(),
   updateAnniversary: vi.fn(),
+  setPartnerNickname: vi.fn(),
   unlink: vi.fn(),
 }));
 
@@ -496,4 +498,127 @@ test('focusing the heading from router state clears that state', async () => {
     expect(currentLocationState()).toBeNull();
   });
   expect(currentLocation()).toBe('/couple');
+});
+
+const NICKNAME_LABEL = 'Bạn gọi người ấy là gì? (chỉ mình bạn thấy)';
+const SAVE_NICKNAME = 'Lưu biệt danh';
+const CLEAR_NICKNAME = 'Xóa biệt danh';
+
+test('couple page saves and clears a private nickname', async () => {
+  const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries');
+  vi.mocked(getCouple).mockResolvedValue(LINKED);
+  vi.mocked(setPartnerNickname)
+    .mockResolvedValueOnce({ ...LINKED, partner_nickname: 'Gấu' })
+    .mockResolvedValueOnce(LINKED);
+  renderApp('/couple');
+  const user = userEvent.setup();
+
+  const input = await screen.findByLabelText(NICKNAME_LABEL);
+  expect(input).toHaveValue('');
+  expect(input).toHaveAttribute('maxlength', '30');
+  // Nothing to clear yet.
+  expect(
+    screen.queryByRole('button', { name: CLEAR_NICKNAME }),
+  ).not.toBeInTheDocument();
+
+  await user.type(input, '  Gấu ');
+  const save = screen.getByRole('button', { name: SAVE_NICKNAME });
+  expect(save).toHaveTextContent('Lưu');
+  await user.click(save);
+
+  expect(await screen.findByText('Đã lưu.')).toHaveAttribute('role', 'status');
+  expect(setPartnerNickname).toHaveBeenCalledWith('Gấu');
+  expect(input).toHaveValue('Gấu');
+  // Plans show the nickname on their chat bar: they are fetched again.
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: ['date-plan'] });
+
+  const clear = screen.getByRole('button', { name: CLEAR_NICKNAME });
+  expect(clear).toHaveTextContent('Xóa');
+  await user.click(clear);
+
+  await waitFor(() => {
+    expect(
+      screen.queryByRole('button', { name: CLEAR_NICKNAME }),
+    ).not.toBeInTheDocument();
+  });
+  expect(setPartnerNickname).toHaveBeenLastCalledWith(null);
+  expect(input).toHaveValue('');
+  // The pressed button is gone: focus goes back to the box.
+  expect(input).toHaveFocus();
+});
+
+test('a nickname too long is refused here and by the server', async () => {
+  vi.mocked(getCouple).mockResolvedValue(LINKED);
+  vi.mocked(setPartnerNickname).mockRejectedValue(
+    new ApiError(422, 'validation_error', undefined, {
+      fields: { nickname: ['too_long'] },
+    }),
+  );
+  renderApp('/couple');
+  const user = userEvent.setup();
+  const input = await screen.findByLabelText(NICKNAME_LABEL);
+  const save = screen.getByRole('button', { name: SAVE_NICKNAME });
+
+  // `maxLength` stops typing, not a pasted or scripted value.
+  fireEvent.change(input, { target: { value: 'a'.repeat(31) } });
+  await user.click(save);
+  expect(
+    await screen.findByText('Biệt danh dài tối đa 30 ký tự.'),
+  ).toBeInTheDocument();
+  expect(setPartnerNickname).not.toHaveBeenCalled();
+  expect(input).toHaveFocus();
+
+  // Spaces collapse on the server too: not counted twice here.
+  fireEvent.change(input, { target: { value: `${'a'.repeat(15)}    b` } });
+  expect(screen.queryByText('Biệt danh dài tối đa 30 ký tự.')).toBeNull();
+  await user.click(save);
+  expect(
+    await screen.findByText('Biệt danh dài tối đa 30 ký tự.'),
+  ).toBeInTheDocument();
+  expect(setPartnerNickname).toHaveBeenCalledTimes(1);
+});
+
+test('while a nickname is saving, typing and saving again do nothing', async () => {
+  vi.mocked(getCouple).mockResolvedValue({
+    ...LINKED,
+    partner_nickname: 'Gấu',
+  });
+  vi.mocked(setPartnerNickname).mockReturnValue(never());
+  renderApp('/couple');
+  const user = userEvent.setup();
+  const input = await screen.findByLabelText(NICKNAME_LABEL);
+  expect(input).toHaveValue('Gấu');
+  const save = screen.getByRole('button', { name: SAVE_NICKNAME });
+
+  fireEvent.change(input, { target: { value: 'Bình' } });
+  await user.click(save);
+  expect(save).toHaveFocus();
+  expect(save).toHaveAttribute('aria-disabled', 'true');
+  expect(input).toHaveAttribute('readonly');
+  fireEvent.change(input, { target: { value: 'Mèo' } });
+  await user.click(save);
+  await user.click(screen.getByRole('button', { name: CLEAR_NICKNAME }));
+
+  expect(setPartnerNickname).toHaveBeenCalledTimes(1);
+  expect(setPartnerNickname).toHaveBeenCalledWith('Bình');
+  expect(input).toHaveValue('Bình');
+});
+
+test('saving a nickname after the couple was unlinked reloads the couple', async () => {
+  vi.mocked(getCouple)
+    .mockResolvedValueOnce(LINKED)
+    .mockResolvedValue({ status: 'single', invite: null });
+  vi.mocked(setPartnerNickname).mockRejectedValue(
+    new ApiError(404, 'not_found'),
+  );
+  renderApp('/couple');
+  const user = userEvent.setup();
+
+  await user.type(await screen.findByLabelText(NICKNAME_LABEL), 'Gấu');
+  await user.click(screen.getByRole('button', { name: SAVE_NICKNAME }));
+
+  expect(
+    await screen.findByRole('button', { name: 'Tạo mã mời' }),
+  ).toBeInTheDocument();
+  expect(getCouple).toHaveBeenCalledTimes(2);
 });

@@ -81,6 +81,34 @@ export function ChatBar({
   plan: DatePlanDto;
   closed: string | null;
 }) {
+  return (
+    <header className={styles.chatBar}>
+      <h1 className={styles.barTitle}>{chatBarTitle(plan)}</h1>
+      <p className={styles.muted}>{planDateTime(plan.starts_at)}</p>
+      <PlanControls
+        plan={plan}
+        closed={closed}
+        cancelQuestion={CANCEL_QUESTION}
+      />
+    </header>
+  );
+}
+
+/**
+ * What a user who may change the plan can do with it, shared by together
+ * and surprise plans: why it is read-only (`closed`), else "Sửa" (time and
+ * outing budget), the user's own gift budget (always shown) and "Hủy buổi
+ * hẹn" asking `cancelQuestion` first.
+ */
+export function PlanControls({
+  plan,
+  closed,
+  cancelQuestion,
+}: {
+  plan: DatePlanDto;
+  closed: string | null;
+  cancelQuestion: string;
+}) {
   const statusRef = useRef<HTMLParagraphElement>(null);
   // Set when this page cancelled the plan: the cancel button is then gone,
   // so focus moves to the status line that replaced it.
@@ -93,21 +121,20 @@ export function ChatBar({
   }, [closed]);
 
   return (
-    <header className={styles.chatBar}>
-      <h1 className={styles.barTitle}>{chatBarTitle(plan)}</h1>
-      <p className={styles.muted}>{planDateTime(plan.starts_at)}</p>
+    <>
       <PlanStatusLine ref={statusRef} text={closed} />
       {closed === null && <PlanEditor plan={plan} />}
       <GiftBudget plan={plan} readOnly={closed !== null} />
       {closed === null && (
         <CancelPlan
           plan={plan}
+          question={cancelQuestion}
           onCancelled={() => {
             focusStatus.current = true;
           }}
         />
       )}
-    </header>
+    </>
   );
 }
 
@@ -450,13 +477,17 @@ function GiftBudget({
 
 /**
  * "Hủy buổi hẹn" with an in-place confirmation. Both partners may cancel a
- * together plan (P31); it then stays as history, read-only.
+ * together plan, only its creator a surprise one (P31); it then stays as
+ * history, read-only.
  */
 function CancelPlan({
   plan,
+  question,
   onCancelled,
 }: {
   plan: DatePlanDto;
+  /** The confirmation's text. */
+  question: string;
   /** Called before the page turns read-only. */
   onCancelled: () => void;
 }) {
@@ -538,7 +569,7 @@ function CancelPlan({
         dismiss();
       }}
     >
-      <p id={questionId}>{CANCEL_QUESTION}</p>
+      <p id={questionId}>{question}</p>
       <p role="alert" className={styles.error}>
         {message}
       </p>

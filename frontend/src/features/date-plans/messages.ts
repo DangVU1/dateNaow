@@ -27,6 +27,14 @@ export function datePlanErrorMessage(err: unknown): string {
 }
 
 /**
+ * True for the server's 409 `location_required`: it has no location of the
+ * user's own for this plan, so suggestions cannot be computed.
+ */
+export function isLocationRequired(err: unknown): boolean {
+  return err instanceof ApiError && err.code === 'location_required';
+}
+
+/**
  * True when answering (♥ / ✕) a pick failed with 404: the partner withdrew
  * it, or it was already answered. That is not an error to show: close the
  * dialog and reload the plan.

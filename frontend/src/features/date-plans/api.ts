@@ -26,8 +26,15 @@ export const DATE_PLAN_LISTS_KEY = ['date-plans'] as const;
 export const datePlansQueryKey = (scope: DatePlanScope, page: number) =>
   [...DATE_PLAN_LISTS_KEY, scope, page] as const;
 
+/**
+ * Prefix of every cached plan (any id). Matches neither the lists
+ * (`['date-plans', …]`) nor the suggestions (`['date-plan-suggestions', …]`).
+ */
+export const DATE_PLAN_DETAILS_KEY = ['date-plan'] as const;
+
 /** One plan. Reloading it never touches its suggestions (DECISIONS #46). */
-export const datePlanQueryKey = (id: string) => ['date-plan', id] as const;
+export const datePlanQueryKey = (id: string) =>
+  [...DATE_PLAN_DETAILS_KEY, id] as const;
 
 /**
  * Suggestions of one plan. Deliberately not under `datePlanQueryKey`: the

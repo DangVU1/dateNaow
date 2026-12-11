@@ -75,6 +75,39 @@ export function anniversaryErrorMessage(err: unknown): string {
   return anyErrorMessage(err);
 }
 
+/** The server's limit for a partner nickname, after cleaning (#34). */
+export const NICKNAME_MAX_CHARS = 30;
+export const NICKNAME_TOO_LONG_MESSAGE = 'Biệt danh dài tối đa 30 ký tự.';
+
+/**
+ * The nickname as the server stores it: NFC, zero-width spaces and BOMs
+ * removed, trimmed, inner runs of spaces collapsed to one; `null` when
+ * blank (which clears it).
+ */
+export function cleanNickname(value: string): string | null {
+  const cleaned = value
+    .normalize('NFC')
+    .replace(/[\u200B\uFEFF]/gu, '')
+    .trim()
+    .replace(/\s+/gu, ' ');
+  return cleaned === '' ? null : cleaned;
+}
+
+/** True past `NICKNAME_MAX_CHARS` characters (not UTF-16 units). */
+export function isNicknameTooLong(nickname: string): boolean {
+  return Array.from(nickname).length > NICKNAME_MAX_CHARS;
+}
+
+/** Error text for saving or clearing the partner nickname. */
+export function nicknameErrorMessage(err: unknown): string {
+  if (err instanceof ApiError && err.status === 422) {
+    return err.fields?.nickname?.[0] === 'too_long'
+      ? NICKNAME_TOO_LONG_MESSAGE
+      : 'Giá trị chưa hợp lệ.';
+  }
+  return anyErrorMessage(err);
+}
+
 // Vietnam has no daylight saving time: always UTC+7 (P28). Dates are shifted
 // by hand and read with the `getUTC*` methods so the result never depends on
 // the device's time zone.

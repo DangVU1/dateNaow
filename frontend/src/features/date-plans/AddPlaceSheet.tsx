@@ -8,9 +8,9 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { ApiError } from '../../shared/api/errors';
 import type {
   AddChatItemInput,
+  ConfirmPlaceInput,
   DatePlanDto,
   PlaceCardDto,
 } from '../../shared/api/types';
@@ -29,6 +29,7 @@ import {
   datePlanErrorMessage,
   datePlanFieldErrors,
   datePlanFieldMessage,
+  isLocationRequired,
 } from './messages';
 import { PlaceCard } from './PlaceCard';
 import { reloadPlanAfterConflict, storePlan, withChatItem } from './planCache';
@@ -51,10 +52,11 @@ const MAX_QUERY_LENGTH = 60;
 const MAX_NAME_LENGTH = 100;
 const MAX_ADDRESS_LENGTH = 200;
 
-type Tab = 'suggest' | 'search' | 'custom';
+/** A tab of `PlaceChooser`. */
+export type PlaceTab = 'suggest' | 'search' | 'custom';
 
 /** In display order. */
-const TABS: readonly { tab: Tab; label: string }[] = [
+const TABS: readonly { tab: PlaceTab; label: string }[] = [
   { tab: 'suggest', label: 'Gợi ý' },
   { tab: 'search', label: 'Tìm trong kho' },
   { tab: 'custom', label: 'Tự nhập' },
@@ -76,11 +78,9 @@ export function AddPlaceSheet({
   onClose: () => void;
 }) {
   const queryClient = useQueryClient();
-  const [tab, setTab] = useState<Tab>('suggest');
+  const [tab, setTab] = useState<PlaceTab>('suggest');
   const titleId = useId();
-  const tabsId = useId();
   const sheetRef = useRef<HTMLDivElement>(null);
-  const tabRefs = useRef<Partial<Record<Tab, HTMLButtonElement>>>({});
 
   const add = useMutation({
     mutationFn: (input: AddChatItemInput) => addChatItem(plan.id, input),
@@ -101,7 +101,9 @@ export function AddPlaceSheet({
   useEffect(() => {
     const sheet = sheetRef.current;
     if (sheet !== null && !sheet.contains(document.activeElement)) {
-      tabRefs.current[tab]?.focus();
+      sheet
+        .querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+        ?.focus();
     }
   });
 
@@ -112,25 +114,8 @@ export function AddPlaceSheet({
     add.mutate(input, { onSuccess: onClose });
   };
 
-  const show = (next: Tab) => {
-    setTab(next);
+  const resetError = () => {
     if (add.isError) add.reset();
-  };
-
-  /** Left / Right (and Home / End) move between the tabs and select. */
-  const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const index = TABS.findIndex((entry) => entry.tab === tab);
-    let next: number;
-    if (event.key === 'ArrowRight') next = (index + 1) % TABS.length;
-    else if (event.key === 'ArrowLeft')
-      next = (index - 1 + TABS.length) % TABS.length;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = TABS.length - 1;
-    else return;
-    event.preventDefault();
-    const target = TABS[next].tab;
-    show(target);
-    tabRefs.current[target]?.focus();
   };
 
   /** Escape closes; Tab stays inside the sheet (it is modal). */
@@ -156,30 +141,6 @@ export function AddPlaceSheet({
       first.focus();
     }
   };
-
-  const fieldErrors = datePlanFieldErrors(add.error);
-  const customFieldErrors =
-    tab === 'custom' &&
-    (fieldErrors.custom_name !== undefined ||
-      fieldErrors.custom_address !== undefined);
-  const message =
-    add.error === null || customFieldErrors
-      ? null
-      : datePlanErrorMessage(add.error);
-
-  const tabId = (entry: Tab) => `${tabsId}-${entry}-tab`;
-  const panelId = `${tabsId}-panel`;
-  const addButton = (place: PlaceCardDto) => (
-    <Button
-      variant="secondary"
-      aria-disabled={adding}
-      onClick={() => {
-        addPlace({ place_id: place.id });
-      }}
-    >
-      {ADD_TO_CHAT}
-    </Button>
-  );
 
   return (
     <div
@@ -209,59 +170,173 @@ export function AddPlaceSheet({
             Đóng
           </Button>
         </div>
-        <div role="tablist" aria-labelledby={titleId} className={styles.tabs}>
-          {TABS.map((entry) => {
-            const selected = entry.tab === tab;
-            return (
-              <button
-                key={entry.tab}
-                ref={(node) => {
-                  if (node === null) delete tabRefs.current[entry.tab];
-                  else tabRefs.current[entry.tab] = node;
-                }}
-                type="button"
-                role="tab"
-                id={tabId(entry.tab)}
-                aria-selected={selected}
-                aria-controls={panelId}
-                tabIndex={selected ? 0 : -1}
-                className={styles.tab}
-                onClick={() => {
-                  if (!selected) show(entry.tab);
-                }}
-                onKeyDown={onTabKey}
-              >
-                {entry.label}
-              </button>
-            );
-          })}
-        </div>
-        <div
-          role="tabpanel"
-          id={panelId}
-          aria-labelledby={tabId(tab)}
-          className={styles.panel}
-        >
-          {tab === 'suggest' && (
-            <SuggestionsPanel plan={plan} addButton={addButton} />
-          )}
-          {tab === 'search' && <SearchPanel addButton={addButton} />}
-          {tab === 'custom' && (
-            <CustomPanel
-              adding={adding}
-              serverErrors={fieldErrors}
-              onAdd={addPlace}
-              onEdit={() => {
-                if (add.isError) add.reset();
-              }}
+        <PlaceChooser
+          plan={plan}
+          labelledBy={titleId}
+          tab={tab}
+          onTabChange={(next) => {
+            setTab(next);
+            resetError();
+          }}
+          actionLabel={ADD_TO_CHAT}
+          choosing={adding}
+          error={add.error}
+          noLocation={
+            <LocationPrompt
+              planId={plan.id}
+              myLocationSet={false}
+              partnerLocationSet={plan.partner_location_set}
             />
-          )}
-        </div>
-        <p role="alert" className={styles.error}>
-          {message}
-        </p>
+          }
+          onChoose={addPlace}
+          onEdit={resetError}
+        />
       </div>
     </div>
+  );
+}
+
+/**
+ * The three ways to choose a place (Task 15, reused by surprise plans in
+ * Task 17): "Gợi ý" (the suggestions), "Tìm trong kho" (a search of the
+ * catalogue) and "Tự nhập" (a name and an address). Every place gets a
+ * button `actionLabel` that calls `onChoose`; the caller sends it and
+ * passes its request's state back (`choosing`, `error`). The error shows
+ * under the panel, or next to the boxes of "Tự nhập" for their own fields.
+ */
+export function PlaceChooser({
+  plan,
+  labelledBy,
+  tab,
+  onTabChange,
+  actionLabel,
+  choosing,
+  error,
+  noLocation,
+  onChoose,
+  onEdit,
+}: {
+  plan: DatePlanDto;
+  /** The id of the heading that names the tab list. */
+  labelledBy: string;
+  tab: PlaceTab;
+  onTabChange: (tab: PlaceTab) => void;
+  /** The text of every choose button ("Thêm vào chat", "Chốt chỗ này"). */
+  actionLabel: string;
+  /** The chosen place is being sent: the choose buttons wait. */
+  choosing: boolean;
+  /** The error of the last choice, if any. */
+  error: Error | null;
+  /**
+   * What "Gợi ý" shows without the user's own location (the plan has none,
+   * or the server answered `location_required`): suggestions need it.
+   */
+  noLocation: ReactNode;
+  onChoose: (input: ConfirmPlaceInput) => void;
+  /** A box of "Tự nhập" changed: an earlier error no longer applies. */
+  onEdit: () => void;
+}) {
+  const tabsId = useId();
+  const tabRefs = useRef<Partial<Record<PlaceTab, HTMLButtonElement>>>({});
+
+  /** Left / Right (and Home / End) move between the tabs and select. */
+  const onTabKey = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const index = TABS.findIndex((entry) => entry.tab === tab);
+    let next: number;
+    if (event.key === 'ArrowRight') next = (index + 1) % TABS.length;
+    else if (event.key === 'ArrowLeft')
+      next = (index - 1 + TABS.length) % TABS.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = TABS.length - 1;
+    else return;
+    event.preventDefault();
+    const target = TABS[next].tab;
+    onTabChange(target);
+    tabRefs.current[target]?.focus();
+  };
+
+  const fieldErrors = datePlanFieldErrors(error);
+  const customFieldErrors =
+    tab === 'custom' &&
+    (fieldErrors.custom_name !== undefined ||
+      fieldErrors.custom_address !== undefined);
+  const message =
+    error === null || customFieldErrors ? null : datePlanErrorMessage(error);
+
+  const tabId = (entry: PlaceTab) => `${tabsId}-${entry}-tab`;
+  const panelId = `${tabsId}-panel`;
+  const chooseButton = (place: PlaceCardDto) => (
+    <Button
+      variant="secondary"
+      aria-disabled={choosing}
+      onClick={() => {
+        onChoose({ place_id: place.id });
+      }}
+    >
+      {actionLabel}
+    </Button>
+  );
+
+  return (
+    <>
+      <div role="tablist" aria-labelledby={labelledBy} className={styles.tabs}>
+        {TABS.map((entry) => {
+          const selected = entry.tab === tab;
+          return (
+            <button
+              key={entry.tab}
+              ref={(node) => {
+                if (node === null) delete tabRefs.current[entry.tab];
+                else tabRefs.current[entry.tab] = node;
+              }}
+              type="button"
+              role="tab"
+              id={tabId(entry.tab)}
+              aria-selected={selected}
+              aria-controls={panelId}
+              tabIndex={selected ? 0 : -1}
+              className={styles.tab}
+              onClick={() => {
+                if (!selected) onTabChange(entry.tab);
+              }}
+              onKeyDown={onTabKey}
+            >
+              {entry.label}
+            </button>
+          );
+        })}
+      </div>
+      <div
+        role="tabpanel"
+        id={panelId}
+        aria-labelledby={tabId(tab)}
+        className={styles.panel}
+      >
+        {tab === 'suggest' &&
+          (plan.my_location_set ? (
+            <Suggestions
+              plan={plan}
+              addButton={chooseButton}
+              noLocation={noLocation}
+            />
+          ) : (
+            noLocation
+          ))}
+        {tab === 'search' && <SearchPanel addButton={chooseButton} />}
+        {tab === 'custom' && (
+          <CustomPanel
+            actionLabel={actionLabel}
+            adding={choosing}
+            serverErrors={fieldErrors}
+            onAdd={onChoose}
+            onEdit={onEdit}
+          />
+        )}
+      </div>
+      <p role="alert" className={styles.error}>
+        {message}
+      </p>
+    </>
   );
 }
 
@@ -286,48 +361,23 @@ function PlaceResults({
 }
 
 /**
- * "Gợi ý". Mounted only while this tab is shown, so the suggestions (each
- * call counts against a limit, P44) are asked for only then. Without a
- * location of the user's own they cannot be computed: the location prompt
- * shows instead, and the server's 409 `location_required` does the same.
+ * "Gợi ý", with the user's own location set. Mounted only while this tab
+ * is shown, so the suggestions (each call counts against a limit, P44) are
+ * asked for only then. The server's 409 `location_required` shows
+ * `noLocation` instead.
  */
-function SuggestionsPanel({
-  plan,
-  addButton,
-}: {
-  plan: DatePlanDto;
-  addButton: (place: PlaceCardDto) => ReactNode;
-}) {
-  if (!plan.my_location_set) {
-    return (
-      <LocationPrompt
-        planId={plan.id}
-        myLocationSet={false}
-        partnerLocationSet={plan.partner_location_set}
-      />
-    );
-  }
-  return <Suggestions plan={plan} addButton={addButton} />;
-}
-
 function Suggestions({
   plan,
   addButton,
+  noLocation,
 }: {
   plan: DatePlanDto;
   addButton: (place: PlaceCardDto) => ReactNode;
+  noLocation: ReactNode;
 }) {
   const query = useQuery(suggestionsQueryOptions(plan.id));
   const error = query.error;
-  if (error instanceof ApiError && error.code === 'location_required') {
-    return (
-      <LocationPrompt
-        planId={plan.id}
-        myLocationSet={false}
-        partnerLocationSet={plan.partner_location_set}
-      />
-    );
-  }
+  if (isLocationRequired(error)) return noLocation;
   if (query.data === undefined) {
     return error === null ? (
       <LoadingStatus />
@@ -439,14 +489,16 @@ type CustomErrors = Partial<Record<'custom_name' | 'custom_address', string>>;
 
 /** "Tự nhập": a name (1-100) and an address (1-200), P35. */
 function CustomPanel({
+  actionLabel,
   adding,
   serverErrors,
   onAdd,
   onEdit,
 }: {
+  actionLabel: string;
   adding: boolean;
   serverErrors: Record<string, string>;
-  onAdd: (input: AddChatItemInput) => void;
+  onAdd: (input: ConfirmPlaceInput) => void;
   /** A box changed: an earlier error no longer applies. */
   onEdit: () => void;
 }) {
@@ -534,7 +586,7 @@ function CustomPanel({
         }}
       />
       <Button type="submit" aria-disabled={adding}>
-        {ADD_TO_CHAT}
+        {actionLabel}
       </Button>
     </form>
   );

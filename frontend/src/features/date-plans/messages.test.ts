@@ -3,6 +3,7 @@ import {
   datePlanErrorMessage,
   datePlanFieldErrors,
   datePlanFieldMessage,
+  isLocationRequired,
   isPickAlreadySettled,
   systemLineText,
 } from './messages';
@@ -138,4 +139,11 @@ test('only a confirmed line takes the place name', () => {
 
 test('an unknown system code is not shown', () => {
   expect(systemLineText('something_new', 'me', null)).toBeNull();
+});
+
+test('isLocationRequired is true for that 409 code only', () => {
+  expect(isLocationRequired(new ApiError(409, 'location_required'))).toBe(true);
+  expect(isLocationRequired(new ApiError(409, 'plan_closed'))).toBe(false);
+  expect(isLocationRequired(new Error('location_required'))).toBe(false);
+  expect(isLocationRequired(null)).toBe(false);
 });

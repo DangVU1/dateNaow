@@ -7,10 +7,9 @@ import { FormMessage } from '../../shared/ui/FormMessage';
 import { LoadingStatus } from '../../shared/ui/LoadingStatus';
 import { retryUnlessClientError } from '../admin/retry';
 import { datePlanQueryKey, getDatePlan } from './api';
-import { PlanStatusLine } from './ChatBar';
-import { planTitle } from './format';
 import { datePlanErrorMessage } from './messages';
 import { closedText } from './planStatus';
+import { SurprisePlan } from './SurprisePlan';
 import { TogetherPlan } from './TogetherPlan';
 import styles from './DatePlan.module.css';
 
@@ -104,14 +103,6 @@ function PlanView({ plan }: { plan: DatePlanDto }) {
   if (plan.mode === 'together') {
     return <TogetherPlan plan={plan} closed={closed} />;
   }
-  // Task 17 replaces this with `SurprisePlan` (suggestions, "Chốt chỗ này",
-  // the partner's area). Until then: the title only, no actions.
-  return (
-    <>
-      <h1 className={styles.barTitle}>
-        {`Buổi hẹn bất ngờ 🤫 · ${planTitle(plan.starts_at)}`}
-      </h1>
-      <PlanStatusLine text={closed} />
-    </>
-  );
+  // No chat and no WebSocket: only its creator sees it (P31).
+  return <SurprisePlan plan={plan} closed={closed} />;
 }

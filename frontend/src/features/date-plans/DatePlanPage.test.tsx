@@ -130,7 +130,7 @@ test('cancelled by unlinking says so', async () => {
   ).toBeInTheDocument();
 });
 
-test('a surprise plan shows only its title for now', async () => {
+test('a surprise plan shows its own page, without the chat', async () => {
   serve({
     [`GET ${PLAN_PATH}`]: () =>
       datePlan({
@@ -138,6 +138,7 @@ test('a surprise plan shows only its title for now', async () => {
         partner_location_set: null,
         my_location_set: false,
       }),
+    'GET /areas': () => ['Quận 1'],
   });
   renderApp(PLAN_PATH);
   expect(
@@ -146,7 +147,9 @@ test('a surprise plan shows only its title for now', async () => {
       name: 'Buổi hẹn bất ngờ 🤫 · Buổi hẹn tối thứ 7',
     }),
   ).toBeInTheDocument();
-  expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  expect(
+    screen.queryByRole('list', { name: 'Khung chat' }),
+  ).not.toBeInTheDocument();
 });
 
 test('shows the date and time under the chat bar', async () => {

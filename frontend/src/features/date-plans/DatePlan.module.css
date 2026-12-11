@@ -123,6 +123,20 @@
   background: var(--color-danger-bg);
 }
 
+/* Surprise plan: the partner's area, the location and the three ways to
+   choose a place. */
+.chooser {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.sectionTitle {
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+
 /* Location. */
 .location {
   display: flex;
