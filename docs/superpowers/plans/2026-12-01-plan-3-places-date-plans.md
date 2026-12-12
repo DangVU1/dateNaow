@@ -784,7 +784,7 @@ async fn events_carry_no_plan_data(pool: PgPool)                         // mọ
 - `PUT /api/v1/couple/partner-nickname` `{"nickname": "Gấu" | null}` → 200 dạng `linked`; không có cặp → 404; dài quá → 422 `too_long`. Dùng `clean_user_line`. Ghi vào dòng `couple_members` **của người gọi**. Biệt danh không bao giờ xuất hiện trong phản hồi của người kia. Cặp mới thì dòng mới, biệt danh cũ không theo sang.
 - `PlanDetail.partner_label` (together) = biệt danh người xem đặt; surprise → `null`.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.**
 
 ```rust
 async fn each_partner_sets_own_nickname_and_never_sees_the_others(pool: PgPool)
@@ -793,8 +793,8 @@ async fn nickname_is_gone_after_relinking(pool: PgPool)
 async fn nickname_requires_couple_and_length(pool: PgPool)
 ```
 
-- [ ] **Step 2-4:** FAIL → viết code, `ApiDoc`, `cargo sqlx prepare -- --all-targets` → đủ kiểm tra backend PASS.
-- [ ] **Step 5: Commit:** `feat(couples): let each partner give the other a private nickname`
+- [x] **Step 2-4:** FAIL → viết code, `ApiDoc`, `cargo sqlx prepare -- --all-targets` → đủ kiểm tra backend PASS.
+- [x] **Step 5: Commit:** `feat(couples): let each partner give the other a private nickname`
 
 ---
 
@@ -811,7 +811,7 @@ async fn nickname_requires_couple_and_length(pool: PgPool)
 - Với mọi `POST`/`PUT`/`PATCH`/`DELETE` có `{id}`: thay bằng id buổi hẹn bất ngờ, dùng body hợp lệ của route đó (để lỗi 422 không che lỗi 404); mọi lệnh của Bình và Chi trả 404 (route quản trị: Bình 403, Chi 404) và dữ liệu của An không đổi.
 - `openapi_lists_every_plan_3_path`.
 
-- [ ] **Step 1: Viết test.**
+- [x] **Step 1: Viết test.**
 
 ```rust
 async fn partner_cannot_see_private_data_through_any_get_endpoint(pool: PgPool)   // mở rộng
@@ -821,9 +821,9 @@ async fn sweep_covers_at_least_the_known_get_paths(pool: PgPool)                
 async fn openapi_lists_every_plan_3_path(pool: PgPool)
 ```
 
-- [ ] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: PASS ngay. Nếu FAIL, đó là lỗ hổng thật: sửa ở use case, không sửa test.
-- [ ] **Step 3:** `docker compose build backend && docker compose up -d`; gọi `GET /api/v1/health`, `GET /api/v1/date-plans` (401). Chạy `cargo sqlx prepare --check -- --all-targets`.
-- [ ] **Step 4: Commit:** `test: extend the privacy sweep to date plans, budgets and locations`
+- [x] **Step 2:** Chạy `cargo test`. Kết quả mong đợi: PASS ngay. Nếu FAIL, đó là lỗ hổng thật: sửa ở use case, không sửa test.
+- [x] **Step 3:** `docker compose build backend && docker compose up -d`; gọi `GET /api/v1/health`, `GET /api/v1/date-plans` (401). Chạy `cargo sqlx prepare --check -- --all-targets`.
+- [x] **Step 4: Commit:** `test: extend the privacy sweep to date plans, budgets and locations`
 
 ---
 
@@ -843,7 +843,7 @@ async fn openapi_lists_every_plan_3_path(pool: PgPool)
 - `messages.ts`: `not_linked`: "Chế độ cùng chọn cần liên kết với người ấy trước."; `plan_closed`: "Buổi hẹn này đã qua hoặc đã hủy."; `pick_pending`: "Người ấy vừa chọn một chỗ, bạn xem nhé."; `place_unavailable`: "Chỗ này tạm ngưng, bạn chọn chỗ khác nhé."; `location_required`: "Cho mèo biết bạn đang ở đâu trước nhé."; `limit_reached`: "Khung chat đã đầy."; `not_your_turn`: "Đợi người ấy trả lời nhé."; `wrong_mode`: "Buổi hẹn này không dùng được thao tác đó."; 429 dùng `errorMessage` của kế hoạch 1; trả lời một lựa chọn nhận 404 (người ấy đã rút lại, hoặc đã có người trả lời) → không báo lỗi, đóng hộp thoại và tải lại buổi hẹn; lỗi trường như kế hoạch 2.
 - Router: `/date-plans`, `/date-plans/new`, `/date-plans/:id` trong `RequireAuth`; `/admin/places`, `/admin/places/new`, `/admin/places/:id` trong `RequireAdmin`. Trang chủ thêm link "Buổi hẹn"; trang quản trị thêm "Địa điểm".
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:**
 
 ```tsx
 test('plan title names the part of day and weekday in Vietnam time')
@@ -854,8 +854,8 @@ test('date plan routes require sign-in and admin place routes require admin')
 test('home links to date plans')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
-- [ ] **Step 3: Commit:** `feat(frontend): add date plan and place api clients and routes`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
+- [x] **Step 3: Commit:** `feat(frontend): add date plan and place api clients and routes`
 
 ---
 
@@ -1037,8 +1037,8 @@ test('couple page saves and clears a private nickname')
 - Create: `backend/seeds/dev_places.sql` (P47). Mọi dòng phải qua được luật domain (`PlaceFields::validate`: thẻ là `Phrase`, giờ không trùng, tối đa 2 khoảng mỗi ngày), vì DB không chặn hết các luật này và repository coi dòng sai là lỗi 500 (review Task 2, 2026-12-02). Thêm test tích hợp `dev_places_seed_is_valid` nạp tệp này vào DB test rồi gọi `GET /places` và `GET /admin/places` → 200 với đủ 12 chỗ.
 - Modify: `README.md` (biến mới, volume `uploads`, nạp seed bằng tay, chạy e2e, lưu ý định vị và WebSocket khi thử trên điện thoại qua IP mạng LAN, reverse proxy thật phải chuyển cả `/api` (kèm WebSocket) và `/media` sang backend), `.claude/CLAUDE.md` (§0.2 trạng thái, §2.4 nếu có thay đổi), `docs/DECISIONS.md` (quyết định phát sinh), lộ trình (đánh dấu kế hoạch 3 đã viết chi tiết)
 
-- [ ] **Step 1:** Chạy đủ kiểm tra backend (`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo check`, `cargo test`, `cargo build`, `cargo sqlx prepare --check -- --all-targets`) và frontend (`npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`, `npm run e2e`). `cargo tree -d`: không có crate trùng mới so với `main`. `npm ls`: chỉ thêm `@playwright/test` và hai gói đi kèm. Ghi output; lệnh nào lỗi thì báo nguyên văn.
-- [ ] **Step 2: Kiểm tra tay** ở khung 375×812 với hai trình duyệt (An và Bình), sau khi nạp `dev_places.sql`:
+- [x] **Step 1:** Chạy đủ kiểm tra backend (`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo check`, `cargo test`, `cargo build`, `cargo sqlx prepare --check -- --all-targets`) và frontend (`npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`, `npm run e2e`). `cargo tree -d`: không có crate trùng mới so với `main`. `npm ls`: chỉ thêm `@playwright/test` và hai gói đi kèm. Ghi output; lệnh nào lỗi thì báo nguyên văn.
+- [x] **Step 2: Kiểm tra tay** ở khung 375×812 với hai trình duyệt (An và Bình), sau khi nạp `dev_places.sql`:
   1. Admin thêm một chỗ, tải ảnh, đặt giờ 18:00-02:00, ẩn rồi hiện lại.
   2. An tạo buổi hẹn cùng chọn tối thứ Bảy, ngân sách 500k, ngân sách quà 300k. Bình mở: thấy buổi hẹn nhưng không thấy "300k" ở đâu.
   3. Hai người chia sẻ vị trí (hoặc chọn quận); gợi ý thay đổi khi An sửa ngân sách xuống 200k.
@@ -1046,8 +1046,8 @@ test('couple page saves and clears a private nickname')
   5. `docker compose restart backend` trong lúc hai trang đang mở: cả hai tự kết nối lại, không mất lựa chọn đang chờ.
   6. An tạo buổi hẹn bất ngờ: Bình không thấy ở đâu. An hủy liên kết: buổi hẹn sắp tới của cả hai thành "Đã hủy vì đã hủy liên kết"; trang buổi hẹn đang mở ở máy Bình tự chuyển sang trạng thái đã hủy.
   7. Bật "giảm chuyển động" của hệ điều hành: hộp thoại chỉ mờ dần.
-- [ ] **Step 3:** Nhờ subagent `code-reviewer` review toàn bộ nhánh, chú trọng: buổi hẹn bất ngờ và ngân sách quà không lộ qua REST hay WebSocket, tọa độ không rời server và không vào log, thứ tự khóa và transaction của chọn/hủy liên kết, kiểm tra tệp ảnh và đường dẫn `/media`, xác thực WebSocket và kết nối lại. Sửa lỗi tìm được, kèm test.
-- [ ] **Step 4: Commit** (khi được đồng ý): `docs: record plan 3 state and run instructions`
+- [x] **Step 3:** Nhờ subagent `code-reviewer` review toàn bộ nhánh, chú trọng: buổi hẹn bất ngờ và ngân sách quà không lộ qua REST hay WebSocket, tọa độ không rời server và không vào log, thứ tự khóa và transaction của chọn/hủy liên kết, kiểm tra tệp ảnh và đường dẫn `/media`, xác thực WebSocket và kết nối lại. Sửa lỗi tìm được, kèm test.
+- [x] **Step 4: Commit** (khi được đồng ý): `docs: record plan 3 state and run instructions`
 - [ ] **Step 5:** Báo cáo chủ dự án theo mẫu global CLAUDE.md §14. Hỏi có push hoặc mở PR không, và có bắt đầu viết kế hoạch 4 không.
 
 ---

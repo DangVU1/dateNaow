@@ -286,6 +286,54 @@ async fn no_auth_message_closes_with_4408(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn client_that_answers_no_pings_is_dropped(pool: PgPool) {
+    let mut config = test_config();
+    config.ws_ping_period = StdDuration::from_millis(200);
+    let f = fixture_with(TestApp::with_config(pool, config)).await;
+    let mut an = open(f.addr, &f.plan, &f.an.token).await;
+    let mut binh = open(f.addr, &f.plan, &f.binh.token).await;
+
+    // Bình keeps reading, so the client answers every ping with a pong and
+    // the socket stays open over many periods. Meanwhile An's client reads
+    // nothing, so it answers no ping. Real time on purpose: the test is
+    // about the ping timer.
+    binh.assert_silent(StdDuration::from_millis(1200)).await;
+
+    // After two unanswered pings the server dropped An's connection,
+    // without a close frame.
+    assert_eq!(an.ended(WAIT).await, Ended::Dropped);
+
+    // Bình's socket is still open (it keeps answering pings while it reads)
+    // and An's left the hub. No REST call here: Bình reads nothing while one
+    // runs, so a slow request under a busy test run could drop Bình too.
+    binh.assert_silent(SILENCE).await;
+    wait_for_watched(&f.app, 1).await;
+    binh.close_normally().await;
+    wait_for_watched(&f.app, 0).await;
+}
+
+#[sqlx::test]
+async fn socket_closes_with_4401_when_its_token_expires(pool: PgPool) {
+    let f = fixture(pool).await;
+    // The token was issued at the fake clock's start and lives 15 minutes:
+    // 2 seconds are left when the socket authenticates.
+    f.app
+        .clock
+        .advance(Duration::minutes(15) - Duration::seconds(2));
+    let mut an = open(f.addr, &f.plan, &f.an.token).await;
+
+    // Open until the token expires (real time from here on), then closed.
+    an.assert_silent(SILENCE).await;
+    assert_eq!(an.close_code().await, Some(CLOSE_BAD_TOKEN));
+    wait_for_watched(&f.app, 0).await;
+
+    // A fresh token opens a new socket.
+    let token = sign_in(&f.app, "an@example.com").await;
+    let mut an = open(f.addr, &f.plan, &token).await;
+    an.assert_silent(SILENCE).await;
+}
+
+#[sqlx::test]
 async fn socket_outlives_request_timeout(pool: PgPool) {
     // Only the socket's server gets the 1 s request timeout; the REST
     // set-up keeps the usual one, so a slow pool under a busy test run

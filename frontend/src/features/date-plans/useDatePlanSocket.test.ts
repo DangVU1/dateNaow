@@ -158,21 +158,50 @@ test('without a token in memory it refreshes before authenticating', async () =>
   ]);
 });
 
-test('a failed refresh sends no token and waits for the tab to come back', async () => {
+test('a failed refresh sends no token and tries again after a wait', async () => {
   setAccessToken(null);
-  vi.mocked(refreshAccessToken).mockResolvedValueOnce(null);
+  vi.mocked(refreshAccessToken)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(null);
   setup();
   await openLatest();
   await flush();
   const socket = FakeWebSocket.latest();
   expect(socket.sent).toEqual([]);
   expect(socket.readyState).toBe(FakeWebSocket.CLOSED);
-  // No retry loop on its own.
-  advance(60_000);
-  expect(sockets()).toBe(1);
-  expect(refreshAccessToken).toHaveBeenCalledTimes(1);
 
-  // Back on the tab (e.g. the network is back): tries again.
+  // The page keeps trying with the usual growing waits, refreshing first.
+  advance(999);
+  expect(sockets()).toBe(1);
+  advance(1);
+  expect(sockets()).toBe(2);
+  await openLatest();
+  await flush();
+  expect(refreshAccessToken).toHaveBeenCalledTimes(2);
+  expect(FakeWebSocket.latest().sent).toEqual([]);
+
+  // Still failing: the next wait is longer.
+  advance(1999);
+  expect(sockets()).toBe(2);
+  advance(1);
+  expect(sockets()).toBe(3);
+  await openLatest();
+  await flush();
+  expect(refreshAccessToken).toHaveBeenCalledTimes(3);
+  expect(FakeWebSocket.latest().sent).toEqual([
+    JSON.stringify({ type: 'auth', token: 'fresh-token' }),
+  ]);
+});
+
+test('coming back to the tab after a failed refresh retries at once', async () => {
+  setAccessToken(null);
+  vi.mocked(refreshAccessToken).mockResolvedValueOnce(null);
+  setup();
+  await openLatest();
+  await flush();
+  expect(sockets()).toBe(1);
+
+  // Back on the tab (e.g. the network is back): tries again without waiting.
   setVisibility('visible');
   expect(sockets()).toBe(2);
   await openLatest();
@@ -181,6 +210,9 @@ test('a failed refresh sends no token and waits for the tab to come back', async
   expect(FakeWebSocket.latest().sent).toEqual([
     JSON.stringify({ type: 'auth', token: 'fresh-token' }),
   ]);
+  // The waiting reconnect was cancelled: no third socket.
+  advance(60_000);
+  expect(sockets()).toBe(2);
 });
 
 test('unmount while the first refresh is pending sends nothing', async () => {
@@ -333,17 +365,43 @@ test('a 4401 after a successful ready may refresh again', async () => {
   expect(sockets()).toBe(3);
 });
 
-test('a 4401 whose refresh fails waits for the tab to come back', async () => {
+test('a 4401 whose refresh fails retries after a wait, refreshing first', async () => {
   setup();
   await openLatest();
   vi.mocked(refreshAccessToken).mockResolvedValueOnce(null);
   serverClose(4401);
   await flush();
+  expect(refreshAccessToken).toHaveBeenCalledTimes(1);
+  advance(999);
+  expect(sockets()).toBe(1);
+  advance(1);
+  expect(sockets()).toBe(2);
+
+  // The token in memory is the rejected one, so it is refreshed before
+  // authenticating.
+  await openLatest();
+  await flush();
+  expect(refreshAccessToken).toHaveBeenCalledTimes(2);
+  expect(FakeWebSocket.latest().sent).toEqual([
+    JSON.stringify({ type: 'auth', token: 'fresh-token' }),
+  ]);
+
+  // Rejected again without a `ready` in between: stop.
+  serverClose(4401);
+  await flush();
   advance(60_000);
+  expect(refreshAccessToken).toHaveBeenCalledTimes(2);
+  expect(sockets()).toBe(2);
+});
+
+test('a 4401 whose refresh fails reconnects at once when the tab comes back', async () => {
+  setup();
+  await openLatest();
+  vi.mocked(refreshAccessToken).mockResolvedValueOnce(null);
+  serverClose(4401);
+  await flush();
   expect(sockets()).toBe(1);
 
-  // Back on the tab: the token in memory is the rejected one, so it is
-  // refreshed before authenticating.
   setVisibility('visible');
   expect(sockets()).toBe(2);
   await openLatest();
@@ -352,6 +410,8 @@ test('a 4401 whose refresh fails waits for the tab to come back', async () => {
   expect(FakeWebSocket.latest().sent).toEqual([
     JSON.stringify({ type: 'auth', token: 'fresh-token' }),
   ]);
+  advance(60_000);
+  expect(sockets()).toBe(2);
 });
 
 test('coming back to the tab during the refresh after 4401 waits for it', async () => {

@@ -14,6 +14,8 @@ const DEFAULT_BIND_ADDR: &str = "0.0.0.0:8080";
 const DEFAULT_REQUEST_TIMEOUT_SECS: u64 = 15;
 /// Default wait for the first (`auth`) message of a date plan WebSocket (P42).
 const DEFAULT_WS_AUTH_TIMEOUT_SECS: u64 = 5;
+/// How often the server pings an open date plan WebSocket (P42).
+const WS_PING_PERIOD: Duration = Duration::from_secs(30);
 /// Default access-token lifetime: 15 minutes (P3).
 const DEFAULT_ACCESS_TOKEN_TTL_SECS: i64 = 900;
 /// Shortest accepted `JWT_SECRET`, in bytes (the HS256 key size).
@@ -60,6 +62,11 @@ pub struct Config {
     /// `WS_AUTH_TIMEOUT_SECS`, default 5 seconds. A `Duration` so tests can
     /// use milliseconds.
     pub ws_auth_timeout: Duration,
+    /// How often the server pings an open date plan WebSocket; a client
+    /// that sends nothing (not even a pong) for two pings in a row is
+    /// dropped. Always 30 seconds (P42), not read from the environment: a
+    /// field only so tests can shorten it. Must not be zero.
+    pub ws_ping_period: Duration,
     /// HS256 signing secret for access tokens, at least 32 bytes.
     pub jwt_secret: String,
     /// Access-token lifetime in seconds (P3).
@@ -202,6 +209,7 @@ impl Config {
             app_base_url,
             request_timeout: Duration::from_secs(request_timeout_secs),
             ws_auth_timeout: Duration::from_secs(ws_auth_timeout_secs),
+            ws_ping_period: WS_PING_PERIOD,
             jwt_secret,
             access_token_ttl_secs,
             refresh_token_ttl_days,
@@ -374,6 +382,7 @@ impl fmt::Debug for Config {
             .field("app_base_url", &self.app_base_url)
             .field("request_timeout", &self.request_timeout)
             .field("ws_auth_timeout", &self.ws_auth_timeout)
+            .field("ws_ping_period", &self.ws_ping_period)
             .field("jwt_secret", &"***")
             .field("access_token_ttl_secs", &self.access_token_ttl_secs)
             .field("refresh_token_ttl_days", &self.refresh_token_ttl_days)
@@ -883,6 +892,12 @@ mod tests {
     fn ws_auth_timeout_defaults_to_five_seconds() {
         let config = Config::from_lookup(lookup_from(&minimal_with(&[]))).unwrap();
         assert_eq!(config.ws_auth_timeout, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn ws_ping_period_is_thirty_seconds() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[]))).unwrap();
+        assert_eq!(config.ws_ping_period, Duration::from_secs(30));
     }
 
     #[test]

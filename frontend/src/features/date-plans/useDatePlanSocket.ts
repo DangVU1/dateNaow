@@ -36,7 +36,8 @@ function messageType(data: unknown): string | null {
  *
  * - The first message is `{"type":"auth","token"}` with the in-memory
  *   access token (refreshed first when there is none). If a refresh
- *   fails, the hook waits for the tab to come back and tries again.
+ *   fails (signed out, or the network failed), the hook reconnects after
+ *   the waits below, and each attempt refreshes first.
  * - `ready` and `changed` reload the plan; `ready` also resets the waits.
  *   `cancelled` reloads it and stops.
  * - Close `4401`: refresh the token once and reconnect (a second `4401` in
@@ -84,6 +85,12 @@ export function useDatePlanSocket(planId: string, enabled: boolean): void {
       drop();
     };
 
+    const scheduleReconnect = () => {
+      const wait = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)];
+      attempt += 1;
+      timer = setTimeout(connect, wait + Math.floor(Math.random() * JITTER_MS));
+    };
+
     const authenticate = async (ws: WebSocket) => {
       let token = tokenRejected ? null : getAccessToken();
       if (token === null) {
@@ -94,8 +101,9 @@ export function useDatePlanSocket(planId: string, enabled: boolean): void {
       if (ws !== socket || ws.readyState !== WebSocket.OPEN) return;
       if (token === null) {
         // Signed out, or the network failed: never send an empty token.
-        // No retry loop; coming back to the tab tries again.
+        // Try again after a wait; the next attempt refreshes first.
         drop();
+        scheduleReconnect();
         return;
       }
       ws.send(JSON.stringify({ type: 'auth', token }));
@@ -116,20 +124,18 @@ export function useDatePlanSocket(planId: string, enabled: boolean): void {
       // Anything else comes from a newer server: ignored.
     };
 
-    const scheduleReconnect = () => {
-      const wait = BACKOFF_MS[Math.min(attempt, BACKOFF_MS.length - 1)];
-      attempt += 1;
-      timer = setTimeout(connect, wait + Math.floor(Math.random() * JITTER_MS));
-    };
-
     const refreshThenReconnect = async () => {
       refreshing = true;
       const refreshed = await refreshAccessToken();
       refreshing = false;
       if (stopped) return;
-      // On failure: wait for the tab to come back, which refreshes first.
-      if (refreshed === null) tokenRejected = true;
-      else connect();
+      if (refreshed === null) {
+        // Try again after a wait; the next attempt refreshes first.
+        tokenRejected = true;
+        scheduleReconnect();
+      } else {
+        connect();
+      }
     };
 
     const onClose = (code: number) => {

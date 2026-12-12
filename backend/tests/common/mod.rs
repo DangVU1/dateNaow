@@ -55,6 +55,9 @@ pub fn test_config() -> Config {
         // busy test machine never misses it; the "no auth message" test sets
         // its own short value.
         ws_auth_timeout: Duration::from_secs(2),
+        // The production value: most tests read the socket only now and
+        // then, so a short period would drop them. Ping tests set their own.
+        ws_ping_period: Duration::from_secs(30),
         jwt_secret: "test-jwt-secret-that-is-at-least-32-bytes".to_owned(),
         access_token_ttl_secs: 900,
         refresh_token_ttl_days: 30,

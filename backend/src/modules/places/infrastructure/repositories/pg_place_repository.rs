@@ -344,13 +344,18 @@ impl PlaceRepository for PgPlaceRepository {
         let mut tx = self.pool.begin().await.map_err(database)?;
         // The old name is read under the row lock: a concurrent upload waits
         // here and then sees this call's file as its old one, so neither
-        // deletes a file the database still points at.
-        let previous =
-            sqlx::query_scalar!("SELECT photo_file FROM places WHERE id = $1 FOR UPDATE", id,)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(database)?
-                .ok_or(PlaceRepoError::NotFound)?;
+        // deletes a file the database still points at. `NO KEY UPDATE` (the
+        // lock the `UPDATE` below takes anyway) is enough: it does not block
+        // the `KEY SHARE` locks of foreign keys, such as chat lines naming
+        // this place.
+        let previous = sqlx::query_scalar!(
+            "SELECT photo_file FROM places WHERE id = $1 FOR NO KEY UPDATE",
+            id,
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(database)?
+        .ok_or(PlaceRepoError::NotFound)?;
         let row = sqlx::query_as!(
             PlaceRow,
             r#"UPDATE places

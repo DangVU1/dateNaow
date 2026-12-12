@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM date_plan_locations\n               WHERE (plan_id, user_id) IN (\n                   SELECT l.plan_id, l.user_id\n                   FROM date_plan_locations l\n                   JOIN date_plans p ON p.id = l.plan_id\n                   WHERE p.status = 'cancelled' OR p.starts_at <= $1\n                   ORDER BY l.plan_id, l.user_id\n                   FOR UPDATE OF l SKIP LOCKED\n               )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "99c56378ce1d830fe1f9878910b09aed7bd1f2cfac689103c470575c6a4a1b0c"
+}

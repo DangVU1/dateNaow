@@ -311,8 +311,8 @@ pub async fn cancel_upcoming_for_couple_in_tx(
     .execute(&mut *conn)
     .await
     .map_err(database)?;
-    // May meet a concurrent location sweep on the same rows; see the note
-    // in `delete_stale_locations` (accepted, PostgreSQL detects it).
+    // A concurrent location sweep skips rows locked here and never waits,
+    // so this cannot deadlock with it (see `delete_stale_locations`).
     sqlx::query!(
         "DELETE FROM date_plan_locations WHERE plan_id = ANY($1)",
         &cancelled[..],
@@ -1182,15 +1182,23 @@ impl DatePlanRepository for PgDatePlanRepository {
 
     async fn delete_stale_locations(&self, now: DateTime<Utc>) -> Result<u64, DatePlanRepoError> {
         // Takes no plan lock: only `date_plan_locations` rows are touched,
-        // so the lock order holds. Accepted: if a plan's start falls between
-        // an unlink's `now` and this sweep's, both delete its location rows;
-        // with two or more rows taken in a different order PostgreSQL detects
-        // a deadlock and aborts one side (a 500 or a logged failed sweep);
-        // retrying is safe.
+        // so the lock order holds. A cancel or an unlink deletes the
+        // location rows of its plans too, and if a plan's start falls
+        // between its `now` and this sweep's, both want the same rows. The
+        // sweep never waits for them: it locks its rows first, in
+        // `(plan_id, user_id)` order, and skips rows another transaction
+        // holds (that transaction deletes them, or the next sweep does).
+        // So it cannot deadlock with a user's request.
         let deleted = sqlx::query!(
-            r#"DELETE FROM date_plan_locations l
-               USING date_plans p
-               WHERE l.plan_id = p.id AND (p.status = 'cancelled' OR p.starts_at <= $1)"#,
+            r#"DELETE FROM date_plan_locations
+               WHERE (plan_id, user_id) IN (
+                   SELECT l.plan_id, l.user_id
+                   FROM date_plan_locations l
+                   JOIN date_plans p ON p.id = l.plan_id
+                   WHERE p.status = 'cancelled' OR p.starts_at <= $1
+                   ORDER BY l.plan_id, l.user_id
+                   FOR UPDATE OF l SKIP LOCKED
+               )"#,
             now,
         )
         .execute(&self.pool)
