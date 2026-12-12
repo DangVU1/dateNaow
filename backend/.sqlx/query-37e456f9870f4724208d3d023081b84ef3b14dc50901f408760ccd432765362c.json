@@ -1,0 +1,151 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE date_plan_items SET created_at = $4, author_id = $3\n               WHERE id = (\n                 SELECT i.id FROM date_plan_items i\n                 WHERE i.plan_id = $1 AND i.kind = 'system'\n                   AND i.system_code = $2\n                   AND (i.system_code IN ('time_changed', 'budget_changed')\n                        OR i.author_id = $3)\n                   AND NOT EXISTS (\n                     SELECT 1 FROM date_plan_items j\n                     WHERE j.plan_id = $1 AND j.seq > i.seq\n                       AND (j.kind <> 'system'\n                            OR j.system_code = 'confirmed'))\n                 ORDER BY i.seq DESC LIMIT 1)\n               RETURNING id, plan_id, seq, kind, author_id, place_id, custom_name,\n                         custom_address, quick_code, system_code, created_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "plan_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "plan_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "seq",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "seq"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "author_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "place_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "place_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "custom_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "custom_name"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "custom_address",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "custom_address"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "quick_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "quick_code"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "system_code",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "system_code"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "date_plan_items",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "37e456f9870f4724208d3d023081b84ef3b14dc50901f408760ccd432765362c"
+}

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM date_plan_locations WHERE plan_id = ANY($1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8787b5dbfc7aefd720da3503f130bd1b9b35308dbbebc15496dd955b8716ee4f"
+}

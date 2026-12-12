@@ -35,6 +35,7 @@ const LINKED: LinkedCoupleDto = {
   partner_email: 'binh@example.com',
   linked_at: '2026-11-27T18:30:00Z',
   anniversary_on: null,
+  partner_nickname: null,
 };
 
 beforeEach(() => {

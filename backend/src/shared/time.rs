@@ -2,8 +2,9 @@
 
 use chrono::{DateTime, FixedOffset, NaiveDate, Utc};
 
-/// Vietnam's fixed offset from UTC.
-const VN_OFFSET: FixedOffset = match FixedOffset::east_opt(7 * 3600) {
+/// Vietnam's fixed offset from UTC, e.g. to read a plan's start time as
+/// local opening hours are written (plan 3 Task 6).
+pub const VN_OFFSET: FixedOffset = match FixedOffset::east_opt(7 * 3600) {
     Some(offset) => offset,
     None => panic!("+07:00 is a valid offset"),
 };

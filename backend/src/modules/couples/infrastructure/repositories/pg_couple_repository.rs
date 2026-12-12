@@ -2,7 +2,9 @@
 //! `couples`, `couple_members`, `couple_invites` and `note_prompts` tables
 //! lives here. Every write runs in one transaction. "Refresh notes" also
 //! deletes rows of `partner_notes` and `wishes` through those modules'
-//! `*_in_tx` functions (P29).
+//! `*_in_tx` functions (P29), and unlinking cancels the couple's upcoming
+//! date plans through `date_plans::infrastructure::
+//! cancel_upcoming_for_couple_in_tx` (P41).
 //!
 //! Concurrency (plan 2, Review Focus #3): `redeem` locks the `users` rows of
 //! both the inviter and the redeemer (`FOR NO KEY UPDATE`, lower id first)
@@ -32,10 +34,10 @@ use uuid::Uuid;
 
 use crate::modules::couples::domain::{
     CoupleRepoError, CoupleRepository, CoupleView, InviteCode, NotePromptKind, OpenInvite,
-    RedeemError,
+    PartnerNickname, RedeemError,
 };
 use crate::modules::users::domain::Email;
-use crate::modules::{partner_notes, wishes};
+use crate::modules::{date_plans, partner_notes, wishes};
 
 /// Any invite ever created has a unique code.
 const UQ_INVITES_CODE: &str = "uq_couple_invites_code";
@@ -62,6 +64,8 @@ struct CoupleRow {
     partner_email: String,
     linked_at: DateTime<Utc>,
     anniversary_on: Option<NaiveDate>,
+    /// The viewer's own nickname for the partner (`me.partner_nickname`).
+    partner_nickname: Option<String>,
 }
 
 impl TryFrom<CoupleRow> for CoupleView {
@@ -74,6 +78,7 @@ impl TryFrom<CoupleRow> for CoupleView {
             partner_email: Email::parse(&row.partner_email).map_err(corrupt)?,
             linked_at: row.linked_at,
             anniversary_on: row.anniversary_on,
+            partner_nickname: row.partner_nickname.map(PartnerNickname::from_stored),
         })
     }
 }
@@ -94,7 +99,8 @@ impl TryFrom<InviteRow> for OpenInvite {
     }
 }
 
-/// The active couple of `user_id` as that user sees it.
+/// The active couple of `user_id` as that user sees it. The nickname is the
+/// one in the user's own row (`me`), never the partner's (DECISIONS #34).
 async fn active_couple_on(
     conn: &mut PgConnection,
     user_id: Uuid,
@@ -102,7 +108,7 @@ async fn active_couple_on(
     sqlx::query_as!(
         CoupleRow,
         r#"SELECT c.id AS couple_id, p.user_id AS partner_id, u.email AS partner_email,
-                  c.linked_at, c.anniversary_on
+                  c.linked_at, c.anniversary_on, me.partner_nickname
            FROM couple_members me
            JOIN couples c ON c.id = me.couple_id
            JOIN couple_members p ON p.couple_id = me.couple_id AND p.user_id <> me.user_id
@@ -395,7 +401,56 @@ impl CoupleRepository for PgCoupleRepository {
         Ok(view)
     }
 
-    async fn unlink(&self, user_id: Uuid, now: DateTime<Utc>) -> Result<bool, CoupleRepoError> {
+    async fn set_partner_nickname(
+        &self,
+        user_id: Uuid,
+        nickname: Option<&PartnerNickname>,
+    ) -> Result<Option<CoupleView>, CoupleRepoError> {
+        let mut tx = self.pool.begin().await.map_err(database)?;
+        // Only the caller's own active row. Locks just that `couple_members`
+        // row and no `users` row, so the lock order is kept; a concurrent
+        // unlink either waits for this commit (and then clears the nickname)
+        // or commits first, and then no active row is left here (`None`).
+        let updated = sqlx::query!(
+            r#"UPDATE couple_members SET partner_nickname = $2
+               WHERE user_id = $1 AND left_at IS NULL"#,
+            user_id,
+            nickname.map(PartnerNickname::as_str),
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(database)?;
+        if updated.rows_affected() == 0 {
+            return Ok(None);
+        }
+        let view = active_couple_on(&mut tx, user_id).await?;
+        tx.commit().await.map_err(database)?;
+        Ok(view)
+    }
+
+    async fn nickname_for_partner(
+        &self,
+        user_id: Uuid,
+        couple_id: Uuid,
+    ) -> Result<Option<PartnerNickname>, CoupleRepoError> {
+        let stored = sqlx::query_scalar!(
+            r#"SELECT partner_nickname FROM couple_members
+               WHERE couple_id = $1 AND user_id = $2 AND left_at IS NULL"#,
+            couple_id,
+            user_id,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(database)?
+        .flatten();
+        Ok(stored.map(PartnerNickname::from_stored))
+    }
+
+    async fn unlink(
+        &self,
+        user_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<Option<Vec<Uuid>>, CoupleRepoError> {
         let mut tx = self.pool.begin().await.map_err(database)?;
         let Some(couple_id) = sqlx::query_scalar!(
             "SELECT couple_id FROM couple_members WHERE user_id = $1 AND left_at IS NULL",
@@ -405,10 +460,12 @@ impl CoupleRepository for PgCoupleRepository {
         .await
         .map_err(database)?
         else {
-            return Ok(false);
+            return Ok(None);
         };
         // Locks the couple row: a concurrent unlink by the partner waits here
-        // and then finds the couple already ended.
+        // and then finds the couple already ended. Every date plan write on
+        // this couple's plans waits here too (it takes `couples ... FOR
+        // SHARE` first, P41).
         let ended = sqlx::query!(
             "UPDATE couples SET unlinked_at = $2 WHERE id = $1 AND unlinked_at IS NULL",
             couple_id,
@@ -418,10 +475,12 @@ impl CoupleRepository for PgCoupleRepository {
         .await
         .map_err(database)?;
         if ended.rows_affected() == 0 {
-            return Ok(false);
+            return Ok(None);
         }
+        // The rows are kept as history; the private nicknames are not
+        // (DECISIONS #34: they disappear on unlinking).
         let members = sqlx::query_scalar!(
-            r#"UPDATE couple_members SET left_at = $2
+            r#"UPDATE couple_members SET left_at = $2, partner_nickname = NULL
                WHERE couple_id = $1 AND left_at IS NULL
                RETURNING user_id"#,
             couple_id,
@@ -448,8 +507,15 @@ impl CoupleRepository for PgCoupleRepository {
         .execute(&mut *tx)
         .await
         .map_err(database)?;
+        // Lock order: couples → date_plans (DECISIONS P41, #27). The couple
+        // row was locked above; the date plans module's error is boxed as a
+        // storage error, whose `Debug` prints only the `Display` chain.
+        let cancelled =
+            date_plans::infrastructure::cancel_upcoming_for_couple_in_tx(&mut tx, couple_id, now)
+                .await
+                .map_err(|error| CoupleRepoError::Database(Box::new(error)))?;
         tx.commit().await.map_err(database)?;
-        Ok(true)
+        Ok(Some(cancelled))
     }
 
     async fn list_prompts(&self, user_id: Uuid) -> Result<Vec<NotePromptKind>, CoupleRepoError> {

@@ -127,3 +127,76 @@ test('/link keeps ?code through sign-up', async () => {
     screen.getByRole('heading', { name: 'Liên kết với người ấy' }),
   ).toBeInTheDocument();
 });
+
+const DATE_PLAN_ROUTES: [string, string][] = [
+  ['/date-plans', 'Buổi hẹn'],
+  ['/date-plans/new', 'Tạo buổi hẹn'],
+  // The plan page's heading while the plan loads.
+  ['/date-plans/01936f3a-1b2c-7d4e-8f00-112233445566', 'Buổi hẹn'],
+];
+
+const ADMIN_PLACE_ROUTES: [string, string][] = [
+  ['/admin/places', 'Địa điểm'],
+  ['/admin/places/new', 'Thêm địa điểm'],
+  ['/admin/places/01936f3a-1b2c-7d4e-8f00-112233445566', 'Sửa địa điểm'],
+];
+
+test('date plan routes require sign-in and admin place routes require admin', async () => {
+  for (const [path] of [...DATE_PLAN_ROUTES, ...ADMIN_PLACE_ROUTES]) {
+    const { unmount } = renderApp(path);
+    expect(
+      await screen.findByRole('heading', { name: 'Đăng nhập' }),
+    ).toBeInTheDocument();
+    expect(currentLocation()).toBe('/sign-in');
+    unmount();
+  }
+
+  vi.mocked(refreshAccessToken).mockResolvedValue(
+    authResponse('an@example.com', 'tok-1', { role: 'user' }),
+  );
+  for (const [path, heading] of DATE_PLAN_ROUTES) {
+    const { unmount } = renderApp(path);
+    expect(
+      await screen.findByRole('heading', { level: 1, name: heading }),
+    ).toBeInTheDocument();
+    expect(currentLocation()).toBe(path);
+    unmount();
+  }
+  for (const [path, heading] of ADMIN_PLACE_ROUTES) {
+    const { unmount } = renderApp(path);
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Bạn không có quyền vào trang này.',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: heading }),
+    ).not.toBeInTheDocument();
+    expect(currentLocation()).toBe(path);
+    unmount();
+  }
+});
+
+test.each(ADMIN_PLACE_ROUTES)('an admin can open %s', async (path, heading) => {
+  vi.mocked(refreshAccessToken).mockResolvedValue(
+    authResponse('admin@example.com', 'tok-1', { role: 'admin' }),
+  );
+  renderApp(path);
+
+  expect(
+    await screen.findByRole('heading', { level: 1, name: heading }),
+  ).toBeInTheDocument();
+  expect(currentLocation()).toBe(path);
+});
+
+test('admin home links to places', async () => {
+  vi.mocked(refreshAccessToken).mockResolvedValue(
+    authResponse('admin@example.com', 'tok-1', { role: 'admin' }),
+  );
+  renderApp('/admin');
+
+  expect(await screen.findByRole('link', { name: 'Địa điểm' })).toHaveAttribute(
+    'href',
+    '/admin/places',
+  );
+});

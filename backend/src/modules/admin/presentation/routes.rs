@@ -4,9 +4,12 @@
 
 use axum::Router;
 
-use crate::modules::text_analysis;
+use crate::modules::{places, text_analysis};
 use crate::state::AppState;
 
 pub fn routes() -> Router<AppState> {
-    Router::new().nest("/admin", text_analysis::presentation::admin_routes())
+    Router::new().nest(
+        "/admin",
+        text_analysis::presentation::admin_routes().merge(places::presentation::admin_routes()),
+    )
 }

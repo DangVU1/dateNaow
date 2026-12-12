@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE date_plans\n               SET status = 'cancelled', cancel_reason = $2, cancelled_at = $3, updated_at = $3\n               WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "acbb506f48995e4229fbf9936bcff461504a46bafb72c115c697e4522a91764e"
+}

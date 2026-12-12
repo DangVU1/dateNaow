@@ -1,31 +1,39 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
+import { isNotFound } from '../../shared/api/errors';
 import type { InviteDto, LinkedCoupleDto } from '../../shared/api/types';
 import { Button } from '../../shared/ui/Button';
 import { FormMessage } from '../../shared/ui/FormMessage';
 import { LoadingStatus } from '../../shared/ui/LoadingStatus';
 import { TextField } from '../../shared/ui/TextField';
 import { anyErrorMessage } from '../auth/messages';
+import { DATE_PLAN_DETAILS_KEY } from '../date-plans/api';
 import {
   coupleQueryKey,
   createInvite,
   getCouple,
   redeemInvite,
   refreshAfterLinkChange,
+  setPartnerNickname,
   storeCouple,
   unlink,
   updateAnniversary,
 } from './api';
 import {
   anniversaryErrorMessage,
+  cleanNickname,
   COPIED_MESSAGE,
   COPY_FAILED_MESSAGE,
   INVALID_DATE_MESSAGE,
   inviteExpiryText,
   isAlreadyLinked,
+  isNicknameTooLong,
   linkedSinceText,
   linkErrorMessage,
+  NICKNAME_MAX_CHARS,
+  NICKNAME_TOO_LONG_MESSAGE,
+  nicknameErrorMessage,
   redeemErrorText,
   vnTodayIso,
 } from './messages';
@@ -246,6 +254,7 @@ function LinkedView({
         </p>
         <p className={styles.note}>{linkedSinceText(couple.linked_at)}</p>
       </div>
+      <NicknameForm saved={couple.partner_nickname} />
       <AnniversaryForm saved={couple.anniversary_on} />
       <UnlinkSection
         partnerEmail={couple.partner_email}
@@ -325,6 +334,135 @@ function AnniversaryForm({ saved }: { saved: string | null }) {
           Xóa ngày
         </Button>
       </div>
+    </form>
+  );
+}
+
+const NICKNAME_LABEL = 'Bạn gọi người ấy là gì? (chỉ mình bạn thấy)';
+const NICKNAME_SAVED_MESSAGE = 'Đã lưu.';
+
+/**
+ * The user's own private name for the partner (DECISIONS #34): shown on
+ * their together plans instead of "Người ấy", never to the partner.
+ */
+function NicknameForm({ saved }: { saved: string | null }) {
+  const queryClient = useQueryClient();
+  const [value, setValue] = useState(saved ?? '');
+  const [shownSaved, setShownSaved] = useState(saved);
+  const [localError, setLocalError] = useState<string | null>(null);
+  const [status, setStatus] = useState<string | null>(null);
+  // Bumped on every error (client or server), so even the same message
+  // twice in a row moves focus back to the box.
+  const [failures, setFailures] = useState(0);
+  const formRef = useRef<HTMLFormElement>(null);
+  // When the saved nickname changes (saved here, or fetched again), the
+  // input follows it.
+  if (saved !== shownSaved) {
+    setShownSaved(saved);
+    setValue(saved ?? '');
+  }
+  const save = useMutation({
+    mutationFn: (nickname: string | null) => setPartnerNickname(nickname),
+    onSuccess: async (linked) => {
+      await storeCouple(queryClient, linked);
+      // Together plans show it on their chat bar (`partner_label`).
+      void queryClient.invalidateQueries({ queryKey: DATE_PLAN_DETAILS_KEY });
+    },
+    onError: (err) => {
+      setFailures((n) => n + 1);
+      // No couple any more (unlinked meanwhile): show what is true now.
+      if (isNotFound(err)) {
+        void queryClient.invalidateQueries({ queryKey: coupleQueryKey });
+      }
+    },
+  });
+  const pending = save.isPending;
+  const nickname = cleanNickname(value);
+  const unchanged = nickname === saved;
+  const error =
+    localError ??
+    (save.error === null ? null : nicknameErrorMessage(save.error));
+
+  useEffect(() => {
+    if (failures > 0) focusInput();
+  }, [failures]);
+
+  function focusInput() {
+    formRef.current?.querySelector('input')?.focus();
+  }
+
+  const send = (next: string | null, afterSave?: () => void) => {
+    setStatus(null);
+    if (save.isError) save.reset();
+    save.mutate(next, {
+      onSuccess: () => {
+        setStatus(NICKNAME_SAVED_MESSAGE);
+        afterSave?.();
+      },
+    });
+  };
+
+  const submit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (pending || unchanged) return;
+    // `maxLength` stops typing past the limit, not a pasted value.
+    if (nickname !== null && isNicknameTooLong(nickname)) {
+      if (save.isError) save.reset();
+      setLocalError(NICKNAME_TOO_LONG_MESSAGE);
+      setFailures((n) => n + 1);
+      return;
+    }
+    setLocalError(null);
+    // A blank box clears the nickname, like "Xóa".
+    send(nickname);
+  };
+
+  return (
+    <form ref={formRef} className={styles.card} onSubmit={submit} noValidate>
+      <TextField
+        label={NICKNAME_LABEL}
+        autoComplete="off"
+        maxLength={NICKNAME_MAX_CHARS}
+        readOnly={pending}
+        value={value}
+        onChange={(event) => {
+          if (pending) return;
+          setValue(event.target.value);
+          setLocalError(null);
+          setStatus(null);
+          if (save.isError) save.reset();
+        }}
+        error={error ?? undefined}
+      />
+      <div className={styles.row}>
+        {/* `aria-disabled`, not `disabled`: a disabled button drops focus.
+            Named apart from the anniversary's "Lưu" on the same page. */}
+        <Button
+          type="submit"
+          aria-label="Lưu biệt danh"
+          aria-disabled={pending || unchanged}
+        >
+          Lưu
+        </Button>
+        {saved !== null && (
+          <Button
+            variant="secondary"
+            aria-label="Xóa biệt danh"
+            aria-disabled={pending}
+            onClick={() => {
+              if (pending) return;
+              setLocalError(null);
+              // The button is gone once cleared: focus goes to the box.
+              send(null, focusInput);
+            }}
+          >
+            Xóa
+          </Button>
+        )}
+      </div>
+      <p role="status" className={styles.note}>
+        {status}
+      </p>
     </form>
   );
 }

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO place_opening_hours (place_id, weekday, opens_at, closes_at)\n           SELECT $1, h.weekday, h.opens_at, h.closes_at\n           FROM UNNEST($2::int2[], $3::time[], $4::time[]) AS h(weekday, opens_at, closes_at)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2Array",
+        "TimeArray",
+        "TimeArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "df5d3e2fa4f2eb6a5e9b08f2ee33de0073cf3141dab82858f9d6ef7d0bb79a4a"
+}

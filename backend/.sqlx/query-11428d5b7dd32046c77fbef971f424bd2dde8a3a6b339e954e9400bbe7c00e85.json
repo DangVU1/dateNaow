@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE date_plan_picks SET status = 'cancelled', resolved_at = $2\n               WHERE plan_id = $1 AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "11428d5b7dd32046c77fbef971f424bd2dde8a3a6b339e954e9400bbe7c00e85"
+}

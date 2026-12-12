@@ -1,0 +1,119 @@
+/* One place card (chat, suggestions, search; reused by the surprise page).
+   Mobile first: fits a 375 px screen inside a chat bubble. */
+
+.card {
+  display: flex;
+  gap: 12px;
+  min-width: 0;
+  padding: 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+}
+
+.confirmed {
+  border: 2px solid var(--color-primary);
+  /* Keeps the content where it was despite the thicker border. */
+  padding: 11px;
+}
+
+/* Hidden by an admin: dimmed with a solid colour, not opacity, so the text
+   keeps a 4.5:1 contrast. */
+.unavailable {
+  background: var(--color-bg);
+  color: var(--color-text-muted);
+}
+
+.unavailable .photo,
+.unavailable .icon {
+  filter: grayscale(1);
+}
+
+.photo,
+.icon {
+  flex: 0 0 auto;
+  width: 64px;
+  height: 64px;
+  border-radius: calc(var(--radius) - 4px);
+}
+
+.photo {
+  object-fit: cover;
+}
+
+/* No photo: a cream box with an icon of the place's kind. */
+.icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fbefdc;
+  font-size: 1.75rem;
+  line-height: 1;
+}
+
+.body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+}
+
+.name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+
+.facts > span:not(:last-child)::after {
+  content: '·';
+  margin-left: 8px;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.badge {
+  padding: 0 8px;
+  border: 1px solid var(--color-border);
+  border-radius: 999px;
+  font-size: 0.8125rem;
+}
+
+.confirmedBadge {
+  border-color: var(--color-primary);
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+  font-weight: 600;
+}
+
+.paused {
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.note {
+  color: var(--color-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+/* The action button sits under the text and takes the card's width. */
+.body > button {
+  margin-top: 4px;
+  min-height: 40px;
+  padding: 6px 12px;
+}

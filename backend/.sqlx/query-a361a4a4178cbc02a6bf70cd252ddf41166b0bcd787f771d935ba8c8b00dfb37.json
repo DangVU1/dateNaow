@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT c.id AS couple_id, p.user_id AS partner_id, u.email AS partner_email,\n                  c.linked_at, c.anniversary_on\n           FROM couple_members me\n           JOIN couples c ON c.id = me.couple_id\n           JOIN couple_members p ON p.couple_id = me.couple_id AND p.user_id <> me.user_id\n           JOIN users u ON u.id = p.user_id\n           WHERE me.user_id = $1 AND me.left_at IS NULL",
+  "query": "SELECT c.id AS couple_id, p.user_id AS partner_id, u.email AS partner_email,\n                  c.linked_at, c.anniversary_on, me.partner_nickname\n           FROM couple_members me\n           JOIN couples c ON c.id = me.couple_id\n           JOIN couple_members p ON p.couple_id = me.couple_id AND p.user_id <> me.user_id\n           JOIN users u ON u.id = p.user_id\n           WHERE me.user_id = $1 AND me.left_at IS NULL",
   "describe": {
     "columns": [
       {
@@ -57,6 +57,17 @@
             "name": "anniversary_on"
           }
         }
+      },
+      {
+        "ordinal": 5,
+        "name": "partner_nickname",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "couple_members",
+            "name": "partner_nickname"
+          }
+        }
       }
     ],
     "parameters": {
@@ -69,8 +80,9 @@
       false,
       false,
       false,
+      true,
       true
     ]
   },
-  "hash": "00d14007fd1b5b28351ffa32b9dd5d7a54896c572f3b779025f27697e4f10a6c"
+  "hash": "a361a4a4178cbc02a6bf70cd252ddf41166b0bcd787f771d935ba8c8b00dfb37"
 }

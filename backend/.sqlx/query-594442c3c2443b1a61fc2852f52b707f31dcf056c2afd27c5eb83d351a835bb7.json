@@ -1,0 +1,168 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE places\n               SET photo_file = $2,\n                   updated_at = CASE WHEN photo_file IS NOT DISTINCT FROM $2\n                                     THEN updated_at ELSE now() END\n               WHERE id = $1\n               RETURNING id, name, address, district, lat, lng, price_min_vnd, price_max_vnd,\n                         rating_x10, category, tags, photo_file,\n                         hidden_at IS NOT NULL AS \"hidden!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "address",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "address"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "district",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "district"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "lat",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "lat"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "lng",
+        "type_info": "Float8",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "lng"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "price_min_vnd",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "price_min_vnd"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "price_max_vnd",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "price_max_vnd"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "rating_x10",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "rating_x10"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "category",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "category"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "tags",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "tags"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "photo_file",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "photo_file"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "hidden!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null
+    ]
+  },
+  "hash": "594442c3c2443b1a61fc2852f52b707f31dcf056c2afd27c5eb83d351a835bb7"
+}

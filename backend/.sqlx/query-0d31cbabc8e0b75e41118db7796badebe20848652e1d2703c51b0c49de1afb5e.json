@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM places\n               WHERE ($1::text IS NULL OR search_text LIKE $1 ESCAPE '\\')\n                 AND ($2::text IS NULL OR district = $2)\n                 AND ($3::bool IS NULL OR (hidden_at IS NOT NULL) = $3)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0d31cbabc8e0b75e41118db7796badebe20848652e1d2703c51b0c49de1afb5e"
+}

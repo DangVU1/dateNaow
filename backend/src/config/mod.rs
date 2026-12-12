@@ -2,13 +2,20 @@
 
 use std::fmt;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::time::Duration;
 
 use anyhow::{Context, anyhow};
 
+use crate::modules::places::domain::Weights;
+
 const DEFAULT_BIND_ADDR: &str = "0.0.0.0:8080";
 /// Default request timeout (P9).
 const DEFAULT_REQUEST_TIMEOUT_SECS: u64 = 15;
+/// Default wait for the first (`auth`) message of a date plan WebSocket (P42).
+const DEFAULT_WS_AUTH_TIMEOUT_SECS: u64 = 5;
+/// How often the server pings an open date plan WebSocket (P42).
+const WS_PING_PERIOD: Duration = Duration::from_secs(30);
 /// Default access-token lifetime: 15 minutes (P3).
 const DEFAULT_ACCESS_TOKEN_TTL_SECS: i64 = 900;
 /// Shortest accepted `JWT_SECRET`, in bytes (the HS256 key size).
@@ -33,6 +40,10 @@ const DEFAULT_SMTP_FROM: &str = "dateNaow <no-reply@datenaow.local>";
 const DEFAULT_RESET_TOKEN_TTL_MINS: i64 = 30;
 /// Upper bound for the reset link lifetime (one day).
 const MAX_RESET_TOKEN_TTL_MINS: i64 = 1_440;
+/// Default directory of uploaded files (P39); `/app/uploads` in Docker.
+const DEFAULT_UPLOAD_DIR: &str = "./uploads";
+/// Largest accepted place suggestion weight (P44); the smallest is 0.
+const MAX_PLACE_WEIGHT: f64 = 100.0;
 
 /// Runtime configuration. `Debug` is written by hand so secrets never reach logs.
 #[derive(Clone)]
@@ -40,10 +51,22 @@ pub struct Config {
     /// PostgreSQL connection string. Contains the database password.
     pub database_url: String,
     pub bind_addr: SocketAddr,
-    /// Public origin of the web app, used to build links in emails.
+    /// Public address of the web app, used to build links in emails. Must
+    /// be an `http://` or `https://` URL: its origin is the only `Origin`
+    /// accepted by the date plan WebSocket (P42).
     pub app_base_url: String,
     /// Requests running longer than this are answered with 408 (P9).
     pub request_timeout: Duration,
+    /// How long a new date plan WebSocket may stay silent before its first
+    /// (`auth`) message; then it is closed with `4408` (P42). From
+    /// `WS_AUTH_TIMEOUT_SECS`, default 5 seconds. A `Duration` so tests can
+    /// use milliseconds.
+    pub ws_auth_timeout: Duration,
+    /// How often the server pings an open date plan WebSocket; a client
+    /// that sends nothing (not even a pong) for two pings in a row is
+    /// dropped. Always 30 seconds (P42), not read from the environment: a
+    /// field only so tests can shorten it. Must not be zero.
+    pub ws_ping_period: Duration,
     /// HS256 signing secret for access tokens, at least 32 bytes.
     pub jwt_secret: String,
     /// Access-token lifetime in seconds (P3).
@@ -74,6 +97,14 @@ pub struct Config {
     /// `TRUNCATE unrecognized_keywords CASCADE` in the same deploy; otherwise
     /// old and new keys add up and one person counts twice.
     pub keyword_user_secret: String,
+    /// Directory of uploaded files (P39). Place photos live in its `places`
+    /// subdirectory, created on the first upload. Default `./uploads`.
+    pub upload_dir: PathBuf,
+    /// Weights of the place suggestion score (P34, P44), each 0-100, from
+    /// `PLACE_WEIGHT_RATING`, `PLACE_WEIGHT_TAGS`, `PLACE_WEIGHT_DISTANCE`,
+    /// `PLACE_WEIGHT_PRICE` and `PLACE_WEIGHT_DISLIKE`. Default
+    /// `Weights::default()` (4/3/2/1/3).
+    pub place_weights: Weights,
 }
 
 impl Config {
@@ -93,6 +124,11 @@ impl Config {
 
         let database_url = required("DATABASE_URL")?;
         let app_base_url = required("APP_BASE_URL")?;
+        if web_origin(&app_base_url).is_none() {
+            return Err(anyhow!(
+                "APP_BASE_URL must be an http:// or https:// URL such as http://localhost:5173"
+            ));
+        }
         let bind_addr = lookup("BIND_ADDR")
             .unwrap_or_else(|| DEFAULT_BIND_ADDR.to_owned())
             .parse::<SocketAddr>()
@@ -102,6 +138,7 @@ impl Config {
                 .ok_or_else(|| anyhow!("{key} must be a positive whole number"))
         };
         let request_timeout_secs = positive("REQUEST_TIMEOUT_SECS", DEFAULT_REQUEST_TIMEOUT_SECS)?;
+        let ws_auth_timeout_secs = positive("WS_AUTH_TIMEOUT_SECS", DEFAULT_WS_AUTH_TIMEOUT_SECS)?;
 
         let jwt_secret = required("JWT_SECRET")?;
         if jwt_secret.len() < MIN_JWT_SECRET_BYTES {
@@ -171,6 +208,8 @@ impl Config {
             bind_addr,
             app_base_url,
             request_timeout: Duration::from_secs(request_timeout_secs),
+            ws_auth_timeout: Duration::from_secs(ws_auth_timeout_secs),
+            ws_ping_period: WS_PING_PERIOD,
             jwt_secret,
             access_token_ttl_secs,
             refresh_token_ttl_days,
@@ -198,10 +237,19 @@ impl Config {
                 )
             })?,
             keyword_user_secret,
+            upload_dir: PathBuf::from(optional_text(&lookup, "UPLOAD_DIR", DEFAULT_UPLOAD_DIR)),
+            place_weights: place_weights(&lookup)?,
         };
         // Reject parameters Argon2 would refuse now, not at the first sign-up.
         config.argon2_params()?;
         Ok(config)
+    }
+
+    /// The origin (`scheme://host[:port]`) of `app_base_url`, as a browser
+    /// sends it in the `Origin` header. `None` if `app_base_url` is not an
+    /// http(s) URL, which `from_env` refuses.
+    pub fn app_origin(&self) -> Option<String> {
+        web_origin(&self.app_base_url)
     }
 
     /// The Argon2id parameters built from `argon2_*`.
@@ -218,6 +266,56 @@ impl Config {
     }
 }
 
+/// The origin of an `http://` or `https://` URL, serialised the way browsers
+/// send it in `Origin` (RFC 6454): lowercase scheme and host, the port only
+/// when it is not the scheme's default, no path. `None` for anything else,
+/// including user info (`user@host`) and an empty or invalid port.
+fn web_origin(url: &str) -> Option<String> {
+    let (scheme, rest) = url.trim().split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    let default_port = match scheme.as_str() {
+        "http" => 80,
+        "https" => 443,
+        _ => return None,
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.is_empty()
+        || authority.contains('@')
+        || authority
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
+    {
+        return None;
+    }
+    // An IPv6 host is bracketed: `[::1]:8080`.
+    let (host, port) = match authority.strip_prefix('[') {
+        Some(bracketed) => {
+            let (address, after) = bracketed.split_once(']')?;
+            let port = match after {
+                "" => None,
+                _ => Some(after.strip_prefix(':')?),
+            };
+            (format!("[{address}]"), port)
+        }
+        None => match authority.split_once(':') {
+            Some((host, port)) => (host.to_owned(), Some(port)),
+            None => (authority.to_owned(), None),
+        },
+    };
+    if host.is_empty() || host == "[]" {
+        return None;
+    }
+    let port = match port {
+        None => None,
+        Some(port) => Some(port.parse::<u16>().ok().filter(|p| *p > 0)?),
+    };
+    let host = host.to_ascii_lowercase();
+    Some(match port {
+        Some(port) if port != default_port => format!("{scheme}://{host}:{port}"),
+        _ => format!("{scheme}://{host}"),
+    })
+}
+
 /// Parses an optional numeric variable. A missing or blank value gives
 /// `default`; `None` means the value is present but unparsable or not `valid`.
 fn optional_number<T: std::str::FromStr>(
@@ -230,6 +328,25 @@ fn optional_number<T: std::str::FromStr>(
         Some(value) => value.trim().parse::<T>().ok().filter(|n| valid(n)),
         None => Some(default),
     }
+}
+
+/// The place suggestion weights: each `PLACE_WEIGHT_*` variable is optional
+/// and must be a finite number from 0 to 100 when set.
+fn place_weights(lookup: &impl Fn(&str) -> Option<String>) -> anyhow::Result<Weights> {
+    let defaults = Weights::default();
+    let weight = |key: &str, default: f64| {
+        optional_number(lookup, key, default, |n: &f64| {
+            n.is_finite() && (0.0..=MAX_PLACE_WEIGHT).contains(n)
+        })
+        .ok_or_else(|| anyhow!("{key} must be a number from 0 to {MAX_PLACE_WEIGHT}"))
+    };
+    Ok(Weights {
+        rating: weight("PLACE_WEIGHT_RATING", defaults.rating)?,
+        tags: weight("PLACE_WEIGHT_TAGS", defaults.tags)?,
+        distance: weight("PLACE_WEIGHT_DISTANCE", defaults.distance)?,
+        price: weight("PLACE_WEIGHT_PRICE", defaults.price)?,
+        dislike: weight("PLACE_WEIGHT_DISLIKE", defaults.dislike)?,
+    })
 }
 
 /// An optional text variable, trimmed; a missing or blank value gives `default`.
@@ -264,6 +381,8 @@ impl fmt::Debug for Config {
             .field("bind_addr", &self.bind_addr)
             .field("app_base_url", &self.app_base_url)
             .field("request_timeout", &self.request_timeout)
+            .field("ws_auth_timeout", &self.ws_auth_timeout)
+            .field("ws_ping_period", &self.ws_ping_period)
             .field("jwt_secret", &"***")
             .field("access_token_ttl_secs", &self.access_token_ttl_secs)
             .field("refresh_token_ttl_days", &self.refresh_token_ttl_days)
@@ -277,6 +396,8 @@ impl fmt::Debug for Config {
             .field("smtp_from", &self.smtp_from)
             .field("reset_token_ttl_mins", &self.reset_token_ttl_mins)
             .field("keyword_user_secret", &"***")
+            .field("upload_dir", &self.upload_dir)
+            .field("place_weights", &self.place_weights)
             .finish()
     }
 }
@@ -415,6 +536,77 @@ mod tests {
             for value in ["yes", "2", "on"] {
                 let result = Config::from_lookup(lookup_from(&minimal_with(&[(key, value)])));
                 assert!(result.is_err(), "{key}={value} should be rejected");
+            }
+        }
+    }
+
+    #[test]
+    fn upload_dir_defaults_and_can_be_set() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[]))).unwrap();
+        assert_eq!(config.upload_dir, PathBuf::from("./uploads"));
+
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[(
+            "UPLOAD_DIR",
+            " /app/uploads ",
+        )])))
+        .unwrap();
+        assert_eq!(config.upload_dir, PathBuf::from("/app/uploads"));
+    }
+
+    #[test]
+    fn place_weights_default_to_the_recommendation_defaults() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[]))).unwrap();
+        assert_eq!(config.place_weights, Weights::default());
+        assert_eq!(
+            config.place_weights,
+            Weights {
+                rating: 4.0,
+                tags: 3.0,
+                distance: 2.0,
+                price: 1.0,
+                dislike: 3.0,
+            }
+        );
+    }
+
+    #[test]
+    fn reads_place_weights() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[
+            ("PLACE_WEIGHT_RATING", "0"),
+            ("PLACE_WEIGHT_TAGS", " 2.5 "),
+            ("PLACE_WEIGHT_DISTANCE", "100"),
+            ("PLACE_WEIGHT_PRICE", "7"),
+            ("PLACE_WEIGHT_DISLIKE", ""),
+        ])))
+        .unwrap();
+        assert_eq!(
+            config.place_weights,
+            Weights {
+                rating: 0.0,
+                tags: 2.5,
+                distance: 100.0,
+                price: 7.0,
+                dislike: 3.0,
+            }
+        );
+    }
+
+    #[test]
+    fn config_rejects_negative_weight() {
+        for key in [
+            "PLACE_WEIGHT_RATING",
+            "PLACE_WEIGHT_TAGS",
+            "PLACE_WEIGHT_DISTANCE",
+            "PLACE_WEIGHT_PRICE",
+            "PLACE_WEIGHT_DISLIKE",
+        ] {
+            for bad in ["-1", "-0.5", "100.01", "1000", "abc", "NaN", "inf", "-inf"] {
+                let err = Config::from_lookup(lookup_from(&minimal_with(&[(key, bad)])))
+                    .expect_err("invalid weight");
+                assert!(
+                    err.to_string().contains(key),
+                    "{key}={bad}: error should name the variable, got {err}"
+                );
             }
         }
     }
@@ -634,6 +826,102 @@ mod tests {
                 ("REQUEST_TIMEOUT_SECS", value),
             ]));
             assert!(result.is_err(), "{value} should be rejected");
+        }
+    }
+
+    #[test]
+    fn web_origin_is_scheme_host_and_port() {
+        for (url, origin) in [
+            ("http://localhost:5173", "http://localhost:5173"),
+            ("http://localhost:5173/", "http://localhost:5173"),
+            (
+                " HTTPS://App.Example.COM/path?q=1#x ",
+                "https://app.example.com",
+            ),
+            ("https://example.com:443/", "https://example.com"),
+            ("http://example.com:80", "http://example.com"),
+            ("http://example.com:443", "http://example.com:443"),
+            ("http://127.0.0.1:8080", "http://127.0.0.1:8080"),
+            ("http://[::1]:5173/", "http://[::1]:5173"),
+            ("http://[::1]", "http://[::1]"),
+        ] {
+            assert_eq!(web_origin(url).as_deref(), Some(origin), "{url}");
+        }
+    }
+
+    #[test]
+    fn web_origin_refuses_what_is_not_an_http_url() {
+        for url in [
+            "",
+            "localhost:5173",
+            "ftp://example.com",
+            "ws://example.com",
+            "http://",
+            "http:///path",
+            "http://user@example.com",
+            "http://example.com:",
+            "http://example.com:0",
+            "http://example.com:65536",
+            "http://example.com:abc",
+            "http://exa mple.com",
+            "http://[::1",
+            "http://[::1]x",
+            "http://[]:80",
+        ] {
+            assert_eq!(web_origin(url), None, "{url:?}");
+        }
+    }
+
+    #[test]
+    fn app_base_url_must_be_an_http_url() {
+        let err = Config::from_lookup(lookup_from(&[
+            ("DATABASE_URL", "postgres://localhost/db"),
+            ("APP_BASE_URL", "localhost:5173"),
+        ]))
+        .unwrap_err();
+        assert!(err.to_string().contains("APP_BASE_URL"), "{err}");
+
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[]))).unwrap();
+        assert_eq!(
+            config.app_origin().as_deref(),
+            Some("http://localhost:5173")
+        );
+    }
+
+    #[test]
+    fn ws_auth_timeout_defaults_to_five_seconds() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[]))).unwrap();
+        assert_eq!(config.ws_auth_timeout, Duration::from_secs(5));
+    }
+
+    #[test]
+    fn ws_ping_period_is_thirty_seconds() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[]))).unwrap();
+        assert_eq!(config.ws_ping_period, Duration::from_secs(30));
+    }
+
+    #[test]
+    fn reads_ws_auth_timeout() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[(
+            "WS_AUTH_TIMEOUT_SECS",
+            " 10 ",
+        )])))
+        .unwrap();
+        assert_eq!(config.ws_auth_timeout, Duration::from_secs(10));
+    }
+
+    #[test]
+    fn invalid_ws_auth_timeout_is_an_error() {
+        for value in ["0", "-1", "abc", "1.5"] {
+            let err = Config::from_lookup(lookup_from(&minimal_with(&[(
+                "WS_AUTH_TIMEOUT_SECS",
+                value,
+            )])))
+            .expect_err("invalid timeout");
+            assert!(
+                err.to_string().contains("WS_AUTH_TIMEOUT_SECS"),
+                "{value}: {err}"
+            );
         }
     }
 

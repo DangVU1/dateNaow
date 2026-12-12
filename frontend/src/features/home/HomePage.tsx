@@ -45,6 +45,9 @@ export function HomePage() {
         <Link to="/wishes" className={styles.link}>
           Mong muốn của mình
         </Link>
+        <Link to="/date-plans" className={styles.link}>
+          Buổi hẹn
+        </Link>
         <Link to="/settings" className={styles.link}>
           Cài đặt
         </Link>

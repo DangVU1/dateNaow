@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT place_id, weekday, opens_at, closes_at\n               FROM place_opening_hours\n               WHERE place_id = ANY($1)\n               ORDER BY place_id, weekday, opens_at",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "place_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "place_opening_hours",
+            "name": "place_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "weekday",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "place_opening_hours",
+            "name": "weekday"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "opens_at",
+        "type_info": "Time",
+        "origin": {
+          "Table": {
+            "table": "place_opening_hours",
+            "name": "opens_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "closes_at",
+        "type_info": "Time",
+        "origin": {
+          "Table": {
+            "table": "place_opening_hours",
+            "name": "closes_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "6f7af06be0d4d1f2b62281b1d50565d33a8f988ff33f44a950779b6faca642e5"
+}

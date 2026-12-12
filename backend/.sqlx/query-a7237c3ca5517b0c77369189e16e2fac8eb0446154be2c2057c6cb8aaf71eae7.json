@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM date_plans p\n               WHERE ((p.mode = 'surprise' AND p.creator_id = $1)\n                      OR (p.mode = 'together' AND p.couple_id IN (\n                          SELECT m.couple_id FROM couple_members m WHERE m.user_id = $1)))\n                 AND ((p.status = 'active' AND p.starts_at > $2) = $3)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a7237c3ca5517b0c77369189e16e2fac8eb0446154be2c2057c6cb8aaf71eae7"
+}

@@ -7,6 +7,7 @@
 
 use std::future::Future;
 use std::net::SocketAddr;
+use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -23,24 +24,40 @@ use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use tokio::sync::Notify;
 use tower::ServiceExt;
+use uuid::Uuid;
 
 use datenaow::config::Config;
 use datenaow::modules::auth::application::ports::{EmailSender, OutgoingEmail, SendEmailError};
+use datenaow::modules::places::domain::Weights;
 use datenaow::routes::with_middleware;
 use datenaow::shared::clock::Clock;
 use datenaow::{AppState, build_router};
 
+pub mod ws;
+
 /// Peer address that every test request appears to come from.
 pub const TEST_PEER_ADDR: ([u8; 4], u16) = ([203, 0, 113, 7], 40000);
 
+/// Prefix of the per-test upload directories under the system temp dir.
+const UPLOAD_DIR_PREFIX: &str = "datenaow-test-";
+
 /// Configuration used by every `TestApp`. The pool comes from `#[sqlx::test]`,
-/// so `database_url` is never used to connect.
+/// so `database_url` is never used to connect. Each call gets its own upload
+/// directory under the system temp dir (not created here); `TestApp`
+/// removes it when dropped.
 pub fn test_config() -> Config {
     Config {
         database_url: "postgres://unused-in-tests".to_owned(),
         bind_addr: SocketAddr::from(([127, 0, 0, 1], 0)),
         app_base_url: "http://localhost:5173".to_owned(),
         request_timeout: Duration::from_secs(15),
+        // Tests run on real time (no paused tokio clock). Long enough that a
+        // busy test machine never misses it; the "no auth message" test sets
+        // its own short value.
+        ws_auth_timeout: Duration::from_secs(2),
+        // The production value: most tests read the socket only now and
+        // then, so a short period would drop them. Ping tests set their own.
+        ws_ping_period: Duration::from_secs(30),
         jwt_secret: "test-jwt-secret-that-is-at-least-32-bytes".to_owned(),
         access_token_ttl_secs: 900,
         refresh_token_ttl_days: 30,
@@ -55,6 +72,28 @@ pub fn test_config() -> Config {
         smtp_from: "dateNaow <no-reply@datenaow.local>".to_owned(),
         reset_token_ttl_mins: 30,
         keyword_user_secret: "test-keyword-user-secret-at-least-32-bytes".to_owned(),
+        upload_dir: std::env::temp_dir().join(format!("{UPLOAD_DIR_PREFIX}{}", Uuid::new_v4())),
+        place_weights: Weights::default(),
+    }
+}
+
+/// Removes a test upload directory when dropped, even when the test panics.
+/// Only directories made by `test_config` (directly under the system temp
+/// dir, named `datenaow-test-*`) are removed, never anything else.
+struct UploadDirCleanup(PathBuf);
+
+impl Drop for UploadDirCleanup {
+    fn drop(&mut self) {
+        let is_test_dir = self.0.parent() == Some(std::env::temp_dir().as_path())
+            && self
+                .0
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with(UPLOAD_DIR_PREFIX));
+        if is_test_dir {
+            // Missing (nothing was uploaded) is the usual case.
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
     }
 }
 
@@ -186,6 +225,7 @@ impl Clock for FakeClock {
 
 /// The real `AppState` with a fake clock and a fake mailer.
 fn test_state(pool: PgPool, config: Config) -> (AppState, Arc<FakeClock>, Arc<FakeMailer>) {
+    install_placeholder_subscriber();
     let clock = Arc::new(FakeClock::default());
     let mailer = Arc::new(FakeMailer::default());
     let state =
@@ -200,6 +240,7 @@ pub struct TestApp {
     pub state: AppState,
     pub clock: Arc<FakeClock>,
     pub mailer: Arc<FakeMailer>,
+    _upload_dir: UploadDirCleanup,
 }
 
 impl TestApp {
@@ -208,6 +249,7 @@ impl TestApp {
     }
 
     pub fn with_config(pool: PgPool, config: Config) -> Self {
+        let upload_dir = UploadDirCleanup(config.upload_dir.clone());
         let (state, clock, mailer) = test_state(pool, config);
         let router =
             build_router(state.clone()).layer(MockConnectInfo(SocketAddr::from(TEST_PEER_ADDR)));
@@ -216,12 +258,14 @@ impl TestApp {
             state,
             clock,
             mailer,
+            _upload_dir: upload_dir,
         }
     }
 
     /// Mounts test-only `routes` (at the root, not under `/api/v1`) on the
     /// real middleware stack, e.g. to probe extractors or the timeout.
     pub fn with_routes(pool: PgPool, config: Config, routes: Router<AppState>) -> Self {
+        let upload_dir = UploadDirCleanup(config.upload_dir.clone());
         let (state, clock, mailer) = test_state(pool, config);
         let router = with_middleware(routes, state.clone())
             .layer(MockConnectInfo(SocketAddr::from(TEST_PEER_ADDR)));
@@ -230,6 +274,7 @@ impl TestApp {
             state,
             clock,
             mailer,
+            _upload_dir: upload_dir,
         }
     }
 
@@ -327,6 +372,16 @@ impl TestRequest {
         self
     }
 
+    /// Sets a `multipart/form-data` body made of `parts` and its
+    /// `Content-Type` header.
+    pub fn multipart(mut self, parts: &[Part<'_>]) -> Self {
+        let (content_type, body) = multipart_body(parts);
+        self.headers
+            .push((header::CONTENT_TYPE.as_str().to_owned(), content_type));
+        self.body = Some(body);
+        self
+    }
+
     /// Sets `Authorization: Bearer <token>`.
     pub fn bearer(self, token: &str) -> Self {
         self.header(header::AUTHORIZATION.as_str(), &format!("Bearer {token}"))
@@ -387,6 +442,7 @@ impl TestRequest {
             headers,
             body,
             text,
+            bytes: bytes.to_vec(),
         }
     }
 }
@@ -398,6 +454,8 @@ pub struct TestResponse {
     pub headers: HeaderMap,
     pub body: serde_json::Value,
     pub text: String,
+    /// The raw body, for binary responses such as photos.
+    pub bytes: Vec<u8>,
 }
 
 impl TestResponse {
@@ -418,4 +476,130 @@ impl TestResponse {
         let pair = header.split(';').next()?;
         pair.split_once('=').map(|(_, value)| value.to_owned())
     }
+}
+
+/// One part of a `multipart/form-data` body.
+pub struct Part<'a> {
+    pub name: &'a str,
+    /// The `filename` parameter; `None` for a plain form field.
+    pub filename: Option<&'a str>,
+    pub content_type: &'a str,
+    pub data: &'a [u8],
+}
+
+impl<'a> Part<'a> {
+    /// A file part named `photo`, as the admin page sends it.
+    pub fn photo(filename: &'a str, content_type: &'a str, data: &'a [u8]) -> Self {
+        Self {
+            name: "photo",
+            filename: Some(filename),
+            content_type,
+            data,
+        }
+    }
+}
+
+/// Boundary of every test multipart body; never occurs in test data.
+const MULTIPART_BOUNDARY: &str = "datenaow-test-boundary-5c1e";
+
+/// The `Content-Type` header value and the body of a multipart request.
+pub fn multipart_body(parts: &[Part<'_>]) -> (String, Vec<u8>) {
+    let mut body = Vec::new();
+    for part in parts {
+        body.extend_from_slice(format!("--{MULTIPART_BOUNDARY}\r\n").as_bytes());
+        let disposition = match part.filename {
+            Some(filename) => format!(
+                "Content-Disposition: form-data; name=\"{}\"; filename=\"{filename}\"\r\n",
+                part.name
+            ),
+            None => format!("Content-Disposition: form-data; name=\"{}\"\r\n", part.name),
+        };
+        body.extend_from_slice(disposition.as_bytes());
+        body.extend_from_slice(format!("Content-Type: {}\r\n\r\n", part.content_type).as_bytes());
+        body.extend_from_slice(part.data);
+        body.extend_from_slice(b"\r\n");
+    }
+    body.extend_from_slice(format!("--{MULTIPART_BOUNDARY}--\r\n").as_bytes());
+    (
+        format!("multipart/form-data; boundary={MULTIPART_BOUNDARY}"),
+        body,
+    )
+}
+
+/// Collects formatted log lines in memory, for tests that check what the
+/// request log contains.
+#[derive(Clone, Default)]
+pub struct CapturedLogs(Arc<Mutex<Vec<u8>>>);
+
+impl CapturedLogs {
+    pub fn text(&self) -> String {
+        String::from_utf8_lossy(&self.0.lock().expect("logs mutex")).into_owned()
+    }
+}
+
+impl std::io::Write for CapturedLogs {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("logs mutex").extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for CapturedLogs {
+    type Writer = Self;
+
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+/// Installs, once per process, a global subscriber that records nothing
+/// but answers "sometimes" for every log site. Every `TestApp` calls it.
+///
+/// Why: `tracing` caches per log site whether it is enabled. While a test
+/// that captures logs (`set_default` with its own subscriber) is the only
+/// live subscriber, `tracing` asks just that one, but from the thread that
+/// first reaches the log site. When that is another test's thread, whose
+/// own default is "no subscriber", the site is cached as "never" and the
+/// capturing test sees no log line. With this global subscriber the answer
+/// is "sometimes", so each event asks the subscriber of its own thread.
+pub fn install_placeholder_subscriber() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        // An error means a global subscriber is already set: nothing to do.
+        let _ = tracing::subscriber::set_global_default(PlaceholderSubscriber);
+    });
+}
+
+/// See [`install_placeholder_subscriber`].
+struct PlaceholderSubscriber;
+
+impl tracing::Subscriber for PlaceholderSubscriber {
+    fn register_callsite(
+        &self,
+        _: &'static tracing::Metadata<'static>,
+    ) -> tracing::subscriber::Interest {
+        tracing::subscriber::Interest::sometimes()
+    }
+
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        false
+    }
+
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+
+    fn event(&self, _: &tracing::Event<'_>) {}
+
+    fn enter(&self, _: &tracing::span::Id) {}
+
+    fn exit(&self, _: &tracing::span::Id) {}
 }

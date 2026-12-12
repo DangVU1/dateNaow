@@ -69,3 +69,15 @@ test('home shows the admin link only to admins', async () => {
     await screen.findByRole('link', { name: 'Trang quản trị' }),
   ).toHaveAttribute('href', '/admin');
 });
+
+test('home links to date plans', async () => {
+  vi.mocked(refreshAccessToken).mockResolvedValue(
+    authResponse('an@example.com', 'tok-1', { role: 'user' }),
+  );
+  renderApp('/');
+
+  expect(await screen.findByRole('link', { name: 'Buổi hẹn' })).toHaveAttribute(
+    'href',
+    '/date-plans',
+  );
+});

@@ -5,13 +5,34 @@ import type { AuthResponse } from './types';
 const API_PREFIX = '/api/v1';
 const REFRESH_CONFLICT_DELAY_MS = 500;
 
-export interface ApiFetchOptions {
+interface BaseFetchOptions {
   method?: string;
-  /** Sent as a JSON body with `Content-Type: application/json`. */
-  json?: unknown;
   /** Attach the access token and refresh it on 401. Defaults to true. */
   auth?: boolean;
 }
+
+interface JsonBodyOptions extends BaseFetchOptions {
+  /** Sent as a JSON body with `Content-Type: application/json`. */
+  json?: unknown;
+  formData?: never;
+}
+
+interface FormDataBodyOptions extends BaseFetchOptions {
+  json?: never;
+  /**
+   * Sent as a `multipart/form-data` body. No `Content-Type` header is set:
+   * the browser adds it with the boundary. The same `FormData` is sent
+   * again on the retry after a 401.
+   */
+  formData?: FormData;
+}
+
+/**
+ * At most one kind of body: the type rejects `json` together with
+ * `formData`, and `apiFetch` throws a `TypeError` without sending if a
+ * caller gets past the type anyway.
+ */
+export type ApiFetchOptions = JsonBodyOptions | FormDataBodyOptions;
 
 /**
  * Calls `/api/v1{path}` and returns the parsed JSON body (`undefined` on 204).
@@ -25,6 +46,9 @@ export async function apiFetch<T>(
   path: string,
   options: ApiFetchOptions = {},
 ): Promise<T> {
+  if (options.json !== undefined && options.formData !== undefined) {
+    throw new TypeError('apiFetch takes either json or formData, not both');
+  }
   const auth = options.auth ?? true;
   const sentToken = auth ? getAccessToken() : null;
   const sentEpoch = sessionEpoch;
@@ -78,6 +102,8 @@ async function send(
   if (options.json !== undefined) {
     headers['Content-Type'] = 'application/json';
     init.body = JSON.stringify(options.json);
+  } else if (options.formData !== undefined) {
+    init.body = options.formData;
   }
   if (token !== null) headers.Authorization = `Bearer ${token}`;
   try {

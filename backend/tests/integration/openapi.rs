@@ -1,4 +1,5 @@
 use axum::http::StatusCode;
+use serde_json::json;
 use sqlx::PgPool;
 
 use crate::common::TestApp;
@@ -151,4 +152,101 @@ async fn openapi_lists_every_plan_2_path(pool: PgPool) {
             "missing {method} {path}"
         );
     }
+}
+
+/// Every plan 3 route, as mounted by `places::presentation::routes`,
+/// `date_plans::presentation::routes` and `couples::presentation::routes`
+/// and listed in `shared::openapi::ApiDoc`.
+#[sqlx::test(migrations = false)]
+async fn openapi_lists_every_plan_3_path(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    for (path, method) in [
+        ("/api/v1/places", "get"),
+        ("/api/v1/admin/places", "get"),
+        ("/api/v1/admin/places", "post"),
+        ("/api/v1/admin/places/{id}", "get"),
+        ("/api/v1/admin/places/{id}", "patch"),
+        ("/api/v1/admin/places/{id}/hide", "post"),
+        ("/api/v1/admin/places/{id}/unhide", "post"),
+        ("/api/v1/admin/places/{id}/photo", "put"),
+        ("/api/v1/admin/places/{id}/photo", "delete"),
+        ("/api/v1/areas", "get"),
+        ("/api/v1/date-plans", "get"),
+        ("/api/v1/date-plans", "post"),
+        ("/api/v1/date-plans/{id}", "get"),
+        ("/api/v1/date-plans/{id}", "patch"),
+        ("/api/v1/date-plans/{id}", "delete"),
+        ("/api/v1/date-plans/{id}/my-gift-budget", "put"),
+        ("/api/v1/date-plans/{id}/my-location", "put"),
+        ("/api/v1/date-plans/{id}/suggestions", "get"),
+        ("/api/v1/date-plans/{id}/items", "post"),
+        ("/api/v1/date-plans/{id}/picks", "post"),
+        ("/api/v1/date-plans/{id}/picks/{pick_id}/respond", "post"),
+        ("/api/v1/date-plans/{id}/picks/{pick_id}", "delete"),
+        ("/api/v1/date-plans/{id}/confirm", "post"),
+        ("/api/v1/date-plans/{id}/ws", "get"),
+        ("/api/v1/couple/partner-nickname", "put"),
+    ] {
+        assert!(
+            res.body["paths"][path][method].is_object(),
+            "missing {method} {path}"
+        );
+    }
+}
+
+#[sqlx::test(migrations = false)]
+async fn openapi_describes_the_date_plan_socket(pool: PgPool) {
+    // Plan 3 Task 9: OpenAPI cannot describe WebSocket messages, so the
+    // path documents the protocol and its close codes in words.
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    let socket = &res.body["paths"]["/api/v1/date-plans/{id}/ws"]["get"];
+    let description = socket["description"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no socket description: {}", res.text));
+    for needle in [
+        "Origin",
+        "auth",
+        "ready",
+        "changed",
+        "cancelled",
+        "4408",
+        "4401",
+        "4404",
+        "4410",
+        "1008",
+    ] {
+        assert!(
+            description.contains(needle),
+            "{needle} missing: {description}"
+        );
+    }
+    for status in ["101", "400", "403"] {
+        assert!(socket["responses"][status].is_object(), "missing {status}");
+    }
+}
+
+/// DECISIONS #47: list rows document `cancel_reason` exactly like the plan
+/// detail does (always present, nullable).
+#[sqlx::test(migrations = false)]
+async fn openapi_plan_summary_has_cancel_reason_like_the_detail(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    let schemas = &res.body["components"]["schemas"];
+    let summary = &schemas["PlanSummaryResponse"];
+    let detail = &schemas["PlanDetailResponse"];
+    let property = &summary["properties"]["cancel_reason"];
+    assert!(property.is_object(), "summary: {summary}");
+    assert_eq!(property["type"], json!(["string", "null"]), "{property}");
+    assert_eq!(
+        property["type"],
+        detail["properties"]["cancel_reason"]["type"]
+    );
+    let required = summary["required"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no required list: {summary}"));
+    assert!(
+        required.iter().any(|name| name == "cancel_reason"),
+        "summary: {summary}"
+    );
 }

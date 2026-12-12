@@ -10,7 +10,7 @@ pub mod get_partner_tags;
 pub mod list_partner_notes;
 pub mod set_partner_birthday;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 pub mod update_partner_note;
 
 pub use error::PartnerNotesError;

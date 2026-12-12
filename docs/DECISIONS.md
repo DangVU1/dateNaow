@@ -307,3 +307,163 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** accept and record (chosen); count only accounts at least 7 days old.
 - **Rationale:** the app has few users and admins are trusted. The list still never shows sentences or user ids, and the learner only finds out about a phrase they wrote themselves.
 - **Source:** owner's choice in chat on 2026-11-28, following Claude's recommendation; whole-branch review of plan 2 (Task 17).
+
+## #32 — Plan 3 branch (O4)
+
+- **Date:** 2026-12-01
+- **Decision:** plan 3 is built on `feat/plan-3-places-date-plans`, cut from `main` at `8c445de` after PR #3 (plan 2) was merged.
+- **Options considered:** wait for the PR #3 merge and branch from `main` (chosen); branch from `feat/plan-2-couples-notes-wishes` at once and rebase later.
+- **Rationale:** plan 3 changes `couples` (Tasks 8 and 10), so branching from a `main` that already has plan 2 avoids a rebase with conflicts.
+- **Source:** owner's answer in chat on 2026-12-01; approved with plan 3 on 2026-12-01.
+
+## #33 — Disliked tags lower a place's rank (O5, amends spec §7.1 step 5)
+
+- **Date:** 2026-12-01
+- **Decision:** place ranking also uses the viewer's "không thích" tags from "Về người ấy". Each place loses `PLACE_WEIGHT_DISLIKE × (matching disliked tags / disliked tags)` points (default weight 3). A place with a disliked tag ranks lower but is not removed. Details are in P34 (#37).
+- **Options considered:** ignore disliked tags, as the spec does; lower the score (chosen); remove the place.
+- **Rationale:** with the note "Người ấy dị ứng hải sản", a 4.8★ seafood place should not top the list. It is not removed because the dictionary can misread a sentence.
+- **Source:** owner's answer in chat on 2026-12-01, following Claude's recommendation.
+
+## #34 — Each partner gives the other a private nickname (O6)
+
+- **Date:** 2026-12-01
+- **Decision:** the chat bar shows a nickname that the viewer chose for their partner, for example "Gấu". It is stored in the viewer's own `couple_members` row (`partner_nickname`, 1–30 characters), is never shown to the partner, and does not carry over to a new couple. Without a nickname the app shows "Người ấy". This is a small feature outside the roadmap (plan 3, Tasks 10 and 17). P24 (#21) is unchanged.
+- **Options considered:** a `display_name` profile field the partner sees; a private nickname (chosen); the part of the partner's email before `@`; always "Người ấy".
+- **Rationale:** the nickname reveals nothing new to the partner, disappears on unlinking and fits the tone of the app.
+- **Source:** owner's answer in chat on 2026-12-01, following Claude's recommendation.
+
+## #35 — WebSocket authenticates with its first message (O7)
+
+- **Date:** 2026-12-01
+- **Decision:** after the WebSocket opens, the browser sends `{"type":"auth","token":"<access token>"}` within `WS_AUTH_TIMEOUT_SECS` (default 5 s). The server sends nothing before authentication succeeds, so spec §8 ("xác thực bằng JWT lúc mở kết nối") still holds. Close codes and the rest of the protocol are in P42 (#37).
+- **Options considered:** first message (chosen); a one-time 30-second ticket from a REST call; the token in the URL.
+- **Rationale:** the token never appears in a URL, where proxies log it, and no ticket table or extra endpoint is needed.
+- **Source:** owner's answer in chat on 2026-12-01, following Claude's recommendation.
+
+## #36 — Place photos are stored as uploaded (O8)
+
+- **Date:** 2026-12-01
+- **Decision:** place photos are stored as the admin uploaded them; the server only checks the format by its first bytes (P39). EXIF data, including GPS, is not removed. The upload page reminds the admin: "Nên dùng ảnh đã xuất lại hoặc chụp màn hình; ảnh gốc từ điện thoại có thể chứa vị trí nơi chụp."
+- **Options considered:** keep the file and remind the admin (chosen); decode and re-encode with the `image` crate to strip EXIF.
+- **Rationale:** a photo of a place is usually taken at that place, whose location is public anyway. Re-encoding would add about 7 direct crates and slow the build. Remaining risk: an admin uploads a photo taken at home.
+- **Source:** owner's answer in chat on 2026-12-01, following Claude's recommendation.
+
+## #37 — Plan 3 proposals P31–P48 approved
+
+- **Date:** 2026-12-01
+- **Decision:** the owner approved all proposals P31–P48 in `docs/superpowers/plans/2026-12-01-plan-3-places-date-plans.md` ("Đề xuất cần duyệt cùng kế hoạch") without changes. In short:
+  - **P31 — plan lifecycle and visibility:** the start time must be in the future and at most one year ahead. A plan becomes history at its start time; then every write answers 409 `plan_closed` and the WebSocket refuses it. Together mode needs an active couple (409 `not_linked`); surprise mode works without one. Both partners can see, edit and cancel a together plan; only the creator sees a surprise plan. Anyone else gets 404, never 403. Cancelling keeps the plan in history as "Đã hủy".
+  - **P32 — budgets:** the outing budget is 50,000–100,000,000 VND, required and shared. The gift budget is 0–100,000,000 VND, optional and per person, stored in `date_plan_gift_budgets` and returned only as the caller's `my_gift_budget_vnd`.
+  - **P33 — location and privacy:** the browser asks for location only when the user presses "Dùng vị trí hiện tại"; otherwise the user picks an area (plan 3, Appendix A). Coordinates are rounded to 2 decimals before storage and sent only in a request body. Each person keeps one latest location per plan. Locations are deleted when the plan is cancelled or over. No API returns the partner's coordinates, area or the midpoint; only `partner_location_set`. Place cards show the area, never a distance. Limits: 10 location updates per hour per plan and 30 suggestion calls per 10 minutes per user. The residual risk is accepted in #38.
+  - **P34 — §7.1 rules:** midpoint of the viewer and, if shared, the partner (surprise: the creator and the chosen area centre); 409 `location_required` without the viewer's location. Radius 5 km, widened to 10 km when fewer than 3 places pass all filters; hand-written haversine. Budget filter `min price × 2 ≤ outing budget`. Opening hours at the start time in Vietnam time, ranges past midnight supported, places without hours kept. If at least 3 places have rating ≥ 4.0, only those are kept. Score = weighted sum of rating, liked tags, nearness and price fit, each scaled to 0–1; default weights 4/3/2/1 from env vars; minus the disliked-tag term (#33). Ties go to the nearer place, then the name. Top 10. Tags come only from the viewer's own notes. The weights give a strong tendency, not a strict order.
+  - **P35 — chat for choosing places only:** place cards (from suggestions, catalogue search or a custom name and address), quick replies sent as codes only, and system lines that record who acted. At most 300 lines per plan and 60 additions or picks per user per 10 minutes. Cards of hidden places stay visible but greyed out and cannot be picked.
+  - **P36 — picking flow:** one pending pick per plan (409 `pick_pending`); only the partner can accept (♥, confirms the place) or decline (✕). The proposer can withdraw. A pending pick waits in the database until the partner opens the plan. Surprise plans have no chat: the creator confirms a place directly.
+  - **P37 — animations:** CSS only; the overlay fades in over 200 ms, the card pops up over 350 ms, 8 hearts fly for 1200 ms, and "Chốt kèo! 🎉" shows for 1.6 s. `prefers-reduced-motion` leaves only fades. The pop-up is an `alertdialog` with focus on ✕.
+  - **P38:** new pages `/date-plans`, `/date-plans/new`, `/date-plans/:id`, `/admin/places`, `/admin/places/new` and `/admin/places/:id`, plus a home link "Buổi hẹn".
+  - **P39 — places and photos:** admins add, edit, hide and unhide places, but never delete them. The plan lists the field rules: Saigon bounding box, `rating_x10`, five categories, up to 10 tags, opening hours per weekday. One photo per place: JPEG/PNG/WebP up to 2 MiB, detected by magic bytes, saved as `{uuid}.{ext}` under `UPLOAD_DIR`, served at `/media/places/…` with `nosniff` and a one-year cache.
+  - **P40:** new tables `places`, `place_opening_hours`, `date_plans`, `date_plan_gift_budgets`, `date_plan_locations`, `date_plan_items`, `date_plan_picks`, and the column `couple_members.partner_nickname` (#34). The partial unique index `uq_date_plan_picks_pending` enforces one pending pick. Composite foreign keys `(plan_id, item_id)` keep picks and confirmations inside their own plan.
+  - **P41 — unlinking cancels upcoming plans:** inside the unlink transaction, `cancel_upcoming_for_couple_in_tx` cancels the couple's upcoming plans, cancels pending picks and deletes locations. After commit, `UnlinkHandler` notifies the hub through the `DatePlanEvents` trait in `couples::application`. **Lock order (extends #27):** `users` → `couples`/`couple_members` → `date_plans` → `date_plan_*` rows.
+  - **P42 — WebSocket protocol:** `GET /api/v1/date-plans/{id}/ws`, `Origin` must match `APP_BASE_URL` (403 before upgrade), messages capped at 4 KiB, authentication per #35. Close codes: `4408` no auth in time, `4401` bad token, `4404` not found, not visible, past or cancelled, `4410` after `cancelled`, `1008` unexpected client message. Events carry no data (`ready`, `changed`, `cancelled`); the client reloads over REST. Gift budget, location and suggestion calls emit no event.
+  - **P43 — API rules:** `Cache-Control: no-store` on every new route except `/media`. Chat authors appear as `"me"`, `"partner"` or `null`, never as user ids. Coordinates, areas, budgets, custom place text and query strings are never logged. The privacy sweep test covers every new endpoint.
+  - **P44 — module wiring:** `date_plans` uses the existing `GetPartnerHandler` and `GetPartnerTagsHandler` (always with the viewer's id), and the `PlaceCatalog` struct of `places`. Weights come from `PLACE_WEIGHT_*` env vars (0–100). New `AttemptLimiter` actions: `date_plan_chat`, `date_plan_location`, `date_plan_suggest`.
+  - **P45 — new dependencies:** axum features `ws` and `multipart`; tower-http features `fs` and `set-header`; tokio feature `fs`; dev-dependency `tokio-tungstenite =0.29.0`; frontend dev-dependency `@playwright/test 1.65.1` with Playwright's Chromium. Versions were re-checked with `cargo info` and `npm view` on 2026-12-01 (plan 3, Task 0 Step 2).
+  - **P46 — Playwright e2e:** `frontend/e2e/`, Chromium only with the `Pixel 7` profile, run locally against the Docker dev stack with fixed e2e accounts and places. Two browser contexts act as two phones.
+  - **P47:** places are not seeded by a migration. `backend/seeds/dev_places.sql` (12 sample places) is loaded by hand for manual testing.
+  - **P48 — hourly location sweep:** approved separately in #39.
+- **Rationale:** see the "Lý do / ví dụ" column for each item in the plan. The `reviewer` subagent reviewed the plan before approval (4 blocking, 12 important, 9 minor findings), and the findings were fixed in the plan.
+- **Source:** `docs/superpowers/plans/2026-12-01-plan-3-places-date-plans.md`; owner's approval in chat on 2026-12-01 ("Duyệt tất cả").
+
+## #38 — Residual location-probing risk accepted (P33)
+
+- **Date:** 2026-12-01
+- **Decision:** suggestions are centred on the midpoint of both partners, as spec §7.1 step 1 requires. A partner who keeps changing their own location and watches which places enter or leave the list can still roughly estimate the other's area. Rounding to about 1.1 km, the rate limits in P33 and never returning coordinates, distances or the midpoint make this slow and coarse (an error of a few km), but cannot stop it. Only a person who has chosen to share their location for that plan can be probed. This is accepted for v1.
+- **Options considered:** accept the risk (chosen); suggest only around the viewer, which removes the risk but departs from spec §7.1 step 1.
+- **Rationale:** a "place between the two of you" always carries some information about both locations; the remaining leak is coarse and limited to a plan the person chose to share their location for.
+- **Source:** owner's explicit acceptance in chat on 2026-12-01, following Claude's recommendation.
+
+## #39 — Hourly background sweep of stale locations (P48)
+
+- **Date:** 2026-12-01
+- **Decision:** the backend runs its first background task: a `tokio` loop that starts at boot and repeats every hour, deleting the stored locations of plans that are over or cancelled. Errors are logged and the loop continues; it stops with the server. This is a narrow exception to spec §7.3, which says the app needs no scheduled jobs (that section is about gift prompts).
+- **Options considered:** an hourly in-process sweep (chosen); clean up only when someone opens a plan.
+- **Rationale:** spec §7.1 keeps only the latest location tied to a plan. Without the sweep, both partners' locations could stay in the database long after the date if neither opens the app again. No new tool or crate is needed.
+- **Source:** owner's approval in chat on 2026-12-01, following Claude's recommendation.
+
+## #40 — Plan 3 execution method
+
+- **Date:** 2026-12-02
+- **Decision:** plan 3 is executed subagent-driven, the same way as plans 1 and 2 (#10 and its addendum, #22). The main agent launches one implementer subagent per task, then a separate reviewer subagent, and integrates and commits itself. The whole branch gets a `code-reviewer` review at the end (plan 3, Task 19). The #10 exception to the global rule that only the main agent edits files is extended to plan 3. The owner approved in advance the "Commit" step of every plan 3 task; pushing still needs separate approval.
+- **Options considered:** subagent-driven (chosen); one session implements all tasks, with a single review at the end.
+- **Rationale:** plan 3 holds privacy-critical code (surprise plans, gift budgets, locations) and concurrency-sensitive code (simultaneous picks, unlinking during a pick, WebSocket), so a review after each task is worth the extra cost.
+- **Source:** owner's choice in chat on 2026-12-02, following Claude's recommendation.
+
+## #41 — Chat system lines are rate-limited and merged (addendum to P35, #37)
+
+- **Date:** 2026-12-03
+- **Decision:** user lines stop at 300 per plan (P35), but system lines (time or budget changed, pick declined or withdrawn, confirmed) skip that cap so an edit or an answer is never blocked. To keep them bounded: (1) every `PATCH /date-plans/{id}` that actually changes something counts as one attempt against the existing `date_plan_chat` limiter (60 per 10 minutes per user, P44); over the limit it returns 429 and changes nothing. A PATCH that changes nothing is not counted. (2) When the chat ends with a run of system lines (no user line and no confirmed line after it) that already holds a line with the same code, a new system line of that code updates that line instead of adding one: it takes the new author and time. For time and budget changes the earlier line may be by either partner, so it shows who changed it last. Pick answers (declined, withdrawn) merge only into a line by the same author, because each answers one partner's proposal and its author must not flip. The run, not only the newest line, is checked so that a PATCH changing both time and budget (two lines) is merged too. Between two lines that are not merged (user lines and confirmed lines) there are then at most 2 time/budget lines and 4 pick lines. Confirmed lines are never merged, so every "Chốt kèo!" stays; each needs an accepted proposal, which the `date_plan_chat` limiter bounds, so only both partners together, on purpose, could fill the 300 lines with them. Merged lines keep their place, so lines are ordered by `seq`, not by time (Task 7 must not expect times to rise down the chat). No new numbers are introduced. History: on 2026-12-03 merging was first same-author only; after the plan 3 Task 5 code review the owner chose merging time and budget lines across partners, over not counting system lines toward 300 or accepting the risk.
+- **Options considered:** count and merge (chosen); a hard total ceiling on system lines; leave system lines unbounded.
+- **Rationale:** without it, a partner toggling the time could grow the chat without bound and use up the 300-line room for picking places. Example: Bình changes the time five times in a row, or An and Bình take turns, and the chat shows one "... đã đổi giờ hẹn" line, not five.
+- **Source:** owner's choice in chat on 2026-12-03, following Claude's recommendation (plan 3 Task 4 review finding, carried in the Task 4 handoff).
+
+## #42 — Area centres of Thủ Đức and Nhà Bè use the populated part (amends plan 3 Appendix A)
+
+- **Date:** 2026-12-03
+- **Decision:** the "Chọn quận" centres of Thủ Đức and Nhà Bè are the centres of their populated parts: Thủ Đức 10.850, 106.770 (near Ngã tư Thủ Đức) and Nhà Bè 10.695, 106.740 (near Phú Xuân / Nguyễn Hữu Thọ). Task 4 had moved them to their OpenStreetMap bounding-box centres (10.820, 106.790 and 10.651, 106.729); those fall in sparsely settled land. The other 16 centres keep the bounding-box check of Task 4.
+- **Options considered:** populated centres (chosen); keep the bounding-box centres.
+- **Rationale:** the centre stands in for where a person in that area most likely is; for Nhà Bè the populated centre is about 5 km closer to where people live, which gives better suggestions.
+- **Source:** owner's choice in chat on 2026-12-03, following Claude's recommendation.
+
+## #43 — A late ♥ after unlinking answers 409 `plan_closed` (corrects the P41 example, #37)
+
+- **Date:** 2026-12-05
+- **Decision:** when unlinking wins the race against the partner's ♥, the ♥ answers 409 `plan_closed`, not 404 as the example column of P41 in plan 3 said. The P41 example now says so. The rule itself is unchanged; only the example was wrong.
+- **Rationale:** P31 keeps a cancelled together plan visible to both former partners as history, and every write to it answers 409 `plan_closed`; a 404 would mean the partner lost sight of the plan, which P31 does not allow. The Task 8 race test asserts exactly 409 `plan_closed`, and Task 16 (frontend) should handle that code on ♥.
+- **Source:** plan 3 Task 8 code review; owner's approval in chat on 2026-12-05 ("Yes, fix it").
+
+## #44 — Accept the duplicate crates that axum's `ws` feature pulls in (addendum to #37 P45)
+
+- **Date:** 2026-12-05
+- **Decision:** plan 3 Task 9 turns on axum's `ws` feature even though it adds 7 older duplicate crate lines next to the newer ones the project already uses: `digest` 0.10, `block-buffer` 0.10, `crypto-common` 0.1 and `cpufeatures` 0.2 (via `tungstenite` → `sha1`, for the WebSocket handshake key), and `rand` 0.9, `rand_core` 0.9 and `getrandom` 0.3 (via `tungstenite`, for frame masks). Verified on 2026-12-05 with `cargo tree -d -e normal --features axum/ws` against the tree without it. Task 9's check becomes "only these 7 extra duplicates, nothing else".
+- **Options considered:** accept the duplicates (chosen); another WebSocket crate instead of axum's built-in support (changes the approved stack §2.1 and adds a new crate); pin other crates to older versions to match (not possible: sqlx 0.9 needs the newer lines).
+- **Rationale:** axum 0.8.9 requires `tokio-tungstenite` ^0.29, so the duplicates cannot be avoided while keeping the approved stack. They cost a little build time and binary size; they cause no behaviour difference and remain covered by dependency audits.
+- **Source:** owner's choice in chat on 2026-12-05 ("Accept duplicates"), following Claude's recommendation.
+
+## #45 — WebSocket server errors, non-upgrade requests and `APP_BASE_URL` checks (addendum to #37 P42)
+
+- **Date:** 2026-12-05
+- **Decision:** three details the P42 protocol did not cover, found while building plan 3 Task 9: (1) when the server fails while checking whether the user may watch the plan (for example a database error), the socket closes with the standard code `1011`; clients treat it as a temporary failure and reconnect with growing waits, like a lost connection (Task 16). (2) A plain HTTP request to `/api/v1/date-plans/{id}/ws` that is not a WebSocket upgrade answers 400 with the error code `websocket_required`, in the project's usual JSON error format. (3) `APP_BASE_URL` must be an http(s) URL; otherwise the server refuses to start, because the `Origin` check needs its origin (scheme, host, port).
+- **Options considered:** accept all three (chosen); close with `4404` on a server error too (no new code, but the client would think the plan is gone and stop reconnecting).
+- **Rationale:** `1011` is the RFC 6455 code for an unexpected server condition and keeps "plan not available" (`4404`) distinct from "try again". Failing at startup on a bad `APP_BASE_URL` is better than every socket being refused with 403 without a clear cause.
+- **Source:** plan 3 Task 9 code review; owner's approval in chat on 2026-12-05 ("Chấp nhận cả ba"), following Claude's recommendation.
+
+## #46 — Suggestions use their own query key (amends plan 3 Task 12)
+
+- **Date:** 2026-12-06
+- **Decision:** the frontend query key for a plan's suggestions is `['date-plan-suggestions', id]`, not `['date-plan', id, 'suggestions']` as plan 3 Task 12 said. `suggestionsQueryOptions(id)` in `features/date-plans/api.ts` sets `retry: false`, `refetchOnWindowFocus: false` and a 5-minute `staleTime`. Suggestions are invalidated explicitly, only after a change that alters them: the user's own location, the time, the outing budget or `partner_area`. Plan 3 Task 12 and Task 15 now say so.
+- **Options considered:** a separate key (chosen); keep the plan's key and pass `exact: true` to every plan reload in Tasks 15 and 16.
+- **Rationale:** TanStack Query matches keys by prefix, so the old key made every reload of the plan (after each action, each WebSocket `ready`/`changed`/`cancelled`, each return to the tab) refetch the suggestions too. Each suggestions call counts against the limit of 30 per 10 minutes (P44), even a 409 `location_required`, and the default `retry: 1` doubled failures, so an active chat would soon get 429. With `exact: true` a single forgotten flag would bring the bug back silently, and unit tests with a mocked API would not catch it. The 5-minute `staleTime` is Claude's choice within the reviewer's "a few minutes".
+- **Source:** plan 3 Task 12 code review; owner's approval in chat on 2026-12-06 ("Đổi khóa ngay"), following Claude's recommendation.
+
+## #47 — The plan list returns `cancel_reason` (amends plan 3 Task 5 and Task 14)
+
+- **Date:** 2026-12-06
+- **Decision:** each row of `GET /api/v1/date-plans` gets the field `cancel_reason` (`"by_user"`, `"unlinked"` or `null`, always present), with the same value as `cancel_reason` in the plan detail. Task 14 adds it to the backend `PlanSummaryResponse` (with OpenAPI, the `.sqlx` cache and an integration test) and to the frontend `DatePlanSummaryDto`, then shows "Đã hủy vì đã hủy liên kết" on list rows. Plan 3 Task 5 and Task 14 now say so.
+- **Options considered:** add the field in Task 14 (chosen); drop the "vì đã hủy liên kết" suffix from the list and show it only on the plan page.
+- **Rationale:** Task 14 asked for the suffix on list rows, but the Task 5 list contract had no `cancel_reason`, so the plan contradicted itself (found by the plan 3 Task 12 code review). The field reveals nothing new: both partners already see a cancelled together plan and its `cancel_reason` in the detail (P31), and a surprise plan is listed only for its creator.
+- **Source:** plan 3 Task 12 code review; owner's choice in chat on 2026-12-06 ("Thêm trong Task 14"), following Claude's recommendation.
+
+## #48 — The together plan page is a vertical chat (amends #37 P38)
+
+- **Date:** 2026-12-10
+- **Decision:** on `/date-plans/:id` (together mode) the chat lines, place cards included, stack vertically in `seq` order: the user's lines on the right, the partner's on the left, system lines centred, as plan 3 Task 15 built it. Only the quick-reply row scrolls sideways. P38's words "thẻ xếp ngang cuộn được" (cards in a sideways-scrolling row) no longer apply.
+- **Options considered:** keep the vertical chat (chosen); rebuild the page as a sideways-scrolling row of cards, as P38 said.
+- **Rationale:** P38 and the Task 15 text contradicted each other (found in the plan 3 Task 15 code review). A vertical chat reads in time order like a messaging app and keeps each system line ("Người ấy muốn xem chỗ khác", "Chốt kèo!") next to the card it is about; the Task 16 pick dialog sits in the middle of the screen, so it works the same either way. Rebuilding would have redone part of Task 15 and its tests.
+- **Source:** owner's choice in chat on 2026-12-10 ("Giữ chat dọc"), following Claude's recommendation.
+
+## #49 — Date-plan WebSocket: send timeout, silent clients and token expiry (addendum to #37 P42)
+
+- **Date:** 2026-12-12
+- **Decision:** three rules the P42 protocol did not cover, added after the plan 3 whole-branch review (Task 19): (1) every message the server sends on a date-plan socket must go out within 10 s, or the server treats the connection as gone. (2) The server pings every 30 s; a client that sends nothing at all (not even a pong) for 2 pings in a row is dropped without a close frame, and the browser sees code `1006` and reconnects with the usual backoff. No new close code is introduced. (3) When the access token used for the `auth` message expires while the socket is open, the server closes with the existing code `4401`; the client refreshes the token once and reconnects (Task 16). The client also reconnects with backoff (1–30 s) when a token refresh fails, instead of waiting for the tab to come back.
+- **Options considered:** add the three rules (chosen); leave sockets open until TCP gives up and until the user leaves the page.
+- **Rationale:** a phone that changes networks can leave a half-open connection that keeps a server task and a hub receiver alive for many minutes; a timeout and a pong check free them within about a minute. Closing on token expiry means a signed-out or expired session stops receiving change notices, the same rule as REST. Example: Bình's phone goes from Wi-Fi to 4G mid-chat; the old socket is dropped within about 60 s and the page reconnects on its own.
+- **Source:** plan 3 Task 19 code review; owner's approval in chat on 2026-12-12 ("Duyệt #49, commit"), following Claude's recommendation.

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.couple_id FROM date_plans p\n           WHERE p.id = $1 AND (\n             (p.mode = 'surprise' AND p.creator_id = $2)\n             OR (p.mode = 'together' AND EXISTS (\n                 SELECT 1 FROM couple_members m\n                 WHERE m.couple_id = p.couple_id AND m.user_id = $2)))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "couple_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "couple_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "5d417278be1a09ad9a0fb5f89c8402c70aeb3c0ee4936b74b7480484e2e6e042"
+}

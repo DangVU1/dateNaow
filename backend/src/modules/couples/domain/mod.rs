@@ -13,6 +13,7 @@ pub mod repositories {
 }
 pub mod value_objects {
     pub mod invite_code;
+    pub mod partner_nickname;
 }
 
 pub use entities::couple::CoupleView;
@@ -24,3 +25,4 @@ pub use repositories::couple_repository::{
 pub use value_objects::invite_code::{
     INVITE_CODE_CHARS, InvalidInviteCode, InviteCode, InviteCodeGenerationError,
 };
+pub use value_objects::partner_nickname::{MAX_NICKNAME_CHARS, NicknameTooLong, PartnerNickname};

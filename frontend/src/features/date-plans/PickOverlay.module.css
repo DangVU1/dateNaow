@@ -1,0 +1,88 @@
+/* The partner's proposed place over a dimmed page (P37). Mobile first: the
+   card fits a 375 px screen, and scrolls inside if the screen is short. */
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgb(43 33 36 / 55%);
+  animation: dim 200ms ease-out;
+}
+
+.dialog {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: 100%;
+  max-width: 360px;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+  /* The bright border around the popped-up card. */
+  border: 3px solid var(--color-primary);
+  border-radius: var(--radius);
+  background: var(--color-bg);
+  box-shadow:
+    0 0 0 4px rgb(194 24 91 / 25%),
+    0 12px 32px rgb(43 33 36 / 30%);
+  animation: pop 350ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* Focused only when its text is tapped; the buttons show the focus. */
+.dialog:focus {
+  outline: none;
+}
+
+.title {
+  color: var(--color-primary);
+  font-size: 1.125rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+/* Always rendered (a live region): never `display: none`. */
+.error {
+  color: var(--color-danger);
+  font-size: 0.9375rem;
+}
+
+.actions {
+  display: flex;
+  gap: 8px;
+}
+
+.actions > * {
+  flex: 1 1 0;
+}
+
+@keyframes dim {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Overshoots its size a little, then settles: the "bounce". */
+@keyframes pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: only a fade, no bounce. */
+@media (prefers-reduced-motion: reduce) {
+  .dialog {
+    animation: fade-in 200ms ease-out;
+  }
+}

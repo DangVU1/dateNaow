@@ -8,9 +8,10 @@ use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
 
 use crate::modules::auth::domain::{AttemptRepoError, AttemptRepository};
+use crate::modules::couples::application::DatePlanEvents;
 use crate::modules::couples::domain::{
     CoupleRepoError, CoupleRepository, CoupleView, InviteCode, NotePromptKind, OpenInvite,
-    RedeemError,
+    PartnerNickname, RedeemError,
 };
 use crate::modules::users::domain::Email;
 use crate::shared::actor::{Actor, Role};
@@ -52,6 +53,7 @@ pub fn an_with_bo() -> CoupleView {
         partner_email: Email::parse("bo@example.com").expect("valid email"),
         linked_at: t0(),
         anniversary_on: None,
+        partner_nickname: None,
     }
 }
 
@@ -72,6 +74,10 @@ pub enum Call {
     ReplaceInvite(Uuid),
     Redeem(Uuid),
     SetAnniversary(Uuid, Option<NaiveDate>),
+    /// The cleaned nickname that reached storage.
+    SetPartnerNickname(Uuid, Option<String>),
+    /// `(user_id, couple_id)`.
+    NicknameForPartner(Uuid, Uuid),
     Unlink(Uuid),
     ListPrompts(Uuid),
     DeletePrompt(Uuid, NotePromptKind),
@@ -91,6 +97,8 @@ pub struct FakeCouples {
     prompts: Mutex<Vec<(Uuid, NotePromptKind)>>,
     /// Users whose notes, birthday and wishes `refresh_notes` deleted.
     wiped: Mutex<Vec<Uuid>>,
+    /// Date plans `unlink` reports as cancelled when the user was linked.
+    cancelled_plans: Mutex<Vec<Uuid>>,
     calls: Mutex<Vec<Call>>,
 }
 
@@ -105,6 +113,11 @@ impl FakeCouples {
         Arc::new(fake)
     }
 
+    /// Replaces the couple the fake returns (`None`: single).
+    pub fn set_couple(&self, view: Option<CoupleView>) {
+        *self.couple.lock().expect("couple mutex") = view;
+    }
+
     pub fn set_invite(&self, invite: OpenInvite) {
         *self.invite.lock().expect("invite mutex") = Some(invite);
     }
@@ -114,6 +127,11 @@ impl FakeCouples {
             .lock()
             .expect("errors mutex")
             .extend(errors);
+    }
+
+    /// The plan ids the next successful `unlink` returns.
+    pub fn set_cancelled_plans(&self, plans: Vec<Uuid>) {
+        *self.cancelled_plans.lock().expect("plans mutex") = plans;
     }
 
     pub fn add_prompt(&self, user_id: Uuid, kind: NotePromptKind) {
@@ -231,9 +249,44 @@ impl CoupleRepository for Arc<FakeCouples> {
         }))
     }
 
-    async fn unlink(&self, user_id: Uuid, _now: DateTime<Utc>) -> Result<bool, CoupleRepoError> {
+    async fn set_partner_nickname(
+        &self,
+        user_id: Uuid,
+        nickname: Option<&PartnerNickname>,
+    ) -> Result<Option<CoupleView>, CoupleRepoError> {
+        self.log(Call::SetPartnerNickname(
+            user_id,
+            nickname.map(|n| n.as_str().to_owned()),
+        ));
+        let mut couple = self.couple.lock().expect("couple mutex");
+        Ok(couple.as_mut().map(|view| {
+            view.partner_nickname = nickname.cloned();
+            view.clone()
+        }))
+    }
+
+    /// The nickname of the couple this fake holds, when `couple_id` is that
+    /// couple's id: the fake has a single active couple and no history.
+    async fn nickname_for_partner(
+        &self,
+        user_id: Uuid,
+        couple_id: Uuid,
+    ) -> Result<Option<PartnerNickname>, CoupleRepoError> {
+        self.log(Call::NicknameForPartner(user_id, couple_id));
+        Ok(self
+            .couple()
+            .filter(|view| view.couple_id == couple_id)
+            .and_then(|view| view.partner_nickname))
+    }
+
+    async fn unlink(
+        &self,
+        user_id: Uuid,
+        _now: DateTime<Utc>,
+    ) -> Result<Option<Vec<Uuid>>, CoupleRepoError> {
         self.log(Call::Unlink(user_id));
-        Ok(self.couple.lock().expect("couple mutex").take().is_some())
+        let was_linked = self.couple.lock().expect("couple mutex").take().is_some();
+        Ok(was_linked.then(|| self.cancelled_plans.lock().expect("plans mutex").clone()))
     }
 
     async fn list_prompts(&self, user_id: Uuid) -> Result<Vec<NotePromptKind>, CoupleRepoError> {
@@ -269,6 +322,38 @@ impl CoupleRepository for Arc<FakeCouples> {
     async fn partner_of(&self, user_id: Uuid) -> Result<Option<(Uuid, Uuid)>, CoupleRepoError> {
         self.log(Call::PartnerOf(user_id));
         Ok(self.couple().map(|view| (view.couple_id, view.partner_id)))
+    }
+}
+
+/// Records every `plans_cancelled` call together with the calls the
+/// couples fake had received at that moment, so a test can check that the
+/// notification came after the repository's unlink.
+pub struct RecordingDatePlanEvents {
+    couples: Arc<FakeCouples>,
+    notified: Mutex<Vec<(Vec<Uuid>, Vec<Call>)>>,
+}
+
+impl RecordingDatePlanEvents {
+    pub fn watching(couples: Arc<FakeCouples>) -> Arc<Self> {
+        Arc::new(Self {
+            couples,
+            notified: Mutex::new(Vec::new()),
+        })
+    }
+
+    /// `(plan ids, repository calls made before this notification)`.
+    pub fn notified(&self) -> Vec<(Vec<Uuid>, Vec<Call>)> {
+        self.notified.lock().expect("notified mutex").clone()
+    }
+}
+
+impl DatePlanEvents for RecordingDatePlanEvents {
+    fn plans_cancelled(&self, plan_ids: &[Uuid]) {
+        let calls = self.couples.calls();
+        self.notified
+            .lock()
+            .expect("notified mutex")
+            .push((plan_ids.to_vec(), calls));
     }
 }
 

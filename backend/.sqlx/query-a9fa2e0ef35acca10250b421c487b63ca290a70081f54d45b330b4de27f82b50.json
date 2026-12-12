@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO date_plan_gift_budgets (plan_id, user_id, amount_vnd)\n                   VALUES ($1, $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a9fa2e0ef35acca10250b421c487b63ca290a70081f54d45b330b4de27f82b50"
+}

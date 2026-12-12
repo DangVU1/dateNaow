@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE couple_members SET partner_nickname = $2\n               WHERE user_id = $1 AND left_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d305ea2df236d04a13f5bd50b7df547a7905871aae1046e868ab5b954d4e4d98"
+}

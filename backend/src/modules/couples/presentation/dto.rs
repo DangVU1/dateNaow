@@ -1,8 +1,9 @@
 //! Request and response shapes for `/api/v1/couple` and
 //! `/api/v1/note-prompts`. A linked user sees only the partner's email, the
-//! link date and the anniversary: never the partner's gender or any other
-//! module's data (P24). None of these types derive `Debug`, so an invite
-//! code cannot end up in a log by accident.
+//! link date, the anniversary and their own nickname for the partner: never
+//! the partner's gender, the nickname the partner chose, or any other
+//! module's data (P24, DECISIONS #34). None of these types derive `Debug`,
+//! so an invite code or a nickname cannot end up in a log by accident.
 
 use chrono::{DateTime, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -10,6 +11,7 @@ use utoipa::ToSchema;
 use validator::Validate;
 
 use crate::modules::couples::application::get_my_couple::MyCouple;
+use crate::modules::couples::application::set_partner_nickname::SetPartnerNicknameCommand;
 use crate::modules::couples::application::update_anniversary::UpdateAnniversaryCommand;
 use crate::modules::couples::domain::{CoupleView, NotePromptKind, OpenInvite};
 use crate::shared::actor::Actor;
@@ -49,7 +51,8 @@ fn invite_link(app_base_url: &str, code: &str) -> String {
 }
 
 /// Body of `GET /api/v1/couple` (either form), and of `POST
-/// /api/v1/couple/redeem` and `PATCH /api/v1/couple` (always `linked`).
+/// /api/v1/couple/redeem`, `PATCH /api/v1/couple` and `PUT
+/// /api/v1/couple/partner-nickname` (always `linked`).
 #[derive(Serialize, ToSchema)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum CoupleResponse {
@@ -68,6 +71,10 @@ pub enum CoupleResponse {
         /// `null` when not set.
         #[schema(value_type = Option<String>, format = Date, required = true, example = "2024-02-14")]
         anniversary_on: Option<NaiveDate>,
+        /// The caller's own private nickname for the partner, or `null`
+        /// (the app shows "Người ấy"). Never the one the partner chose.
+        #[schema(required = true, example = "Gấu")]
+        partner_nickname: Option<String>,
     },
 }
 
@@ -88,6 +95,7 @@ impl From<CoupleView> for CoupleResponse {
             partner_email: view.partner_email.as_str().to_owned(),
             linked_at: view.linked_at,
             anniversary_on: view.anniversary_on,
+            partner_nickname: view.partner_nickname.map(|n| n.into_string()),
         }
     }
 }
@@ -127,6 +135,30 @@ impl UpdateCoupleRequest {
             actor,
             anniversary_on,
         })
+    }
+}
+
+/// Body of `PUT /api/v1/couple/partner-nickname`.
+#[derive(Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct SetPartnerNicknameRequest {
+    /// Required, but may be `null` to clear it. Cleaned like a note
+    /// (spaces trimmed and collapsed); empty or blank also clears it. At most
+    /// 30 characters after cleaning.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<String>, required = true, example = "Gấu")]
+    pub nickname: Option<Option<String>>,
+}
+
+impl SetPartnerNicknameRequest {
+    /// A missing `nickname` gives 422 `{"nickname": ["required"]}`.
+    pub fn into_command(self, actor: Actor) -> Result<SetPartnerNicknameCommand, ApiError> {
+        let Some(nickname) = self.nickname else {
+            let mut fields = FieldErrors::new();
+            fields.insert("nickname".to_owned(), vec!["required".to_owned()]);
+            return Err(ApiError::Validation(fields));
+        };
+        Ok(SetPartnerNicknameCommand { actor, nickname })
     }
 }
 

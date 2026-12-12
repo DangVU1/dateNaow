@@ -2,3 +2,10 @@
 .env
 .env.*
 !.env.example
+# Uploaded place photos (UPLOAD_DIR default with `cargo run`).
+backend/uploads/
+# Playwright end-to-end output and the ids its global setup writes.
+frontend/test-results/
+frontend/playwright-report/
+frontend/blob-report/
+frontend/e2e/.state.json

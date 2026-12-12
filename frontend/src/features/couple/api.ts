@@ -37,6 +37,20 @@ export function updateAnniversary(
   });
 }
 
+/**
+ * `PUT /couple/partner-nickname`: the caller's own private name for the
+ * partner (DECISIONS #34), never shown to the partner. The server trims and
+ * collapses spaces; `null` (or a blank) clears it. 404 when not in a couple.
+ */
+export function setPartnerNickname(
+  nickname: string | null,
+): Promise<LinkedCoupleDto> {
+  return apiFetch<LinkedCoupleDto>('/couple/partner-nickname', {
+    method: 'PUT',
+    json: { nickname },
+  });
+}
+
 /** `DELETE /couple`. */
 export function unlink(): Promise<void> {
   return apiFetch<void>('/couple', { method: 'DELETE' });

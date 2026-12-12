@@ -12,14 +12,27 @@ use crate::modules::auth::presentation::dto::{
 use crate::modules::auth::presentation::handlers as auth;
 use crate::modules::couples::presentation::dto::{
     AnswerNotePromptRequest, CoupleResponse, InviteResponse, NotePromptKindResponse,
-    NotePromptsResponse, RedeemRequest, UpdateCoupleRequest,
+    NotePromptsResponse, RedeemRequest, SetPartnerNicknameRequest, UpdateCoupleRequest,
 };
 use crate::modules::couples::presentation::handlers as couples;
+use crate::modules::date_plans::presentation::dto::{
+    AddItemRequest, ChatItemResponse, ChatPlaceResponse, ConfirmPlaceRequest, CreatePlanRequest,
+    CustomPlaceResponse, GiftBudgetRequest, GiftBudgetResponse, LocationRequest,
+    PendingPickResponse, PlanDetailResponse, PlanListResponse, PlanSummaryResponse,
+    ProposePickRequest, RespondPickRequest, SuggestionsResponse, UpdatePlanRequest,
+};
+use crate::modules::date_plans::presentation::handlers as date_plans;
+use crate::modules::date_plans::presentation::ws as date_plan_ws;
 use crate::modules::partner_notes::presentation::dto::{
     PartnerBirthdayResponse, PartnerNoteRequest, PartnerNoteResponse, PartnerNotesResponse,
     SetPartnerBirthdayRequest,
 };
 use crate::modules::partner_notes::presentation::handlers as partner_notes;
+use crate::modules::places::presentation::dto::{
+    AdminPlaceListResponse, AdminPlaceResponse, OpeningHoursEntry, PlaceCardListResponse,
+    PlaceCardResponse, PlaceCategorySchema, PlacePhotoUpload, PlaceRequest,
+};
+use crate::modules::places::presentation::handlers as places;
 use crate::modules::text_analysis::presentation::dto::{
     KeywordKindSchema, KeywordListResponse, KeywordRequest, KeywordResponse,
     UnrecognizedKeywordListResponse, UnrecognizedKeywordResponse,
@@ -59,6 +72,7 @@ use crate::shared::health;
         couples::create_invite,
         couples::redeem_invite,
         couples::update_couple,
+        couples::set_partner_nickname,
         couples::unlink,
         couples::list_note_prompts,
         couples::answer_note_prompt,
@@ -67,7 +81,31 @@ use crate::shared::health;
         admin_keywords::update_keyword,
         admin_keywords::delete_keyword,
         admin_keywords::list_unrecognized_keywords,
-        admin_keywords::dismiss_unrecognized_keyword
+        admin_keywords::dismiss_unrecognized_keyword,
+        places::search_places,
+        places::list_places,
+        places::create_place,
+        places::get_place,
+        places::update_place,
+        places::hide_place,
+        places::unhide_place,
+        places::set_place_photo,
+        places::remove_place_photo,
+        date_plans::create_plan,
+        date_plans::list_plans,
+        date_plans::get_plan,
+        date_plans::update_plan,
+        date_plans::cancel_plan,
+        date_plans::set_gift_budget,
+        date_plans::set_location,
+        date_plans::get_suggestions,
+        date_plans::add_item,
+        date_plans::propose_pick,
+        date_plans::respond_pick,
+        date_plans::withdraw_pick,
+        date_plans::confirm_place,
+        date_plans::list_areas,
+        date_plan_ws::plan_socket
     ),
     components(schemas(
         ErrorResponse,
@@ -91,6 +129,7 @@ use crate::shared::health;
         InviteResponse,
         RedeemRequest,
         UpdateCoupleRequest,
+        SetPartnerNicknameRequest,
         NotePromptsResponse,
         NotePromptKindResponse,
         AnswerNotePromptRequest,
@@ -99,7 +138,32 @@ use crate::shared::health;
         KeywordResponse,
         KeywordRequest,
         UnrecognizedKeywordListResponse,
-        UnrecognizedKeywordResponse
+        UnrecognizedKeywordResponse,
+        PlaceCategorySchema,
+        PlaceCardListResponse,
+        PlaceCardResponse,
+        AdminPlaceListResponse,
+        AdminPlaceResponse,
+        PlaceRequest,
+        PlacePhotoUpload,
+        OpeningHoursEntry,
+        CreatePlanRequest,
+        UpdatePlanRequest,
+        GiftBudgetRequest,
+        GiftBudgetResponse,
+        LocationRequest,
+        PlanDetailResponse,
+        ChatItemResponse,
+        ChatPlaceResponse,
+        CustomPlaceResponse,
+        PendingPickResponse,
+        PlanSummaryResponse,
+        PlanListResponse,
+        SuggestionsResponse,
+        AddItemRequest,
+        ProposePickRequest,
+        RespondPickRequest,
+        ConfirmPlaceRequest
     )),
     modifiers(&BearerAuth)
 )]

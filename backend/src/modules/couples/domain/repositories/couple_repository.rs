@@ -4,7 +4,9 @@ use std::future::Future;
 use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
 
-use crate::modules::couples::domain::{CoupleView, InviteCode, NotePromptKind, OpenInvite};
+use crate::modules::couples::domain::{
+    CoupleView, InviteCode, NotePromptKind, OpenInvite, PartnerNickname,
+};
 
 /// Boxed storage failure. Only its `Display` chain is ever printed.
 pub type StorageError = Box<dyn std::error::Error + Send + Sync>;
@@ -144,14 +146,36 @@ pub trait CoupleRepository: Send + Sync + 'static {
         anniversary_on: Option<NaiveDate>,
     ) -> impl Future<Output = Result<Option<CoupleView>, CoupleRepoError>> + Send;
 
-    /// Ends the user's active couple for both members, gives both a
-    /// "refresh" prompt and drops their "update" prompt (P25). `false` when
-    /// the user is not linked.
+    /// Sets or clears (`None`) the user's own nickname for the partner, in
+    /// the user's own row of the active couple only (DECISIONS #34). `None`
+    /// when the user is not linked; otherwise the couple as the user sees it
+    /// afterwards.
+    fn set_partner_nickname(
+        &self,
+        user_id: Uuid,
+        nickname: Option<&PartnerNickname>,
+    ) -> impl Future<Output = Result<Option<CoupleView>, CoupleRepoError>> + Send;
+
+    /// The user's own nickname for the partner in `couple_id`, only while the
+    /// user is still an active member of that couple. `None` when there is
+    /// none, when the user left that couple or was never in it.
+    fn nickname_for_partner(
+        &self,
+        user_id: Uuid,
+        couple_id: Uuid,
+    ) -> impl Future<Output = Result<Option<PartnerNickname>, CoupleRepoError>> + Send;
+
+    /// Ends the user's active couple for both members (clearing both
+    /// members' partner nicknames, DECISIONS #34), gives both a
+    /// "refresh" prompt, drops their "update" prompt (P25) and, in the same
+    /// transaction, cancels the couple's upcoming date plans (P41). `None`
+    /// when the user is not linked; otherwise the ids of the cancelled
+    /// plans, possibly none.
     fn unlink(
         &self,
         user_id: Uuid,
         now: DateTime<Utc>,
-    ) -> impl Future<Output = Result<bool, CoupleRepoError>> + Send;
+    ) -> impl Future<Output = Result<Option<Vec<Uuid>>, CoupleRepoError>> + Send;
 
     /// The user's pending prompts, `Refresh` first.
     fn list_prompts(
