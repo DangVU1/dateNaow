@@ -2,7 +2,7 @@
 
 *Ngày: 2026-11-25 · Spec: `docs/superpowers/specs/2026-11-23-datenaow-design.md` (đã duyệt) · Quyết định chia kế hoạch: `docs/DECISIONS.md` #5*
 
-Bản đầu tiên được làm qua **bốn kế hoạch nối tiếp nhau**. Mỗi kế hoạch khi xong là một phần chạy được, có test, và dùng được trên điện thoại. Kế hoạch 1, 2 và 3 đã được viết chi tiết (kế hoạch 1 và 2 đã vào `main`; kế hoạch 3 đã làm xong trên nhánh `feat/plan-3-places-date-plans`). Mỗi kế hoạch sau sẽ được viết chi tiết ngay trước khi làm, dựa trên code thật của các kế hoạch trước, rồi review và trình chủ dự án duyệt giống kế hoạch 1.
+Bản đầu tiên được làm qua **bốn kế hoạch nối tiếp nhau**. Mỗi kế hoạch khi xong là một phần chạy được, có test, và dùng được trên điện thoại. Cả bốn kế hoạch đã được viết chi tiết. Kế hoạch 1, 2 và 3 đã vào `main` (kế hoạch 3 qua PR #4, `0fd7498`); kế hoạch 4 làm trên nhánh `feat/plan-4-gifts-occasions-cat`. Mỗi kế hoạch sau sẽ được viết chi tiết ngay trước khi làm, dựa trên code thật của các kế hoạch trước, rồi review và trình chủ dự án duyệt giống kế hoạch 1.
 
 Ví dụ dễ hình dung: xây nhà thì đổ móng và làm cửa ra vào trước (kế hoạch 1), xong mới vẽ chi tiết từng phòng. Lúc đó đã biết móng nằm đâu, nên bản vẽ phòng không bị lệch.
 
@@ -87,6 +87,8 @@ Thứ tự này bắt buộc. Kế hoạch 3 cần cặp đôi và thẻ sở th
   - Gợi ý địa điểm đúng các bước lọc và xếp hạng của §7.1, có test unit cho từng bước.
 
 ## Kế hoạch 4: Quà, dịp tặng, chú mèo
+
+**File:** `2026-12-12-plan-4-gifts-occasions-cat.md` (đã viết chi tiết, đã duyệt: `docs/DECISIONS.md` #50–#57)
 
 - **Mục tiêu:**
   - Kho ý tưởng quà do quản trị viên nhập.

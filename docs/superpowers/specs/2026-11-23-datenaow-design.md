@@ -263,6 +263,7 @@ Chỉ người dùng có vai trò `admin` mới vào được. Trang quản tr�
   - **Đã chuẩn bị:** mèo hỏi "Còn 3 ngày nữa, bạn đã sẵn sàng cho buổi date chưa?".
   - **Chưa chuẩn bị** và chưa bấm "Không": mèo nhắc lần cuối "Chỉ còn 3 ngày nữa thôi, bạn chưa chuẩn bị gì nè!".
 - Sinh nhật và ngày kỷ niệm cũng được nhắc theo đúng cách này.
+  - *Sửa đổi 2026-12-13 (`docs/DECISIONS.md` #57 P50):* nhắc sớm hiện một lần trong các ngày T-7 đến T-4, nhắc muộn một lần trong các ngày T-3 đến T-1 (không nhắc vào chính ngày đó); câu nói dùng số ngày thật còn lại. Nếu buổi hẹn rơi đúng ngày của dịp, gợi ý quà cho dịp đó đi theo buổi hẹn (#57 P49).
 - **Gợi ý quà ngẫu nhiên sau khi đã có ngày đi date.**
   - Khi một buổi hẹn đã có ngày, mèo **xuất hiện ngẫu nhiên** trong lúc người dùng dùng app để gợi ý quà cho buổi hẹn đó.
   - Mèo **ngừng hẳn** khi người dùng đã chọn được quà, hoặc đã báo không chuẩn bị quà.
@@ -274,6 +275,7 @@ Chỉ người dùng có vai trò `admin` mới vào được. Trang quản tr�
   - **Tần suất:** mỗi buổi hẹn mèo gợi ý **tối đa 3 lần**, chia đều theo thời gian còn lại từ lúc buổi hẹn có ngày cho đến hết ngày diễn ra.
     - Cách chia: khoảng thời gian đó được chia thành 3 đoạn bằng nhau. Mỗi đoạn có một thời điểm ngẫu nhiên; mèo hiện ở lần mở app đầu tiên sau thời điểm đó, nếu vẫn còn trong đoạn. Ví dụ: tạo hẹn sáng thứ 2 cho tối thứ 7 thì có 3 đoạn khoảng 2 ngày, mèo hiện một lần trong mỗi đoạn. Người dùng không mở app trong một đoạn thì đoạn đó bỏ qua, không dồn sang đoạn sau.
     - Không quá một lần mỗi ngày. Vì vậy buổi hẹn còn dưới 3 ngày sẽ được gợi ý ít hơn 3 lần.
+    - *Sửa đổi 2026-12-13 (`docs/DECISIONS.md` #55):* khoảng thời gian được chia tính từ lúc tạo buổi hẹn tới **giờ hẹn**, không tới hết ngày diễn ra, vì từ giờ hẹn buổi hẹn đã thành lịch sử.
   - Nếu buổi hẹn chưa có ngân sách quà thì lần đầu mèo hỏi ngân sách.
 - **Tự hỏi gợi ý quà.**
   - Người dùng bấm vào mèo hoặc nút "Gợi ý quà" bất cứ lúc nào.
@@ -285,10 +287,12 @@ Chỉ người dùng có vai trò `admin` mới vào được. Trang quản tr�
   - 19/11 chỉ gợi ý cho tài khoản **Nữ**.
   - Tài khoản chưa chọn giới tính, hoặc chọn Khác hay Không muốn nói, vẫn được mèo hỏi vào cả ba ngày này để không bị bỏ sót.
   - Các dịp còn lại (14/2, 14/3, Giáng sinh, Thất tịch, sinh nhật, kỷ niệm, buổi hẹn) gợi ý cho cả hai người.
+  - *Sửa đổi 2026-12-12 (`docs/DECISIONS.md` #52, #53):* luật giới tính áp cho lời nhắc; khi người dùng tự hỏi gợi ý thì danh sách dịp hiện mọi ngày lễ. Ngày lễ chỉ được nhắc cho người đang liên kết, hoặc người đã có ghi chú "Về người ấy" hay ngày sinh người ấy.
 - Thất tịch dùng **bảng ngày dương lịch nhập sẵn** cho từng năm, ví dụ 2026 đến 2035, thay vì tự viết thuật toán đổi lịch âm.
 - Mèo xuất hiện khi người tặng **mở app** trong khoảng thời gian trước dịp. Không có thông báo đẩy và không có email nhắc.
 - Ngân sách quà nhập trong khung nói của mèo được lưu cho đúng dịp đó.
 - Không cần tác vụ chạy nền theo lịch. Hệ thống tính dịp sắp tới ngay khi người dùng mở app. Như vậy không phải làm thêm phần lập lịch.
+  - *Sửa đổi 2026-12-13 (`docs/DECISIONS.md` #56):* lời nhắc vẫn không dùng tác vụ nền; chỉ có một vòng dọn mỗi giờ xóa trạng thái của các dịp đã qua hơn 30 ngày.
 
 ### 7.4 Chọn quà
 **Đầu vào:**
@@ -312,6 +316,7 @@ Chỉ người dùng có vai trò `admin` mới vào được. Trang quản tr�
 
 3. **Chọn món có điểm cao nhất.** Nếu bằng điểm, chọn món có giá gần ngân sách hơn.
 4. **Dự phòng:** nếu chưa liên kết, hoặc không mong muốn nào qua được bước 1, thì chấm điểm trên **kho ý tưởng quà** theo cùng cách, chỉ bỏ tiêu chí "rất muốn".
+   - *Sửa đổi 2026-12-13 (`docs/DECISIONS.md` #57 P54):* mong muốn không có giá và không suy ra được giá từ kho bị loại; mong muốn trùng thẻ "không thích" bị loại trước khi xét dự phòng; "đã gợi ý ở dịp trước" là món cùng tên loại quà đã được chốt ở dịp khác, cùng người tặng và cùng cặp; "Gợi ý khác" đi tiếp sang kho ý tưởng khi hết mong muốn; trọng số đọc từ biến môi trường `GIFT_WEIGHT_*`.
 5. **Câu thoại:** ghép từ mẫu câu có sẵn với lý do chính khiến món đó được nhiều điểm. Ví dụ: "Người ấy từng nói thích {thẻ}. {Món} tầm {giá} là vừa đẹp!"
 
 **Giữ bất ngờ:**
