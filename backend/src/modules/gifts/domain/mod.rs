@@ -1,7 +1,10 @@
 //! Gifts domain: holidays and occasion keys (P49), the occasion calendar
-//! (spec §7.3, O11, O12), and when the cat reminds or suggests (P50, P51).
-//! No dependency on Axum, SQLx, tokio, HTTP or a clock (CLAUDE.md §3.1):
+//! (spec §7.3, O11, O12), when the cat reminds or suggests (P50, P51), gift
+//! ideas (P56) and gift selection (spec §7.4, P54, P55). No dependency on
+//! Axum, SQLx, tokio, HTTP or a clock (CLAUDE.md §3.1):
 //! every service takes `today`/`now` as a parameter.
+
+use std::collections::BTreeMap;
 
 /// An enum stored or sent as a fixed snake_case code: `as_str`, `ALL`,
 /// `Display` and `FromStr` (unknown code: `$err`).
@@ -56,21 +59,39 @@ macro_rules! code_enum {
     };
 }
 
+pub mod entities {
+    pub mod gift_idea;
+}
 pub mod enums {
     pub mod holiday;
     pub mod occasion_kind;
+    pub mod reason_kind;
 }
 pub mod services {
     pub mod calendar;
     pub mod cat_timing;
     pub mod qixi;
+    pub mod selection;
 }
 pub mod value_objects {
+    pub mod gift_idea_fields;
+    pub mod gift_key;
     pub mod occasion_key;
 }
 
+/// Field name to error codes. Same shape as `shared::error::FieldErrors`,
+/// defined here so the domain does not depend on the HTTP layer.
+pub type FieldErrors = BTreeMap<String, Vec<String>>;
+
+pub use entities::gift_idea::GiftIdea;
 pub use enums::holiday::{Holiday, ParseHolidayError};
-pub use enums::occasion_kind::OccasionKind;
+pub use enums::occasion_kind::{OccasionKind, OccasionTag, ParseOccasionTagError};
+pub use enums::reason_kind::{ParseReasonKindError, ReasonKind};
 pub use services::calendar::{CalendarInput, CalendarOccasion};
 pub use services::cat_timing::{AppearanceState, Reminder, ReminderStage, ReminderState, Window};
+pub use services::selection::{
+    GiftWeights, MAX_SHOWN, Reason, Scored, SelectionInput, WishCandidate,
+};
+pub use value_objects::gift_idea_fields::{GiftIdeaFields, GiftIdeaInput};
+pub use value_objects::gift_key::GiftKey;
 pub use value_objects::occasion_key::{InvalidKey, OccasionKey};

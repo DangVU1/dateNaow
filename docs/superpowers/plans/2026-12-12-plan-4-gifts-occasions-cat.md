@@ -321,7 +321,7 @@ fn changed_start_time_recomputes_windows_but_keeps_count()
 
   `from_wish` không bao giờ ra khỏi tầng application (P59). Thứ tự trong `rank`: dựng ứng viên mong muốn (bỏ món không có giá) → bước 1 → bỏ trùng "không thích" → tính điểm → xếp (điểm giảm, |ngân sách − giá| tăng, tên, khóa); dựng ứng viên ý tưởng theo cùng cách (không có "rất muốn") rồi nối vào sau. Hai ứng viên mong muốn cùng khóa món (hai câu cùng nói "son") chỉ giữ cái điểm cao hơn.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-13: đủ mọi tên test dưới đây, thêm test cho `GiftKey`, `ReasonKind`, `OccasionTag`/`OccasionKind::tag()`, 10 test kiểm tra trường ý tưởng, `next_skips_ideas_that_share_a_shown_type_key` và mốc 80 % với ngân sách lẻ 333 333; số tính tay ghi trong chú thích.)
 
 ```rust
 // gift_idea_fields.rs
@@ -352,10 +352,10 @@ fn zero_budget_returns_nothing()
 fn duplicate_gift_keys_from_two_wishes_keep_the_best()
 ```
 
-- [ ] **Step 2:** `cargo test gifts`: FAIL.
-- [ ] **Step 3:** Viết code (so số bằng `i32`/`i64`, không có số thực).
-- [ ] **Step 4:** `cargo test gifts`, fmt, clippy: PASS.
-- [ ] **Step 5: Commit:** `feat(gifts): add rule-based gift selection`
+- [x] **Step 2:** (Xong: hàm viết tạm bằng `unimplemented!()`, `cargo test --lib gifts` 54 đạt, 33 FAIL.) `cargo test gifts`: FAIL.
+- [x] **Step 3:** (Xong. Thêm ngoài giao diện: `WishCandidate::from_analysis` (thẻ = thẻ món ∪ thẻ ngữ cảnh), `MAX_SHOWN = 10`, `GiftWeights::default()`. Cách hiểu đã chốt: `min_above_max` ở `price_max_vnd`; mọi lỗi `Phrase` của thẻ → `invalid_tag`; `gift_type` có ký tự điều khiển → `invalid`; lý do chính chỉ xét tiêu chí được cộng điểm (−3 không đổi lý do); chỉ bỏ trùng khóa giữa các mong muốn, ý tưởng cùng loại bị `next` bỏ qua theo khóa; tên so theo byte; `GiftKey` so không phân biệt hoa thường sau NFC, `as_stored` giữ chữ hoa nên Task 5 phải so khóa bằng `GiftKey`, không bằng chuỗi; giá trung bình cộng bằng `i128` rồi về `i64`.) Viết code (so số bằng `i32`/`i64`, không có số thực).
+- [x] **Step 4:** (Xong: toàn bộ `cargo test` 637 unit + 411 tích hợp đạt; `fmt --check`, `clippy -D warnings`, `sqlx prepare --check` exit 0. Review `code-reviewer`: 0 lỗi chặn; đã thêm test ý tưởng cùng loại bị bỏ qua sau khi mong muốn đã hiện, test mốc 80 % ngân sách lẻ, ghi chú "không log" trên `WishCandidate`/`SelectionInput`/`Scored`, `as_stored` luôn NFC. Để lại có chủ ý: `too_many_tags` đếm thẻ trước khi bỏ trùng (như từ điển); `visible_of_type` duyệt lại kho cho mỗi mong muốn, chấp nhận với vài trăm ý tưởng.) `cargo test gifts`, fmt, clippy: PASS.
+- [x] **Step 5: Commit:** `feat(gifts): add rule-based gift selection`
 
 ---
 
