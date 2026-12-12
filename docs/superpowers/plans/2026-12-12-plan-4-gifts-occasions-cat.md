@@ -238,7 +238,7 @@ Mỗi module theo CLAUDE.md §4.1: mỗi use case một thư mục `{mod.rs, com
 
   `next_window` là "đoạn sớm nhất còn được dùng", không phải số lần đã hiện: hiện ở đoạn i thì đặt `next_window = i + 1`, nên đoạn bị bỏ lỡ không dồn sang sau (spec §7.3) và tổng số lần không bao giờ quá 3.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-13: đủ mọi tên test dưới đây, thêm 16 test biên: ngày VN khác ngày UTC, khóa sai ngày lễ, UUID viết hoa, khóa quá 60 ký tự, đoạn rỗng, SHA-256 tính tay bằng Python; tổng 45 test.)
 
 ```rust
 // occasion_key.rs
@@ -276,10 +276,10 @@ fn at_most_three_and_none_after_answer_or_start_time()
 fn changed_start_time_recomputes_windows_but_keeps_count()
 ```
 
-- [ ] **Step 2:** Chạy `cargo test gifts`. Kết quả mong đợi: FAIL (chưa có module).
-- [ ] **Step 3:** Tra lại năm 2033 (Phụ lục A) trên trang âm lịch Hồ Ngọc Đức; khác bảng thì dừng lại báo chủ dự án. Viết code. Không dùng `unwrap` trong code chạy thật; phép cộng ngày dùng `checked_*`.
-- [ ] **Step 4:** Chạy `cargo test gifts`, fmt, clippy. Kết quả mong đợi: PASS.
-- [ ] **Step 5: Commit:** `feat(gifts): add occasion calendar and cat timing rules`
+- [x] **Step 2:** (Xong: `cargo test --lib gifts` FAIL, 221 lỗi biên dịch vì chưa có code.) Chạy `cargo test gifts`. Kết quả mong đợi: FAIL (chưa có module).
+- [x] **Step 3:** (Xong: trang của Hồ Ngọc Đức trả 404, nên chạy lại thuật toán âm lịch đã công bố của ông (UTC+7): Thất tịch 2033 = 01/08/2033, mùng 1 tháng 7 = 26/07, nhuận tháng 11; cả 10 năm 2026-2035 khớp Phụ lục A; HKO `T2033e.txt` và xemlicham.com cũng cho 01/08. Bảng giữ nguyên. Sai khác có chủ ý: `yearly_on` trả `Option<NaiveDate>` (không được panic); `OccasionKey::holiday(h, năm)` trả `Option`, nên khóa ngày lễ luôn đúng ngày; `code_enum!` chép từ `date_plans` (dời sang `shared` để sau); `CalendarInput` không có `Debug`, còn `OccasionKey`, `OccasionKind`, `CalendarOccasion` viết `Debug` tay. Để lại cho Task 6: ngày 25/12 `upcoming` đã chuyển sang Giáng sinh năm sau, nên buổi hẹn tối 25/12 phải tự đối chiếu Giáng sinh năm nay; `parse` nhận mọi ngày hợp lệ cho `casual`/`birthday`/`anniversary`, nên Task 6 phải kiểm `casual` = hôm nay và khóa lịch nằm trong `upcoming(…, 365, false)`.) Tra lại năm 2033 (Phụ lục A) trên trang âm lịch Hồ Ngọc Đức; khác bảng thì dừng lại báo chủ dự án. Viết code. Không dùng `unwrap` trong code chạy thật; phép cộng ngày dùng `checked_*`.
+- [x] **Step 4:** (Xong: 45 test gifts đạt; toàn bộ `cargo test` 595 unit + 411 tích hợp đạt; `fmt --check`, `clippy -D warnings`, `sqlx prepare --check` exit 0. Review `code-reviewer`: 0 lỗi chặn; đã sửa `Debug` của `OccasionKind`, test "tối đa 3 lần" chặt thành `[0, 1, 2]`, doc luật giới tính, ghi chú không log `Reminder` cạnh dịp.) Chạy `cargo test gifts`, fmt, clippy. Kết quả mong đợi: PASS.
+- [x] **Step 5: Commit:** `feat(gifts): add occasion calendar and cat timing rules`
 
 ---
 

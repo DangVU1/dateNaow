@@ -3,18 +3,37 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use anyhow::Context;
+use chrono::Datelike;
 use datenaow::config::Config;
 use datenaow::infrastructure::email::SmtpEmailSender;
 use datenaow::infrastructure::{db, telemetry};
 use datenaow::modules::date_plans::infrastructure::{
     LOCATION_SWEEP_PERIOD, PgDatePlanRepository, run_location_sweep,
 };
+use datenaow::modules::gifts::domain::services::qixi;
 use datenaow::shared::clock::{Clock, SystemClock};
+use datenaow::shared::time::vn_today;
 use datenaow::{AppState, build_router};
 use tokio::sync::watch;
 
 /// How long shutdown waits for a running location sweep to finish.
 const SWEEP_STOP_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Warns when the Qixi table (plan 4 Appendix A) has no date for next year
+/// in Vietnam time. Checked at start-up, not in a test, so no test turns red
+/// on some future day.
+fn warn_if_qixi_table_ends(clock: &dyn Clock) {
+    let Some(next_year) = vn_today(clock.now()).year().checked_add(1) else {
+        return;
+    };
+    if qixi::date(next_year).is_none() {
+        tracing::warn!(
+            next_year,
+            last_year = qixi::LAST_YEAR,
+            "Qixi (That tich) table does not cover next year; extend gifts::domain::services::qixi (plan 4 Appendix A)"
+        );
+    }
+}
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
@@ -39,6 +58,7 @@ async fn main() -> anyhow::Result<()> {
 
     let bind_addr = config.bind_addr;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    warn_if_qixi_table_ends(clock.as_ref());
     let sweep_repo = PgDatePlanRepository::new(db.clone());
     let state = AppState::new(config, db, clock.clone(), Arc::new(mailer))
         .context("failed to build application state")?;
