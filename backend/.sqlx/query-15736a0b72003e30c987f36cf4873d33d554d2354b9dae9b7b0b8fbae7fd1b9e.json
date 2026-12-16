@@ -1,0 +1,113 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.id, p.creator_id, p.mode, p.couple_id, p.starts_at, p.created_at, p.status,\n                      b.amount_vnd AS \"my_gift_budget_vnd?\"\n               FROM date_plans p\n               LEFT JOIN date_plan_gift_budgets b ON b.plan_id = p.id AND b.user_id = $1\n               WHERE ((p.mode = 'surprise' AND p.creator_id = $1)\n                      OR (p.mode = 'together' AND p.couple_id IN (\n                          SELECT m.couple_id FROM couple_members m WHERE m.user_id = $1)))\n                 AND p.status = 'active' AND p.starts_at > $2\n               ORDER BY p.starts_at, p.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "creator_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "creator_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "couple_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "couple_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "starts_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "starts_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "status",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "date_plans",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "my_gift_budget_vnd?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "date_plan_gift_budgets",
+            "name": "amount_vnd"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "15736a0b72003e30c987f36cf4873d33d554d2354b9dae9b7b0b8fbae7fd1b9e"
+}

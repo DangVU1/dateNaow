@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use datenaow::modules::users::domain::{Email, UserRepository};
 use datenaow::modules::users::infrastructure::PgUserRepository;
-use datenaow::modules::wishes::application::get_analyzed_wishes::GetAnalyzedWishesQuery;
+use datenaow::modules::wishes::application::get_wishes_for_giver::GetWishesForGiverQuery;
 use datenaow::shared::actor::Role;
 
 use crate::common::{TestApp, TestResponse};
@@ -265,14 +265,17 @@ async fn admin_creates_keyword_and_next_analysis_uses_it(pool: PgPool) {
     let app = TestApp::new(pool.clone());
     let boss = admin(&app, &pool, "boss@example.com").await;
     let an = user(&app, "an@example.com").await;
+    // Wishes are read for gift selection only through An's linked giver.
+    let binh = user(&app, "binh@example.com").await;
+    app.link(&an.token, &binh.token).await;
     add_wish(&app, &an.token, "muốn nến sáp ong").await;
 
     let gift_names = || async {
         let analyzed = app
             .state
             .wishes
-            .get_analyzed
-            .execute(GetAnalyzedWishesQuery { owner_id: an.id })
+            .for_giver
+            .execute(GetWishesForGiverQuery { giver_id: binh.id })
             .await
             .expect("analyse");
         // A wish without a known gift is left out of the result.

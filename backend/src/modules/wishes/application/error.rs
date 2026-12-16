@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use crate::modules::couples::domain::CoupleRepoError;
 use crate::modules::text_analysis::application::TextAnalysisError;
 use crate::modules::wishes::domain::WishRepoError;
 use crate::shared::error::{ApiError, FieldErrors, display_chain};
@@ -44,6 +45,14 @@ impl From<WishRepoError> for WishesError {
     }
 }
 
+impl From<CoupleRepoError> for WishesError {
+    /// Only `partner_of` is called from this module, which fails only on
+    /// storage: any couples error is internal here.
+    fn from(error: CoupleRepoError) -> Self {
+        Self::Internal(Box::new(error))
+    }
+}
+
 impl From<TextAnalysisError> for WishesError {
     fn from(error: TextAnalysisError) -> Self {
         Self::Internal(Box::new(error))
@@ -79,6 +88,11 @@ mod tests {
             (WishesError::LimitReached, 409, "limit_reached"),
             (
                 WishesError::from(WishRepoError::Database("boom".into())),
+                500,
+                "internal_error",
+            ),
+            (
+                WishesError::from(CoupleRepoError::Database("boom".into())),
                 500,
                 "internal_error",
             ),

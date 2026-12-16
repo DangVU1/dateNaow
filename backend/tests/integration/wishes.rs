@@ -12,7 +12,7 @@ use datenaow::modules::text_analysis::domain::{KeywordKind, KeywordRepository, N
 use datenaow::modules::text_analysis::infrastructure::PgKeywordRepository;
 use datenaow::modules::users::domain::{Email, UserRepository};
 use datenaow::modules::users::infrastructure::PgUserRepository;
-use datenaow::modules::wishes::application::get_analyzed_wishes::GetAnalyzedWishesQuery;
+use datenaow::modules::wishes::application::get_wishes_for_giver::GetWishesForGiverQuery;
 use datenaow::modules::wishes::infrastructure::delete_all_for_owner_in_tx;
 use datenaow::shared::actor::Role;
 
@@ -277,7 +277,9 @@ async fn analyzed_wishes_use_current_dictionary_after_admin_edit(pool: PgPool) {
     let app = TestApp::new(pool.clone());
     let an = token_for(&app, "an@example.com").await;
     let chi = token_for(&app, "chi@example.com").await;
-    let an_id = user_id(&app, &an).await;
+    // Wishes are read for gift selection only through the linked giver.
+    app.link(&an, &chi).await;
+    let chi_id = user_id(&app, &chi).await;
 
     let candle = create_wish(&app, &an, SPEC_EXAMPLE).await;
     let beeswax = create_wish(&app, &an, "muốn nến sáp ong").await;
@@ -285,14 +287,14 @@ async fn analyzed_wishes_use_current_dictionary_after_admin_edit(pool: PgPool) {
     for res in [&candle, &beeswax, &trip] {
         assert_eq!(res.status, StatusCode::CREATED, "{}", res.text);
     }
-    // Chi's wishes never show up in An's analysis.
+    // Chi's own wishes never show up in An's analysis.
     create_wish(&app, &chi, "rất muốn son").await;
 
     let analyzed = || {
         app.state
             .wishes
-            .get_analyzed
-            .execute(GetAnalyzedWishesQuery { owner_id: an_id })
+            .for_giver
+            .execute(GetWishesForGiverQuery { giver_id: chi_id })
     };
     let id = |res: &TestResponse| id_of(res).parse::<Uuid>().expect("uuid");
 

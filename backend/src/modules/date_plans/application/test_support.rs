@@ -14,9 +14,9 @@ use crate::modules::auth::domain::{AttemptRepoError, AttemptRepository};
 use crate::modules::date_plans::application::PlanEvents;
 use crate::modules::date_plans::domain::{
     Budget, CancelOutcome, CancelReason, ChatItem, DatePlan, DatePlanRepoError, DatePlanRepository,
-    ItemContent, ItemKind, ListScope, LocationFlags, MAX_ITEMS_PER_PLAN, Mode, NewDatePlan, Phase,
-    Pick, PickStatus, PlanChanges, PlanListEntry, PlanLocation, PlanStatus, SystemEvent,
-    UpdateOutcome, UserLocation, Viewer, visibility,
+    GiftPlan, ItemContent, ItemKind, ListScope, LocationFlags, MAX_ITEMS_PER_PLAN, Mode,
+    NewDatePlan, Phase, Pick, PickStatus, PlanChanges, PlanListEntry, PlanLocation, PlanStatus,
+    SystemEvent, UpdateOutcome, UserLocation, Viewer, visibility,
 };
 use crate::shared::actor::{Actor, Role};
 use crate::shared::clock::Clock;
@@ -194,6 +194,8 @@ struct Couple {
 #[derive(Default)]
 struct State {
     plans: Vec<DatePlan>,
+    /// `created_at` of each plan: the `now` given to `create`.
+    created: HashMap<Uuid, DateTime<Utc>>,
     couples: Vec<Couple>,
     gifts: HashMap<(Uuid, Uuid), Budget>,
     locations: HashMap<(Uuid, Uuid), PlanLocation>,
@@ -249,6 +251,19 @@ impl State {
             return Err(DatePlanRepoError::Closed);
         }
         Ok(plan)
+    }
+
+    /// `plan` as gift suggestions read it, with `user_id`'s own budget.
+    fn gift_plan(&self, plan: &DatePlan, user_id: Uuid) -> GiftPlan {
+        GiftPlan {
+            plan_id: plan.id,
+            mode: plan.mode,
+            couple_id: plan.couple_id,
+            starts_at: plan.starts_at,
+            created_at: self.created[&plan.id],
+            status: plan.status,
+            my_gift_budget_vnd: self.gifts.get(&(plan.id, user_id)).map(|b| b.vnd()),
+        }
     }
 
     fn plan_mut(&mut self, plan_id: Uuid) -> &mut DatePlan {
@@ -414,7 +429,7 @@ impl DatePlanRepository for Arc<FakeDatePlans> {
     async fn create(
         &self,
         plan: &NewDatePlan,
-        _now: DateTime<Utc>,
+        now: DateTime<Utc>,
     ) -> Result<DatePlan, DatePlanRepoError> {
         let mut state = self.state();
         if plan.mode == Mode::Together && plan.partner_area.is_some() {
@@ -438,6 +453,7 @@ impl DatePlanRepository for Arc<FakeDatePlans> {
             confirmed_item_id: None,
         };
         state.plans.push(created.clone());
+        state.created.insert(id, now);
         if let Some(budget) = plan.gift_budget {
             state.gifts.insert((id, plan.creator_id), budget);
         }
@@ -783,5 +799,33 @@ impl DatePlanRepository for Arc<FakeDatePlans> {
 
     async fn delete_stale_locations(&self, _now: DateTime<Utc>) -> Result<u64, DatePlanRepoError> {
         unreachable!("not used by the date plan use cases")
+    }
+
+    async fn gift_plans_for_user(
+        &self,
+        user_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<GiftPlan>, DatePlanRepoError> {
+        let state = self.state();
+        let mut plans: Vec<GiftPlan> = state
+            .plans
+            .iter()
+            .filter(|p| state.visible(p.id, user_id).is_some())
+            .filter(|p| p.phase(now) == Phase::Upcoming)
+            .map(|p| state.gift_plan(p, user_id))
+            .collect();
+        plans.sort_by_key(|p| (p.starts_at, p.plan_id));
+        Ok(plans)
+    }
+
+    async fn gift_plan_for_user(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<GiftPlan>, DatePlanRepoError> {
+        let state = self.state();
+        Ok(state
+            .visible(plan_id, user_id)
+            .map(|(plan, _)| state.gift_plan(&plan, user_id)))
     }
 }

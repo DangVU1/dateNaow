@@ -432,7 +432,7 @@ async fn gift_types_lists_distinct_dictionary_gift_names(pool: PgPool)  // "son"
 - `GetPartnerFactsHandler::execute(author_id) -> Result<PartnerFacts, PartnerNotesError>`, `PartnerFacts { birthday: Option<(u32, u32)> /* ngày, tháng; năm không cần */, has_notes: bool /* PartnerNoteRepository::count > 0, cho O11 */ }`.
 - `date_plans`: `GiftPlan { plan_id, mode, couple_id, starts_at, created_at, my_gift_budget_vnd: Option<i64> }`. `ListGiftPlansHandler::execute(user_id, now) -> Vec<GiftPlan>`: các buổi hẹn **người dùng thấy được** (cùng điều kiện SQL "được thấy" của Task 4 kế hoạch 3), `status = 'active' AND starts_at > now`, ngân sách quà **của chính người dùng** (`LEFT JOIN date_plan_gift_budgets b ON b.plan_id = p.id AND b.user_id = $1`). `GetGiftPlanHandler::execute(plan_id, user_id, now) -> Option<(GiftPlan, Phase)>`: người dùng không thấy buổi hẹn → `None` (gọi trả 404); thấy được thì trả cả buổi hẹn đã qua hoặc đã hủy, kèm `Phase`, để bên gọi trả 409 `plan_closed`. Một truy vấn mỗi handler, không N+1.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-17: đủ mọi tên test dưới đây; thêm `gift_plan_is_none_when_hidden_and_keeps_history_with_its_phase`, `gift_plans_follow_unlinking_and_relinking` (hủy liên kết rồi liên kết với người khác, cả admin), test Debug của `GiftPlan` và `PartnerFacts`; test mong muốn có người tặng, chủ sở hữu, người lạ, admin, sau hủy liên kết và sau liên kết lại.)
 
 ```rust
 // unit (wishes)
@@ -447,10 +447,10 @@ async fn gift_plans_never_include_partners_surprise_plan_or_partners_budget(pool
 async fn partner_facts_are_read_from_the_givers_own_notes(pool: PgPool)
 ```
 
-- [ ] **Step 2:** `cargo test`: FAIL.
-- [ ] **Step 3:** Viết code, `cargo sqlx prepare -- --all-targets`. Xóa `get_analyzed_wishes/` (không còn ai gọi; chuyển test cũ sang handler mới).
-- [ ] **Step 4:** Đủ kiểm tra backend: PASS.
-- [ ] **Step 5: Commit:** `feat(gifts): read wishes only through the linked giver`
+- [x] **Step 2:** (Xong: không biên dịch, thiếu `gift_plans_for_user`, `gift_plan_for_user`.) `cargo test`: FAIL.
+- [x] **Step 3:** (Xong. Khác giao diện trên có chủ ý: `GiftPlan` có thêm `status` và `phase(now)` (quy tắc tách ra `phase_at`, dùng chung với `DatePlan::phase`); `couple_id: Option<Uuid>` như `DatePlan`; các handler trả `Result<…, DatePlansError | PartnerNotesError>`; `gift_plan_for_user` áp lại luật domain (`viewer_of`, tách từ `visibility`) lên dòng đọc được, như `get_for_viewer`; `CoupleRepoError` → `WishesError::Internal`. Hai test tích hợp cũ (`admin_keywords.rs`, `wishes.rs`) chuyển sang đọc qua người tặng đã liên kết. Trường trong `state.rs`: `wishes.for_giver`, `partner_notes.get_facts`, `date_plans.{list_gift_plans, get_gift_plan}`. 2 tệp `.sqlx` mới.) Viết code, `cargo sqlx prepare -- --all-targets`. Xóa `get_analyzed_wishes/` (không còn ai gọi; chuyển test cũ sang handler mới).
+- [x] **Step 4:** (Xong: `cargo test` 663 unit + 423 tích hợp đạt; `fmt --check`, `clippy -D warnings`, `sqlx prepare --check` exit 0. Review `code-reviewer`: 0 lỗi chặn; đã sửa: áp lại luật domain trong `gift_plan_for_user`, test liên kết lại cho mong muốn và buổi hẹn, kiểm tra mong muốn vẫn còn sau hủy liên kết, chú thích "không ghi log" trên `AnalyzedWish`. Chấp nhận: kiểm tra liên kết và đọc mong muốn là hai lần đọc riêng (người kia hủy liên kết đúng lúc đó thì người tặng nhận phân tích thêm một lần, không có câu gốc; ghi trong doc comment); `Debug` của `GiftPlan` in id buổi hẹn như kế hoạch 3.) Đủ kiểm tra backend: PASS.
+- [x] **Step 5: Commit:** `feat(gifts): read wishes only through the linked giver`
 
 ---
 

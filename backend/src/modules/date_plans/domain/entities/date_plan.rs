@@ -74,13 +74,19 @@ impl DatePlan {
     /// `Cancelled` wins over the time; otherwise the plan is `Past` from
     /// its start time on (P31: "tới giờ thì thành lịch sử").
     pub fn phase(&self, now: DateTime<Utc>) -> Phase {
-        if self.status == PlanStatus::Cancelled {
-            Phase::Cancelled
-        } else if now >= self.starts_at {
-            Phase::Past
-        } else {
-            Phase::Upcoming
-        }
+        phase_at(self.status, self.starts_at, now)
+    }
+}
+
+/// The phase of a plan with this stored `status` and start time at `now`:
+/// `Cancelled` wins over the time; otherwise `Past` from the start time on.
+pub fn phase_at(status: PlanStatus, starts_at: DateTime<Utc>, now: DateTime<Utc>) -> Phase {
+    if status == PlanStatus::Cancelled {
+        Phase::Cancelled
+    } else if now >= starts_at {
+        Phase::Past
+    } else {
+        Phase::Upcoming
     }
 }
 
@@ -113,10 +119,28 @@ pub fn start_is_allowed(starts_at: DateTime<Utc>, now: DateTime<Utc>) -> bool {
 /// this first; `None` means 404, the same answer as a plan that does not
 /// exist.
 pub fn visibility(plan: &DatePlan, user_id: Uuid, member_of_plan_couple: bool) -> Option<Viewer> {
-    let creator = plan.creator_id == user_id;
-    match plan.mode {
+    viewer_of(
+        plan.mode,
+        plan.creator_id,
+        plan.couple_id,
+        user_id,
+        member_of_plan_couple,
+    )
+}
+
+/// The rule of [`visibility`] on a plan's mode, creator and couple alone,
+/// for reads that do not load a whole `DatePlan` (gift plans, plan 4).
+pub fn viewer_of(
+    mode: Mode,
+    creator_id: Uuid,
+    couple_id: Option<Uuid>,
+    user_id: Uuid,
+    member_of_plan_couple: bool,
+) -> Option<Viewer> {
+    let creator = creator_id == user_id;
+    match mode {
         Mode::Surprise => creator.then_some(Viewer::Creator),
-        Mode::Together if !member_of_plan_couple || plan.couple_id.is_none() => None,
+        Mode::Together if !member_of_plan_couple || couple_id.is_none() => None,
         Mode::Together if creator => Some(Viewer::Creator),
         Mode::Together => Some(Viewer::CouplePartner),
     }

@@ -36,8 +36,10 @@ use crate::modules::date_plans::application::add_item::AddItemHandler;
 use crate::modules::date_plans::application::cancel_plan::CancelPlanHandler;
 use crate::modules::date_plans::application::confirm_surprise::ConfirmSurpriseHandler;
 use crate::modules::date_plans::application::create_plan::CreatePlanHandler;
+use crate::modules::date_plans::application::get_gift_plan::GetGiftPlanHandler;
 use crate::modules::date_plans::application::get_plan::GetPlanHandler;
 use crate::modules::date_plans::application::get_suggestions::GetSuggestionsHandler;
+use crate::modules::date_plans::application::list_gift_plans::ListGiftPlansHandler;
 use crate::modules::date_plans::application::list_plans::ListPlansHandler;
 use crate::modules::date_plans::application::propose_pick::ProposePickHandler;
 use crate::modules::date_plans::application::respond_pick::RespondPickHandler;
@@ -57,6 +59,7 @@ use crate::modules::gifts::infrastructure::PgGiftIdeaRepository;
 use crate::modules::partner_notes::application::clear_partner_birthday::ClearPartnerBirthdayHandler;
 use crate::modules::partner_notes::application::create_partner_note::CreatePartnerNoteHandler;
 use crate::modules::partner_notes::application::delete_partner_note::DeletePartnerNoteHandler;
+use crate::modules::partner_notes::application::get_partner_facts::GetPartnerFactsHandler;
 use crate::modules::partner_notes::application::get_partner_tags::GetPartnerTagsHandler;
 use crate::modules::partner_notes::application::list_partner_notes::ListPartnerNotesHandler;
 use crate::modules::partner_notes::application::set_partner_birthday::SetPartnerBirthdayHandler;
@@ -90,7 +93,7 @@ use crate::modules::users::application::update_gender::UpdateGenderHandler;
 use crate::modules::users::infrastructure::PgUserRepository;
 use crate::modules::wishes::application::create_wish::CreateWishHandler;
 use crate::modules::wishes::application::delete_wish::DeleteWishHandler;
-use crate::modules::wishes::application::get_analyzed_wishes::GetAnalyzedWishesHandler;
+use crate::modules::wishes::application::get_wishes_for_giver::GetWishesForGiverHandler;
 use crate::modules::wishes::application::list_wishes::ListWishesHandler;
 use crate::modules::wishes::application::update_wish::UpdateWishHandler;
 use crate::modules::wishes::infrastructure::PgWishRepository;
@@ -134,16 +137,24 @@ pub type ClearPartnerBirthday = ClearPartnerBirthdayHandler<PgPartnerNoteReposit
 /// Internal only (no HTTP route): used by place and gift recommendation.
 pub type GetPartnerTags =
     GetPartnerTagsHandler<PgPartnerNoteRepository, PgKeywordRepository, PgUnrecognizedRepository>;
+/// Internal only (no HTTP route): used by gift reminders. Reads only the
+/// signed-in user's own notes and birthday.
+pub type GetPartnerFacts = GetPartnerFactsHandler<PgPartnerNoteRepository>;
 pub type ListWishes = ListWishesHandler<PgWishRepository>;
 pub type CreateWish =
     CreateWishHandler<PgWishRepository, PgKeywordRepository, PgUnrecognizedRepository>;
 pub type UpdateWish =
     UpdateWishHandler<PgWishRepository, PgKeywordRepository, PgUnrecognizedRepository>;
 pub type DeleteWish = DeleteWishHandler<PgWishRepository>;
-/// Internal only (no HTTP route): used by gift selection. See the caller
-/// obligations on `GetAnalyzedWishesHandler`.
-pub type GetAnalyzedWishes =
-    GetAnalyzedWishesHandler<PgWishRepository, PgKeywordRepository, PgUnrecognizedRepository>;
+/// Internal only (no HTTP route): the only way gift selection reads wishes,
+/// always for the signed-in giver. See the caller duties on
+/// `GetWishesForGiverHandler`.
+pub type GetWishesForGiver = GetWishesForGiverHandler<
+    PgWishRepository,
+    PgKeywordRepository,
+    PgUnrecognizedRepository,
+    PgCoupleRepository,
+>;
 
 pub type GetMyCouple = GetMyCoupleHandler<PgCoupleRepository>;
 pub type CreateInvite = CreateInviteHandler<PgCoupleRepository>;
@@ -201,6 +212,10 @@ pub type ConfirmSurprisePlace = ConfirmSurpriseHandler<
     PgCoupleRepository,
 >;
 pub type WatchDatePlan = WatchPlanHandler<PgDatePlanRepository>;
+/// Internal only (no HTTP route): plans as gift suggestions read them, with
+/// the reader's own gift budget only (plan 4).
+pub type ListGiftPlans = ListGiftPlansHandler<PgDatePlanRepository>;
+pub type GetGiftPlan = GetGiftPlanHandler<PgDatePlanRepository>;
 
 pub type ListGiftIdeasAdmin = ListGiftIdeasAdminHandler<PgGiftIdeaRepository>;
 pub type GetGiftIdeaAdmin = GetGiftIdeaAdminHandler<PgGiftIdeaRepository>;
@@ -236,6 +251,7 @@ pub struct PartnerNotesHandlers {
     pub set_birthday: Arc<SetPartnerBirthday>,
     pub clear_birthday: Arc<ClearPartnerBirthday>,
     pub get_tags: Arc<GetPartnerTags>,
+    pub get_facts: Arc<GetPartnerFacts>,
 }
 
 impl PartnerNotesHandlers {
@@ -249,6 +265,7 @@ impl PartnerNotesHandlers {
             set_birthday: Arc::new(SetPartnerBirthdayHandler::new(repo(), clock)),
             clear_birthday: Arc::new(ClearPartnerBirthdayHandler::new(repo())),
             get_tags: Arc::new(GetPartnerTagsHandler::new(repo(), text_analysis.clone())),
+            get_facts: Arc::new(GetPartnerFactsHandler::new(repo())),
         }
     }
 }
@@ -260,7 +277,7 @@ pub struct WishesHandlers {
     pub create: Arc<CreateWish>,
     pub update: Arc<UpdateWish>,
     pub delete: Arc<DeleteWish>,
-    pub get_analyzed: Arc<GetAnalyzedWishes>,
+    pub for_giver: Arc<GetWishesForGiver>,
 }
 
 impl WishesHandlers {
@@ -271,7 +288,11 @@ impl WishesHandlers {
             create: Arc::new(CreateWishHandler::new(repo(), text_analysis.clone())),
             update: Arc::new(UpdateWishHandler::new(repo(), text_analysis.clone())),
             delete: Arc::new(DeleteWishHandler::new(repo())),
-            get_analyzed: Arc::new(GetAnalyzedWishesHandler::new(repo(), text_analysis.clone())),
+            for_giver: Arc::new(GetWishesForGiverHandler::new(
+                repo(),
+                text_analysis.clone(),
+                PgCoupleRepository::new(db.clone()),
+            )),
         }
     }
 }
@@ -395,6 +416,9 @@ pub struct DatePlansHandlers {
     pub confirm_surprise: Arc<ConfirmSurprisePlace>,
     /// Internal to the WebSocket handler (P42): may this user watch a plan.
     pub watch: Arc<WatchDatePlan>,
+    /// Internal to gift suggestions (plan 4).
+    pub list_gift_plans: Arc<ListGiftPlans>,
+    pub get_gift_plan: Arc<GetGiftPlan>,
 }
 
 impl DatePlansHandlers {
@@ -483,6 +507,8 @@ impl DatePlansHandlers {
                 clock.clone(),
             )),
             watch: Arc::new(WatchPlanHandler::new(repo(), clock.clone())),
+            list_gift_plans: Arc::new(ListGiftPlansHandler::new(repo())),
+            get_gift_plan: Arc::new(GetGiftPlanHandler::new(repo())),
         }
     }
 }
