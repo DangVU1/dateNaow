@@ -400,7 +400,7 @@ fn duplicate_gift_keys_from_two_wishes_keep_the_best()
 | `POST /api/v1/admin/gift-ideas/{id}/hide`, `…/unhide` | | 200 (gọi lại vẫn 200) / 404 |
 | `GET /api/v1/admin/gift-types` | | 200 `{"items":["Bánh kem", …]}` |
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-16: đủ mọi tên test dưới đây, thêm test unit cho kiểm tra dữ liệu, 404, lọc danh sách, `list_gift_names`; thêm `openapi_lists_every_gift_idea_admin_path`; `privacy_sweep.rs` có các route mới.)
 
 ```rust
 // unit
@@ -414,10 +414,10 @@ async fn list_filters_hidden_searches_without_accents_and_paginates(pool: PgPool
 async fn gift_types_lists_distinct_dictionary_gift_names(pool: PgPool)  // "son" và "son môi" → một "Son"
 ```
 
-- [ ] **Step 2:** `cargo test`: FAIL.
-- [ ] **Step 3:** Viết code, `ApiDoc`, `cargo sqlx prepare -- --all-targets`.
-- [ ] **Step 4:** Đủ kiểm tra backend: PASS.
-- [ ] **Step 5: Commit:** `feat(gifts): add gift idea catalogue and admin api`
+- [x] **Step 2:** (Xong: test unit không biên dịch vì thiếu use case, trait và `gift_names`; 10 test tích hợp mới FAIL.) `cargo test`: FAIL.
+- [x] **Step 3:** (Xong. Khác SQL trên có chủ ý: thêm cột `search_text TEXT NOT NULL` (`GiftIdeaFields::search_text()`), tìm không dấu bằng `LIKE … ESCAPE` như `places`; `contains_pattern` chuyển sang `shared::sql` để `gifts` không dùng phần riêng của `places`; lệnh nhận `GiftIdeaDraft` (thiếu giá → `required`, như `PlaceDraft`); `visible()` bỏ qua và ghi log theo id dòng lưu sai luật, như `places`; `ListGiftTypesHandler` gói `ListGiftNamesHandler`, cả hai kiểm tra admin. 8 tệp `.sqlx` mới.) Viết code, `ApiDoc`, `cargo sqlx prepare -- --all-targets`.
+- [x] **Step 4:** (Xong: `cargo test` 654 unit + 419 tích hợp đạt; `fmt --check`, `clippy -D warnings`, `sqlx prepare --check` exit 0. Review `code-reviewer`: 0 lỗi chặn; đã sửa: tên có ký tự điều khiển (U+0000 làm PostgreSQL trả 500) → 422 `invalid`, test `updated_at` không đổi khi ẩn/hiện lại, chú thích về backfill `search_text`, chú thích test `%`; thêm test `visible_skips_hidden_and_broken_rows`. Để lại: `clean_user_line` vẫn giữ U+0000 cho tên địa điểm, mong muốn, ghi chú (cần quyết định riêng); dòng lưu sai luật làm trang quản trị trả 500 như `places`.) Đủ kiểm tra backend: PASS.
+- [x] **Step 5: Commit:** `feat(gifts): add gift idea catalogue and admin api`
 
 ---
 

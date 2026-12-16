@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gift_ideas\n               SET name = $2, gift_type = $3, price_min_vnd = $4, price_max_vnd = $5,\n                   tags = $6, occasions = $7, search_text = $8, updated_at = now()\n               WHERE id = $1\n               RETURNING hidden_at IS NOT NULL AS \"hidden!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "hidden!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "TextArray",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a155b6c041c764a98acd30c2cdbd262d939b79430248d8a44cebb79d5e61fd52"
+}

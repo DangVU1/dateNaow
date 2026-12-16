@@ -67,6 +67,9 @@ pub mod enums {
     pub mod occasion_kind;
     pub mod reason_kind;
 }
+pub mod repositories {
+    pub mod gift_idea_repository;
+}
 pub mod services {
     pub mod calendar;
     pub mod cat_timing;
@@ -87,11 +90,15 @@ pub use entities::gift_idea::GiftIdea;
 pub use enums::holiday::{Holiday, ParseHolidayError};
 pub use enums::occasion_kind::{OccasionKind, OccasionTag, ParseOccasionTagError};
 pub use enums::reason_kind::{ParseReasonKindError, ReasonKind};
+pub use repositories::gift_idea_repository::{GiftIdeaRepoError, GiftIdeaRepository};
 pub use services::calendar::{CalendarInput, CalendarOccasion};
 pub use services::cat_timing::{AppearanceState, Reminder, ReminderStage, ReminderState, Window};
 pub use services::selection::{
     GiftWeights, MAX_SHOWN, Reason, Scored, SelectionInput, WishCandidate,
 };
-pub use value_objects::gift_idea_fields::{GiftIdeaFields, GiftIdeaInput};
+pub use value_objects::gift_idea_fields::{
+    GiftIdeaFields, GiftIdeaInput, MAX_GIFT_TYPE_CHARS, MAX_NAME_CHARS, MAX_PRICE_VND, MAX_TAGS,
+    search_key,
+};
 pub use value_objects::gift_key::GiftKey;
 pub use value_objects::occasion_key::{InvalidKey, OccasionKey};

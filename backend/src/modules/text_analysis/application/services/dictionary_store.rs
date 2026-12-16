@@ -174,6 +174,10 @@ mod tests {
         async fn delete(&self, _: Uuid) -> Result<bool, KeywordRepoError> {
             unimplemented!("not used by DictionaryStore")
         }
+
+        async fn gift_names(&self) -> Result<Vec<String>, KeywordRepoError> {
+            unimplemented!("not used by DictionaryStore")
+        }
     }
 
     fn store() -> (Arc<DictionaryStore<Arc<FakeKeywords>>>, Arc<FakeKeywords>) {

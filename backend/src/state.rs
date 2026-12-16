@@ -47,6 +47,13 @@ use crate::modules::date_plans::application::update_plan::UpdatePlanHandler;
 use crate::modules::date_plans::application::watch_plan::WatchPlanHandler;
 use crate::modules::date_plans::application::withdraw_pick::WithdrawPickHandler;
 use crate::modules::date_plans::infrastructure::{DatePlanHub, PgDatePlanRepository};
+use crate::modules::gifts::application::create_gift_idea::CreateGiftIdeaHandler;
+use crate::modules::gifts::application::get_gift_idea_admin::GetGiftIdeaAdminHandler;
+use crate::modules::gifts::application::list_gift_ideas_admin::ListGiftIdeasAdminHandler;
+use crate::modules::gifts::application::list_gift_types::ListGiftTypesHandler;
+use crate::modules::gifts::application::set_gift_idea_hidden::SetGiftIdeaHiddenHandler;
+use crate::modules::gifts::application::update_gift_idea::UpdateGiftIdeaHandler;
+use crate::modules::gifts::infrastructure::PgGiftIdeaRepository;
 use crate::modules::partner_notes::application::clear_partner_birthday::ClearPartnerBirthdayHandler;
 use crate::modules::partner_notes::application::create_partner_note::CreatePartnerNoteHandler;
 use crate::modules::partner_notes::application::delete_partner_note::DeletePartnerNoteHandler;
@@ -195,6 +202,13 @@ pub type ConfirmSurprisePlace = ConfirmSurpriseHandler<
 >;
 pub type WatchDatePlan = WatchPlanHandler<PgDatePlanRepository>;
 
+pub type ListGiftIdeasAdmin = ListGiftIdeasAdminHandler<PgGiftIdeaRepository>;
+pub type GetGiftIdeaAdmin = GetGiftIdeaAdminHandler<PgGiftIdeaRepository>;
+pub type CreateGiftIdea = CreateGiftIdeaHandler<PgGiftIdeaRepository>;
+pub type UpdateGiftIdea = UpdateGiftIdeaHandler<PgGiftIdeaRepository>;
+pub type SetGiftIdeaHidden = SetGiftIdeaHiddenHandler<PgGiftIdeaRepository>;
+pub type ListGiftTypes = ListGiftTypesHandler<PgKeywordRepository>;
+
 /// The auth use cases, each shared behind an `Arc`.
 #[derive(Clone)]
 pub struct AuthHandlers {
@@ -331,6 +345,34 @@ impl AdminPlacesHandlers {
             update: Arc::new(UpdatePlaceHandler::new(repo())),
             set_hidden: Arc::new(SetPlaceHiddenHandler::new(repo())),
             set_photo: Arc::new(SetPlacePhotoHandler::new(repo(), photos)),
+        }
+    }
+}
+
+/// The gift idea admin use cases (plan 4 Task 3), each shared behind an
+/// `Arc`.
+#[derive(Clone)]
+pub struct AdminGiftsHandlers {
+    pub list: Arc<ListGiftIdeasAdmin>,
+    pub get: Arc<GetGiftIdeaAdmin>,
+    pub create: Arc<CreateGiftIdea>,
+    pub update: Arc<UpdateGiftIdea>,
+    pub set_hidden: Arc<SetGiftIdeaHidden>,
+    pub list_types: Arc<ListGiftTypes>,
+}
+
+impl AdminGiftsHandlers {
+    fn new(db: &PgPool) -> Self {
+        let repo = || PgGiftIdeaRepository::new(db.clone());
+        Self {
+            list: Arc::new(ListGiftIdeasAdminHandler::new(repo())),
+            get: Arc::new(GetGiftIdeaAdminHandler::new(repo())),
+            create: Arc::new(CreateGiftIdeaHandler::new(repo())),
+            update: Arc::new(UpdateGiftIdeaHandler::new(repo())),
+            set_hidden: Arc::new(SetGiftIdeaHiddenHandler::new(repo())),
+            list_types: Arc::new(ListGiftTypesHandler::new(PgKeywordRepository::new(
+                db.clone(),
+            ))),
         }
     }
 }
@@ -504,6 +546,7 @@ pub struct AppState {
     pub admin_keywords: AdminKeywordsHandlers,
     pub places: PlacesHandlers,
     pub admin_places: AdminPlacesHandlers,
+    pub admin_gifts: AdminGiftsHandlers,
     pub date_plans: DatePlansHandlers,
     /// The live channels of the open date plan WebSockets (P42). The same
     /// hub is the `PlanEvents` of the date plan use cases and the
@@ -579,6 +622,7 @@ impl AppState {
         let couples = CouplesHandlers::new(&db, &clock, &date_plan_events);
         let places = PlacesHandlers::new(&db);
         let admin_places = AdminPlacesHandlers::new(&db, &config);
+        let admin_gifts = AdminGiftsHandlers::new(&db);
         let plan_events: Arc<dyn PlanEvents> = date_plan_hub.clone();
         let date_plans = DatePlansHandlers::new(
             &db,
@@ -621,6 +665,7 @@ impl AppState {
             admin_keywords,
             places,
             admin_places,
+            admin_gifts,
             date_plans,
             date_plan_hub,
         })

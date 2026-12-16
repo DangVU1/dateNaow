@@ -11,6 +11,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::modules::gifts::domain::{FieldErrors, OccasionTag};
 use crate::modules::text_analysis::domain::Phrase;
+use crate::modules::text_analysis::domain::services::normalize::{normalize, strip_accents};
 use crate::shared::text::clean_user_line;
 
 /// Longest idea name, in characters.
@@ -58,6 +59,10 @@ impl GiftIdeaFields {
         let name = clean_user_line(&input.name);
         if name.is_empty() {
             push(&mut errors, "name", "required");
+        } else if name.chars().any(char::is_control) {
+            // `clean_user_line` keeps control characters such as U+0000,
+            // which PostgreSQL `TEXT` rejects: answer 422, not 500.
+            push(&mut errors, "name", "invalid");
         } else if name.chars().count() > MAX_NAME_CHARS {
             push(&mut errors, "name", "too_long");
         }
@@ -129,6 +134,27 @@ impl GiftIdeaFields {
             occasions,
         })
     }
+}
+
+impl GiftIdeaFields {
+    /// The stored search form of the idea: its name as a [`search_key`], so
+    /// the admin search finds `Nến thơm` with `nen thom` (P39, plan 4 Task 3).
+    pub fn search_text(&self) -> String {
+        search_key(&self.name)
+    }
+}
+
+/// The accent-insensitive form used by the gift idea search, for stored
+/// names and queries alike: normalised like a sentence (NFC, lower case,
+/// punctuation and extra spaces removed), then without accents (`đ` → `d`).
+/// The same text_analysis helpers as `places::domain::search_key`, so `%`
+/// and `_` never survive into a query.
+///
+/// `gift_ideas.search_text` stores this value when an idea is written, so a
+/// change to this function (or to `normalize` / `strip_accents`) needs a
+/// backfill of existing rows, or old ideas stop matching searches.
+pub fn search_key(text: &str) -> String {
+    strip_accents(&normalize(text))
 }
 
 /// Adds `code` to `field` once.
@@ -207,6 +233,17 @@ mod tests {
             let mut input = valid_input();
             input.name = name.to_owned();
             assert_eq!(codes(&errors_of(&input), "name"), ["required"], "{name:?}");
+        }
+    }
+
+    #[test]
+    fn name_with_a_control_character_is_invalid() {
+        for name in ["Nến\u{0}thơm", "Nến\u{7}thơm"] {
+            let input = GiftIdeaInput {
+                name: name.to_owned(),
+                ..valid_input()
+            };
+            assert_eq!(codes(&errors_of(&input), "name"), ["invalid"], "{name:?}");
         }
     }
 
@@ -365,5 +402,17 @@ mod tests {
         assert_eq!(codes(&errors, "price_min_vnd"), ["out_of_range"]);
         assert_eq!(codes(&errors, "tags"), ["invalid_tag"]);
         assert_eq!(codes(&errors, "occasions"), ["invalid_occasion"]);
+    }
+
+    #[test]
+    fn search_text_is_the_name_without_accents_case_or_punctuation() {
+        let fields = GiftIdeaFields::validate(&valid_input()).expect("valid idea");
+        assert_eq!(fields.search_text(), "hop nen thom handmade");
+        let mut input = valid_input();
+        input.name = "Đồng hồ GỖ, 100%_bền!".to_owned();
+        let fields = GiftIdeaFields::validate(&input).expect("valid idea");
+        assert_eq!(fields.search_text(), "dong ho go 100 ben");
+        assert_eq!(search_key("  NẾN   thơm "), "nen thom");
+        assert_eq!(search_key("%_"), "");
     }
 }

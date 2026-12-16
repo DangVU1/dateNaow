@@ -195,6 +195,38 @@ async fn openapi_lists_every_plan_3_path(pool: PgPool) {
     }
 }
 
+/// The gift idea admin routes of plan 4 Task 3, as mounted by
+/// `gifts::presentation::admin_routes` and listed in `ApiDoc`.
+#[sqlx::test(migrations = false)]
+async fn openapi_lists_every_gift_idea_admin_path(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    for (path, method) in [
+        ("/api/v1/admin/gift-ideas", "get"),
+        ("/api/v1/admin/gift-ideas", "post"),
+        ("/api/v1/admin/gift-ideas/{id}", "get"),
+        ("/api/v1/admin/gift-ideas/{id}", "patch"),
+        ("/api/v1/admin/gift-ideas/{id}/hide", "post"),
+        ("/api/v1/admin/gift-ideas/{id}/unhide", "post"),
+        ("/api/v1/admin/gift-types", "get"),
+    ] {
+        assert!(
+            res.body["paths"][path][method].is_object(),
+            "missing {method} {path}"
+        );
+    }
+    // The list documents its query parameters.
+    let params = res.body["paths"]["/api/v1/admin/gift-ideas"]["get"]["parameters"]
+        .as_array()
+        .expect("gift idea list has parameters");
+    for name in ["q", "hidden", "page", "per_page"] {
+        assert!(
+            params.iter().any(|p| p["name"] == name),
+            "no `{name}` parameter: {params:?}"
+        );
+    }
+}
+
 #[sqlx::test(migrations = false)]
 async fn openapi_describes_the_date_plan_socket(pool: PgPool) {
     // Plan 3 Task 9: OpenAPI cannot describe WebSocket messages, so the

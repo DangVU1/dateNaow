@@ -75,13 +75,13 @@ const FORBIDDEN_TEXT: [&str; 11] = [
 ];
 
 /// Write routes (`POST`/`PUT`/`PATCH`/`DELETE`) with a path parameter that
-/// act on admin data (the keyword dictionary, the place catalogue), not on
-/// any user's data. They are still called with An's ids, but the expected
-/// answer differs: the admin guard rejects Bình with 403 before any lookup,
-/// and Chi (an admin) gets 404 because no keyword, unrecognised phrase or
-/// place has that id. Listed explicitly so a new admin route is a conscious
-/// decision, not a silent skip.
-const ADMIN_ROUTES: [(&str, &str); 8] = [
+/// act on admin data (the keyword dictionary, the place catalogue, the gift
+/// idea catalogue), not on any user's data. They are still called with An's
+/// ids, but the expected answer differs: the admin guard rejects Bình with
+/// 403 before any lookup, and Chi (an admin) gets 404 because no keyword,
+/// unrecognised phrase, place or gift idea has that id. Listed explicitly so
+/// a new admin route is a conscious decision, not a silent skip.
+const ADMIN_ROUTES: [(&str, &str); 11] = [
     ("PATCH", "/api/v1/admin/keywords/{id}"),
     ("DELETE", "/api/v1/admin/keywords/{id}"),
     ("DELETE", "/api/v1/admin/unrecognized-keywords/{id}"),
@@ -90,6 +90,10 @@ const ADMIN_ROUTES: [(&str, &str); 8] = [
     ("POST", "/api/v1/admin/places/{id}/unhide"),
     ("PUT", "/api/v1/admin/places/{id}/photo"),
     ("DELETE", "/api/v1/admin/places/{id}/photo"),
+    // Plan 4 Task 3.
+    ("PATCH", "/api/v1/admin/gift-ideas/{id}"),
+    ("POST", "/api/v1/admin/gift-ideas/{id}/hide"),
+    ("POST", "/api/v1/admin/gift-ideas/{id}/unhide"),
 ];
 
 /// A 1x1-PNG-shaped photo for `PUT /api/v1/admin/places/{id}/photo`: the
@@ -138,6 +142,17 @@ fn write_body(method: &str, path: &str, card: &str) -> Option<WriteBody> {
             return Some(WriteBody::Empty);
         }
         ("PUT", "/api/v1/admin/places/{id}/photo") => return Some(WriteBody::Photo),
+        ("PATCH", "/api/v1/admin/gift-ideas/{id}") => json!({
+            "name": "Quà quét thử",
+            "gift_type": "Nến thơm",
+            "price_min_vnd": 100000,
+            "price_max_vnd": 200000,
+            "tags": [],
+            "occasions": []
+        }),
+        ("POST", "/api/v1/admin/gift-ideas/{id}/hide" | "/api/v1/admin/gift-ideas/{id}/unhide") => {
+            return Some(WriteBody::Empty);
+        }
         // The `TestApp` clock starts at 2026-11-25: a time after it and
         // within a year.
         ("PATCH", "/api/v1/date-plans/{id}") => json!({
@@ -684,8 +699,8 @@ fn expected_get_status(caller: Caller, template: &str, id: Option<IdKind>) -> Ex
         return Expected::Status(StatusCode::FORBIDDEN);
     }
     match (caller, template, id) {
-        // Called with ids of An's data: no place has them.
-        (Caller::Admin, "/api/v1/admin/places/{id}", Some(_)) => {
+        // Called with ids of An's data: no place or gift idea has them.
+        (Caller::Admin, "/api/v1/admin/places/{id}" | "/api/v1/admin/gift-ideas/{id}", Some(_)) => {
             Expected::Status(StatusCode::NOT_FOUND)
         }
         // Bình sees An's together plan: he is in the couple.
@@ -818,6 +833,9 @@ async fn admin_cannot_see_private_data_through_any_get_endpoint(pool: PgPool) {
         "{seen:?}"
     );
     assert!(seen.contains_key("/api/v1/admin/keywords"), "{seen:?}");
+    // Plan 4 Task 3: the gift idea catalogue and gift types were swept too.
+    assert!(seen.contains_key("/api/v1/admin/gift-ideas"), "{seen:?}");
+    assert!(seen.contains_key("/api/v1/admin/gift-types"), "{seen:?}");
     assert_eq!(seen["/api/v1/date-plans"]["total"], 0, "{seen:?}");
 }
 
@@ -1051,6 +1069,10 @@ async fn sweep_covers_at_least_the_known_get_paths(pool: PgPool) {
         // Documented, but skipped by the sweep (`is_websocket`).
         "/api/v1/date-plans/{id}/ws",
         "/api/v1/areas",
+        // Plan 4 Task 3.
+        "/api/v1/admin/gift-ideas",
+        "/api/v1/admin/gift-ideas/{id}",
+        "/api/v1/admin/gift-types",
     ] {
         assert!(gets.contains(path), "GET {path} not in OpenAPI: {gets:?}");
     }

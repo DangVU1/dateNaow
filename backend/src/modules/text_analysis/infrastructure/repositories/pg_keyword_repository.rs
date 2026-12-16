@@ -202,6 +202,18 @@ impl KeywordRepository for PgKeywordRepository {
             .map_err(database)?;
         Ok(result.rows_affected() > 0)
     }
+
+    async fn gift_names(&self) -> Result<Vec<String>, KeywordRepoError> {
+        sqlx::query_scalar!(
+            r#"SELECT DISTINCT gift_name AS "gift_name!"
+               FROM keywords
+               WHERE kind = 'gift' AND gift_name IS NOT NULL
+               ORDER BY gift_name"#,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(database)
+    }
 }
 
 /// A phrase that is now in the dictionary leaves the unrecognised list (P15),

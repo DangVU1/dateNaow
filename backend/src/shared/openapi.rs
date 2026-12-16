@@ -23,6 +23,11 @@ use crate::modules::date_plans::presentation::dto::{
 };
 use crate::modules::date_plans::presentation::handlers as date_plans;
 use crate::modules::date_plans::presentation::ws as date_plan_ws;
+use crate::modules::gifts::presentation::dto::{
+    AdminGiftIdeaListResponse, AdminGiftIdeaResponse, GiftIdeaRequest, GiftOccasionSchema,
+    GiftTypesResponse,
+};
+use crate::modules::gifts::presentation::handlers as gifts;
 use crate::modules::partner_notes::presentation::dto::{
     PartnerBirthdayResponse, PartnerNoteRequest, PartnerNoteResponse, PartnerNotesResponse,
     SetPartnerBirthdayRequest,
@@ -91,6 +96,13 @@ use crate::shared::health;
         places::unhide_place,
         places::set_place_photo,
         places::remove_place_photo,
+        gifts::list_gift_ideas,
+        gifts::create_gift_idea,
+        gifts::get_gift_idea,
+        gifts::update_gift_idea,
+        gifts::hide_gift_idea,
+        gifts::unhide_gift_idea,
+        gifts::list_gift_types,
         date_plans::create_plan,
         date_plans::list_plans,
         date_plans::get_plan,
@@ -163,7 +175,12 @@ use crate::shared::health;
         AddItemRequest,
         ProposePickRequest,
         RespondPickRequest,
-        ConfirmPlaceRequest
+        ConfirmPlaceRequest,
+        GiftOccasionSchema,
+        GiftIdeaRequest,
+        AdminGiftIdeaResponse,
+        AdminGiftIdeaListResponse,
+        GiftTypesResponse
     )),
     modifiers(&BearerAuth)
 )]

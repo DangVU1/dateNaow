@@ -18,6 +18,7 @@ mod date_plans;
 mod date_plans_unlink;
 mod dev_places_seed;
 mod errors;
+mod gift_ideas_admin;
 mod health;
 mod me_and_admin;
 mod openapi;
