@@ -378,6 +378,19 @@ async fn create_at_100_wishes_is_limit_reached_over_http(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn wish_with_nul_is_saved_without_it(pool: PgPool) {
+    // PostgreSQL `TEXT` cannot hold U+0000: it is dropped, not a 500
+    // (DECISIONS #59).
+    let app = TestApp::new(pool);
+    let an = token_for(&app, "an@example.com").await;
+
+    let created = create_wish(&app, &an, "muốn nến\u{0} thơm").await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    assert_eq!(created.body["body"], "muốn nến thơm");
+    assert_eq!(bodies(&list(&app, &an).await), ["muốn nến thơm"]);
+}
+
+#[sqlx::test]
 async fn requires_access_token(pool: PgPool) {
     let app = TestApp::new(pool);
     let id = Uuid::from_u128(1).to_string();

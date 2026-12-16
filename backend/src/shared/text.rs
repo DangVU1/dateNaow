@@ -3,11 +3,12 @@
 
 use unicode_normalization::UnicodeNormalization;
 
-/// Invisible characters that are dropped: zero-width space and BOM. U+200C
-/// and U+200D are kept, because emoji sequences use the zero-width joiner.
-const DROPPED: [char; 2] = ['\u{200B}', '\u{FEFF}'];
+/// Characters that are dropped: U+0000, which PostgreSQL `TEXT` cannot store
+/// (DECISIONS #59), and the invisible zero-width space and BOM. U+200C and
+/// U+200D are kept, because emoji sequences use the zero-width joiner.
+const DROPPED: [char; 3] = ['\u{0}', '\u{200B}', '\u{FEFF}'];
 
-/// NFC, without U+200B and U+FEFF, trimmed, every run of whitespace
+/// NFC, without U+0000, U+200B and U+FEFF, trimmed, every run of whitespace
 /// (newlines too) collapsed to one space. Length limits are checked by the
 /// caller on the result, counted in characters.
 pub fn clean_user_line(raw: &str) -> String {
@@ -25,6 +26,13 @@ mod tests {
         let nfd = "u\u{031B}\u{0303}";
         assert_eq!(clean_user_line(nfd), "ữ");
         assert_eq!(clean_user_line(nfd).chars().count(), 1);
+    }
+
+    #[test]
+    fn drops_nul() {
+        assert_eq!(clean_user_line("nến\u{0}thơm"), "nếnthơm");
+        assert_eq!(clean_user_line("\u{0}"), "");
+        assert_eq!(clean_user_line("a \u{0} b"), "a b");
     }
 
     #[test]

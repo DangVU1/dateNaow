@@ -556,3 +556,11 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** as plan 3 (chosen); one session implements all tasks, with a single review at the end.
 - **Rationale:** plan 4 holds privacy-critical code (the partner's wishes, private budgets, the suggestion history) and timing rules that are easy to get subtly wrong, so a review after each task is worth the extra cost.
 - **Source:** owner's choice in chat on 2026-12-13 ("Như KH3, duyệt commit"), following Claude's recommendation.
+
+## #59 — U+0000 is dropped from one-line user text
+
+- **Date:** 2026-12-17
+- **Decision:** `shared::text::clean_user_line` drops U+0000 (NUL) along with U+200B and U+FEFF. Every input cleaned by it (wishes, partner notes, partner nickname, custom places, place fields and filters, gift idea names) now saves the text without the NUL instead of failing with 500, because PostgreSQL `TEXT` cannot store that character. Gift idea names still reject every other control character with 422 `invalid`.
+- **Options considered:** drop it silently (chosen); reject it with 422 `invalid` in each validator.
+- **Rationale:** a real user can hardly type a NUL, so losing it harms no one; one change in one place covers every field and matches how other invisible characters are handled (#26).
+- **Source:** found in plan 4 Task 3 (gift idea names); owner's choice in chat on 2026-12-17 ("Bỏ NUL đi (lặng lẽ)"), following Claude's recommendation.

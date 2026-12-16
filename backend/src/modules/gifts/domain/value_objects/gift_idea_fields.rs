@@ -60,8 +60,8 @@ impl GiftIdeaFields {
         if name.is_empty() {
             push(&mut errors, "name", "required");
         } else if name.chars().any(char::is_control) {
-            // `clean_user_line` keeps control characters such as U+0000,
-            // which PostgreSQL `TEXT` rejects: answer 422, not 500.
+            // `clean_user_line` drops U+0000 but keeps other control
+            // characters; a catalogue name must not hold any.
             push(&mut errors, "name", "invalid");
         } else if name.chars().count() > MAX_NAME_CHARS {
             push(&mut errors, "name", "too_long");
@@ -238,7 +238,7 @@ mod tests {
 
     #[test]
     fn name_with_a_control_character_is_invalid() {
-        for name in ["Nến\u{0}thơm", "Nến\u{7}thơm"] {
+        for name in ["Nến\u{7}thơm", "Nến\u{1B}thơm"] {
             let input = GiftIdeaInput {
                 name: name.to_owned(),
                 ..valid_input()

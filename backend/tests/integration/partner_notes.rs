@@ -347,6 +347,19 @@ async fn responses_never_include_analysis_fields(pool: PgPool) {
 }
 
 #[sqlx::test]
+async fn note_with_nul_is_saved_without_it(pool: PgPool) {
+    // PostgreSQL `TEXT` cannot hold U+0000: it is dropped, not a 500
+    // (DECISIONS #59).
+    let app = TestApp::new(pool);
+    let an = token_for(&app, "an@example.com").await;
+
+    let created = create_note(&app, &an, "Thích\u{0} trà sữa").await;
+    assert_eq!(created.status, StatusCode::CREATED, "{}", created.text);
+    assert_eq!(created.body["body"], "Thích trà sữa");
+    assert_eq!(bodies(&list(&app, &an).await), ["Thích trà sữa"]);
+}
+
+#[sqlx::test]
 async fn requires_access_token(pool: PgPool) {
     let app = TestApp::new(pool);
     let id = Uuid::from_u128(1).to_string();

@@ -418,7 +418,7 @@ async fn create_validates_fields(pool: PgPool) {
         ),
         (with(json!({ "name": "  " })), "name", "required"),
         (with(json!({ "name": "a".repeat(61) })), "name", "too_long"),
-        (with(json!({ "name": "Nến\u{0}thơm" })), "name", "invalid"),
+        (with(json!({ "name": "Nến\u{7}thơm" })), "name", "invalid"),
         (
             with(json!({ "gift_type": "Quà\nmới" })),
             "gift_type",
