@@ -56,20 +56,23 @@ pub async fn delete_for_refresh_in_tx(
     Ok(deleted.rows_affected())
 }
 
-/// The unlink step of `gifts` (P62): deletes every occasion state of these
-/// users (both members of the couple), since budgets, reminders and the
-/// gift being shown belong to the old partner. Keeps `gift_history`: it is
-/// only read for the same couple, and "refresh notes" deletes it. Returns
-/// the number of rows deleted.
+/// The unlink step (P62) and the link step (DECISIONS #60) of `gifts`:
+/// deletes every occasion state of these users (both members of the
+/// couple), since budgets, reminders and the gift being shown belong to the
+/// time before. Keeps `gift_history`: it is only read for the same couple,
+/// and "refresh notes" deletes it. Returns the number of rows deleted.
 pub async fn delete_occasions_for_users_in_tx(
     conn: &mut PgConnection,
     user_ids: &[Uuid],
 ) -> Result<u64, GiftOccasionRepoError> {
     // Lock order: users → couples/couple_members → date_plans → date_plan_*
-    // → gift_* (P62). Runs last in the unlink transaction, after the couple
-    // row lock and the cancellation of the couple's upcoming plans. A gift
-    // request holding one of these rows takes no lock this transaction
-    // holds, so this only waits for it to finish.
+    // → gift_* (P62). Runs last in the unlink transaction (after the couple
+    // row lock and the cancellation of the couple's upcoming plans) and in
+    // the link transaction (after both users' rows are locked). A gift
+    // write holds `users … FOR SHARE` and `couples … FOR SHARE` before any
+    // gift row, so it either finished before those locks were taken (and
+    // its row is deleted here) or waits for this transaction and then finds
+    // the couple changed.
     let deleted = sqlx::query!(
         "DELETE FROM gift_occasions WHERE user_id = ANY($1)",
         user_ids,

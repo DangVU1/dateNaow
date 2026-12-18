@@ -138,6 +138,17 @@ pub const DATE_PLAN_SUGGEST_PER_USER: LimitPolicy = LimitPolicy {
     window: Duration::minutes(10),
 };
 
+/// Action prefix of the gift suggestion counter keys
+/// (`gift_suggest:user:...`).
+pub const GIFT_SUGGEST_ACTION: &str = "gift_suggest";
+/// Gift suggestions: 30 per signed-in account in 10 minutes, all occasions
+/// together (O13, P60). Slows down probing the names of the partner's
+/// wished gifts.
+pub const GIFT_SUGGEST_PER_USER: LimitPolicy = LimitPolicy {
+    max: 30,
+    window: Duration::minutes(10),
+};
+
 /// Rows older than this are deleted on every `acquire`. Must be at least the
 /// longest policy window.
 const PRUNE_AFTER: Duration = Duration::minutes(60);
@@ -517,6 +528,8 @@ mod tests {
         assert_eq!(DATE_PLAN_LOCATION_ACTION, "date_plan_location");
         assert_eq!(minutes(DATE_PLAN_SUGGEST_PER_USER), (30, 10));
         assert_eq!(DATE_PLAN_SUGGEST_ACTION, "date_plan_suggest");
+        assert_eq!(minutes(GIFT_SUGGEST_PER_USER), (30, 10));
+        assert_eq!(GIFT_SUGGEST_ACTION, "gift_suggest");
         for policy in [
             LOGIN_PER_PAIR,
             LOGIN_PER_IP,
@@ -530,6 +543,7 @@ mod tests {
             DATE_PLAN_CHAT_PER_USER,
             DATE_PLAN_LOCATION_PER_USER_PLAN,
             DATE_PLAN_SUGGEST_PER_USER,
+            GIFT_SUGGEST_PER_USER,
         ] {
             assert!(policy.window <= PRUNE_AFTER);
         }

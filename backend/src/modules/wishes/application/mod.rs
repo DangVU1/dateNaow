@@ -9,7 +9,7 @@ pub mod error;
 pub mod get_wishes_for_giver;
 pub mod list_wishes;
 #[cfg(test)]
-mod test_support;
+pub(crate) mod test_support;
 pub mod update_wish;
 
 pub use error::WishesError;

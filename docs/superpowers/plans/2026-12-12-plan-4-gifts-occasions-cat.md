@@ -561,7 +561,7 @@ async fn sweep_deletes_occasions_older_than_30_days_only(pool: PgPool)
 
   `GiftSuggestion` = `{"gift_name","price":{"min_vnd","max_vnd"},"reason":{"kind":"very_wanted"|"liked_tag"|"occasion"|"budget_fit","tag": "thư giãn"|null}}` (P59). `SuggestGiftHandler`: dựng `OccasionContext` → giới hạn → lấy `GetWishesForGiver { giver_id: actor }`, `GetPartnerTags { author_id: actor }`, `ideas.visible()`, `chosen_before(actor, couple_id, except = key)` → `selection::rank` → `next(shown)` (restart thì `shown = []`) → `show(…)` → trả. Không gọi `PlanEvents`.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-19: đủ các test dưới đây; thêm sau review: `writes_refuse_a_couple_that_changed_and_recreate_nothing`, `a_write_waiting_for_an_unlink_finds_the_couple_changed`, `a_write_waiting_for_a_link_finds_the_couple_changed`, `linking_deletes_both_users_occasion_states_but_keeps_history` (#60), `answers_follow_the_occasion_kind`, `restart_with_nothing_fitting_clears_the_round`, `a_plan_and_the_holiday_on_its_day_are_one_occasion_for_history`, unit `a_plan_evening_holds_every_calendar_occasion_on_its_day`, `a_changed_couple_builds_the_request_again_once`, và trong `openapi.rs` một test: route quà không có tham số đường dẫn hay query, `GiftSuggestion` chỉ có `gift_name`/`price`/`reason`.)
 
 ```rust
 // unit (repo giả, FakeClock)
@@ -586,13 +586,13 @@ async fn two_plans_on_a_holiday_pick_the_earliest(pool: PgPool)
 fn config_rejects_negative_gift_weight()
 ```
 
-- [ ] **Step 2:** `cargo test`: FAIL.
-- [ ] **Step 3:** Viết code, `ApiDoc`, `cargo sqlx prepare -- --all-targets`. Cập nhật `privacy_sweep.rs`:
+- [x] **Step 2:** (Xong: không biên dịch, thiếu `Config::gift_weights`, `GIFT_SUGGEST_ACTION`, `GiftOccasionRepoError::CoupleChanged`, tham số cặp của các lệnh ghi; route chưa có.) `cargo test`: FAIL.
+- [x] **Step 3:** (Xong. Thêm #60: `redeem` xóa `gift_occasions` của cả hai người, giữ `gift_history`. Mọi lệnh ghi `gift_occasions` nhận `couple_id` của ngữ cảnh, khóa `users … FOR SHARE` rồi cặp hiện tại `FOR SHARE OF c` (`unlinked_at IS NULL`) trước `insert_and_lock`; cặp khác → `CoupleChanged`, handler dựng lại ngữ cảnh và thử lại một lần, lần hai → 500; lần thử của giới hạn chỉ ghi một lần. Khác plan có chủ ý: `ready` không thay câu trả lời đã có và không đụng lịch sử (`UPDATE … WHERE answer IS NULL`, đổi repository của Task 5); `dismiss`/`ready` luôn theo mã dịp lịch kể cả khi có buổi hẹn trùng ngày (trả lời lời nhắc, P50), còn `chosen`/`self`/`none`, ngân sách, gợi ý theo buổi hẹn (P49); `restart` không bắt buộc (mặc định `false`); kiểm tra đầu vào trước mọi lần đọc (mã sai → 422 `occasion: invalid`, câu trả lời lạ → 422 `answer: invalid_choice`); kiểm tra ngân sách trước giới hạn (409 `budget_required` không tính lần thử); `restart` mà không còn món nào thì xóa `current_key` và `shown_keys` (sau đó "Chốt" → 409 `no_suggestion`); một buổi tối là một dịp (P49): với dịp buổi hẹn, mọi mã dịp lịch rơi đúng ngày buổi hẹn được tính là "dịp này" khi trừ −3 và khi câu trả lời mới thay món đã chốt; không handler quà nào giữ `PlanEvents` (WebSocket im lặng được kiểm ở test tích hợp); `privacy_sweep` thêm dữ liệu dò ngân sách Valentine `6 666 666` của An. Giới hạn đã biết: buổi hẹn đã bắt đầu hoặc bị hủy thì mã dịp lịch của ngày đó đứng riêng, nên món đã chốt bằng mã buổi hẹn bị tính là "dịp khác"; `answer(chosen)` lúc chưa liên kết chạy cùng lúc với "làm mới ghi chú" có thể để lại một dòng lịch sử `couple_id NULL`; `shown_keys` đọc ngoài khóa, hai yêu cầu gợi ý cùng lúc về lý thuyết có thể trả 500.) Viết code, `ApiDoc`, `cargo sqlx prepare -- --all-targets`. Cập nhật `privacy_sweep.rs`:
   - Dời `SURPRISE_STARTS_AT` (hiện `2027-02-14T12:34:00Z`) sang một ngày **không phải dịp lễ nào**, ví dụ `2027-03-27T12:34:00Z`, và sửa chuỗi tương ứng trong `FORBIDDEN_TEXT`: `GET /gifts/occasions` của Bình và Chi liệt kê Valentine `2027-02-14` một cách hợp lệ, nên chuỗi dò cũ sẽ làm test đỏ.
   - `GET /gifts/occasions` của Bình và Chi → 200 (không dữ liệu của An).
   - Vòng quét lệnh ghi bỏ qua route không có tham số đường dẫn (`has_path_param`), nên thêm hằng `BODY_KEYED_ROUTES` (mọi route `/gifts/*` và `/cat/next` ghi), một test khẳng định danh sách này khớp đúng các route đó trong OpenAPI, và với mỗi route: body dùng mã dịp `plan-{id buổi hẹn bất ngờ của An}` (hoặc `plan_id` cho `/cat/next`) → Bình và Chi nhận 404.
-- [ ] **Step 4:** Đủ kiểm tra backend: PASS.
-- [ ] **Step 5: Commit:** `feat(gifts): suggest gifts for an occasion with private budgets`
+- [x] **Step 4:** (Xong: xem kết quả trong commit; review `code-reviewer` hai lượt, 0 lỗi chặn; đã sửa: xóa vòng khi `restart` không ra món, một buổi tối là một dịp (cả sinh nhật trùng ngày lễ), test chờ khóa thật với hủy liên kết và liên kết, kiểu `CalendarKind` cho danh sách dịp, bỏ biến `RecordingPlanEvents` không nối vào đâu.) Đủ kiểm tra backend: PASS.
+- [x] **Step 5: Commit:** `feat(gifts): suggest gifts for an occasion with private budgets`
 
 ---
 

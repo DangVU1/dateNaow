@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, gift_key FROM gift_history\n               WHERE giver_id = $1 AND couple_id IS NOT DISTINCT FROM $2 AND occasion_key <> $3",
+  "query": "SELECT id, gift_key FROM gift_history\n               WHERE giver_id = $1 AND couple_id IS NOT DISTINCT FROM $2\n                 AND occasion_key <> ALL($3)",
   "describe": {
     "columns": [
       {
@@ -30,7 +30,7 @@
       "Left": [
         "Uuid",
         "Uuid",
-        "Text"
+        "TextArray"
       ]
     },
     "nullable": [
@@ -38,5 +38,5 @@
       false
     ]
   },
-  "hash": "b301274f9ab6d671b8e58bf430114ba83eec39987b9716207b4f7d7234ed8c65"
+  "hash": "53667bafc42c17f73138149129a0dccd35d557ae26623c54b35e66b3853f3030"
 }

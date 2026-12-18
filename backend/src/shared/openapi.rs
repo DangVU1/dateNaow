@@ -24,8 +24,10 @@ use crate::modules::date_plans::presentation::dto::{
 use crate::modules::date_plans::presentation::handlers as date_plans;
 use crate::modules::date_plans::presentation::ws as date_plan_ws;
 use crate::modules::gifts::presentation::dto::{
-    AdminGiftIdeaListResponse, AdminGiftIdeaResponse, GiftIdeaRequest, GiftOccasionSchema,
-    GiftTypesResponse,
+    AdminGiftIdeaListResponse, AdminGiftIdeaResponse, GiftAnswerRequest, GiftIdeaRequest,
+    GiftOccasionItemResponse, GiftOccasionSchema, GiftOccasionsResponse, GiftPriceResponse,
+    GiftReasonResponse, GiftSuggestionBody, GiftSuggestionRequest, GiftSuggestionResponse,
+    GiftTypesResponse, OccasionBudgetRequest, OccasionBudgetResponse,
 };
 use crate::modules::gifts::presentation::handlers as gifts;
 use crate::modules::partner_notes::presentation::dto::{
@@ -103,6 +105,10 @@ use crate::shared::health;
         gifts::hide_gift_idea,
         gifts::unhide_gift_idea,
         gifts::list_gift_types,
+        gifts::list_occasions,
+        gifts::set_occasion_budget,
+        gifts::suggest_gift,
+        gifts::answer_gift,
         date_plans::create_plan,
         date_plans::list_plans,
         date_plans::get_plan,
@@ -180,7 +186,17 @@ use crate::shared::health;
         GiftIdeaRequest,
         AdminGiftIdeaResponse,
         AdminGiftIdeaListResponse,
-        GiftTypesResponse
+        GiftTypesResponse,
+        GiftOccasionsResponse,
+        GiftOccasionItemResponse,
+        OccasionBudgetRequest,
+        OccasionBudgetResponse,
+        GiftSuggestionRequest,
+        GiftSuggestionResponse,
+        GiftSuggestionBody,
+        GiftPriceResponse,
+        GiftReasonResponse,
+        GiftAnswerRequest
     )),
     modifiers(&BearerAuth)
 )]

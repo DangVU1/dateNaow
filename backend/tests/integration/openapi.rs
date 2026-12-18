@@ -282,3 +282,34 @@ async fn openapi_plan_summary_has_cancel_reason_like_the_detail(pool: PgPool) {
         "summary: {summary}"
     );
 }
+
+/// The gift suggestion routes of plan 4 Task 6, as mounted by
+/// `gifts::presentation::routes` and listed in `ApiDoc`. Occasion keys are
+/// never path or query parameters (P59).
+#[sqlx::test(migrations = false)]
+async fn openapi_lists_every_gift_suggestion_path(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    for (path, method) in [
+        ("/api/v1/gifts/occasions", "get"),
+        ("/api/v1/gifts/budget", "put"),
+        ("/api/v1/gifts/suggestion", "post"),
+        ("/api/v1/gifts/answer", "post"),
+    ] {
+        let operation = &res.body["paths"][path][method];
+        assert!(operation.is_object(), "missing {method} {path}");
+        assert!(
+            operation["parameters"].as_array().is_none_or(Vec::is_empty),
+            "{method} {path} has parameters: {operation}"
+        );
+    }
+    let suggestion = &res.body["components"]["schemas"]["GiftSuggestion"];
+    let mut fields: Vec<&str> = suggestion["properties"]
+        .as_object()
+        .unwrap_or_else(|| panic!("no GiftSuggestion schema: {}", res.text))
+        .keys()
+        .map(String::as_str)
+        .collect();
+    fields.sort_unstable();
+    assert_eq!(fields, ["gift_name", "price", "reason"]);
+}

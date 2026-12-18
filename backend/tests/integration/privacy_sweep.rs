@@ -8,7 +8,9 @@
 //! see or change An's notes, partner birthday, wishes, gender, surprise date
 //! plan (its time, budgets, partner area and confirmed place: Bình gets 404
 //! for it, like for any unknown id), her gift budgets, her location, nor her
-//! private nickname for Bình (plan 3 Task 10).
+//! private nickname for Bình (plan 3 Task 10), nor her gift occasion budget
+//! (plan 4 Task 6). The gift routes take the occasion key in the body, so
+//! they are swept with An's surprise plan key there (`BODY_KEYED_ROUTES`).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -31,7 +33,9 @@ const BIRTH_YEAR: i64 = 1987;
 
 /// An's surprise plan (created while linked to Bình). An "odd" time and
 /// budgets made of one repeated digit, so any trace of them is easy to spot.
-const SURPRISE_STARTS_AT: &str = "2027-02-14T12:34:00Z";
+/// Not a holiday (plan 4 Task 6): `GET /api/v1/gifts/occasions` lists every
+/// holiday's date to Bình and Chi legitimately.
+const SURPRISE_STARTS_AT: &str = "2027-03-27T12:34:00Z";
 const SURPRISE_OUTING_VND: i64 = 3_333_333;
 const SURPRISE_GIFT_VND: i64 = 4_444_444;
 /// Not probed as text: `GET /api/v1/areas` lists it legitimately. The
@@ -53,6 +57,11 @@ const AN_LOCATION_TEXT: [&str; 2] = ["10.91", "106.43"];
 /// An's private nickname for Bình.
 const NICKNAME: &str = "CANARYNICK";
 
+/// An's gift budget for Valentine (plan 4 Task 6), a day without a plan,
+/// so it is stored as her occasion budget.
+const AN_OCCASION_BUDGET_VND: i64 = 6_666_666;
+const VALENTINE_KEY: &str = "valentine-2027-02-14";
+
 /// Both of An's gift budgets: no `my_gift_budget_vnd` seen by Bình or Chi
 /// may hold one of them.
 const AN_GIFT_BUDGETS: [i64; 2] = [SURPRISE_GIFT_VND, TOGETHER_GIFT_VND];
@@ -60,7 +69,7 @@ const AN_GIFT_BUDGETS: [i64; 2] = [SURPRISE_GIFT_VND, TOGETHER_GIFT_VND];
 /// Substrings that must never appear in a response to Bình or Chi
 /// (compared case-insensitively). The id of An's surprise plan is checked
 /// too (`assert_no_leak`), and An's coordinates by `structural_leaks`.
-const FORBIDDEN_TEXT: [&str; 11] = [
+const FORBIDDEN_TEXT: [&str; 12] = [
     "canarynote",
     "canarywish",
     AN_GENDER,
@@ -71,7 +80,8 @@ const FORBIDDEN_TEXT: [&str; 11] = [
     "3333333",
     "4444444",
     "5555555",
-    "2027-02-14",
+    "6666666",
+    "2027-03-27",
 ];
 
 /// Write routes (`POST`/`PUT`/`PATCH`/`DELETE`) with a path parameter that
@@ -94,6 +104,18 @@ const ADMIN_ROUTES: [(&str, &str); 11] = [
     ("PATCH", "/api/v1/admin/gift-ideas/{id}"),
     ("POST", "/api/v1/admin/gift-ideas/{id}/hide"),
     ("POST", "/api/v1/admin/gift-ideas/{id}/unhide"),
+];
+
+/// Write routes without a path parameter whose body names an occasion key
+/// (plan 4 Task 6, P59: keys travel in bodies only). The write sweep skips
+/// routes without a path parameter, so these are swept apart, with An's
+/// surprise plan key in the body (`partner_and_admin_cannot_use_the_
+/// surprise_plan_key_on_gift_routes`). `body_keyed_routes_match_openapi`
+/// keeps the list in step with the API.
+const BODY_KEYED_ROUTES: [(&str, &str); 3] = [
+    ("PUT", "/api/v1/gifts/budget"),
+    ("POST", "/api/v1/gifts/suggestion"),
+    ("POST", "/api/v1/gifts/answer"),
 ];
 
 /// A 1x1-PNG-shaped photo for `PUT /api/v1/admin/places/{id}/photo`: the
@@ -375,6 +397,14 @@ async fn setup(pool: PgPool) -> Fixture {
         nickname.text
     );
 
+    let budget = app
+        .put("/api/v1/gifts/budget")
+        .bearer(&an.token)
+        .json(&json!({ "occasion": VALENTINE_KEY, "amount_vnd": AN_OCCASION_BUDGET_VND }))
+        .send()
+        .await;
+    assert_eq!(budget.status, StatusCode::OK, "{}", budget.text);
+
     let fixture = Fixture {
         app,
         pool,
@@ -419,6 +449,13 @@ async fn assert_canaries_exist(f: &Fixture) {
     }
     assert_eq!(own["notes"]["birthday"]["year"], BIRTH_YEAR, "{own}");
     assert_eq!(own["couple"]["partner_nickname"], NICKNAME, "{own}");
+    let valentine = own["occasions"]["items"]
+        .as_array()
+        .expect("occasion items")
+        .iter()
+        .find(|item| item["key"] == VALENTINE_KEY)
+        .unwrap_or_else(|| panic!("no Valentine: {own}"));
+    assert_eq!(valentine["my_budget_vnd"], AN_OCCASION_BUDGET_VND, "{own}");
 
     let surprise = &own["surprise"];
     assert_eq!(surprise["mode"], "surprise", "{own}");
@@ -477,6 +514,7 @@ async fn an_private_data(f: &Fixture) -> Value {
         ("plans", "/api/v1/date-plans"),
         ("surprise", surprise.as_str()),
         ("together", together.as_str()),
+        ("occasions", "/api/v1/gifts/occasions"),
     ] {
         let res = f.app.get(path).bearer(&f.an.token).send().await;
         assert_eq!(res.status, StatusCode::OK, "{path}: {}", res.text);
@@ -819,6 +857,21 @@ async fn partner_cannot_see_private_data_through_any_get_endpoint(pool: PgPool) 
     assert_eq!(list["total"], 1, "{seen:?}");
     assert_eq!(list["items"][0]["id"], f.together_plan.as_str(), "{seen:?}");
     assert!(!list.to_string().contains(&f.surprise_plan), "{seen:?}");
+    assert_own_occasions_only(&seen);
+}
+
+/// Plan 4 Task 6: `GET /api/v1/gifts/occasions` answered the caller's own
+/// calendar: holidays and the couple's anniversary (none here), never An's
+/// birthday note of Bình nor any budget.
+fn assert_own_occasions_only(seen: &BTreeMap<String, Value>) {
+    let items = seen["/api/v1/gifts/occasions"]["items"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no occasions: {seen:?}"));
+    assert!(!items.is_empty(), "{seen:?}");
+    for item in items {
+        assert_eq!(item["kind"], "holiday", "{item}");
+        assert_eq!(item["my_budget_vnd"], Value::Null, "{item}");
+    }
 }
 
 #[sqlx::test]
@@ -837,6 +890,7 @@ async fn admin_cannot_see_private_data_through_any_get_endpoint(pool: PgPool) {
     assert!(seen.contains_key("/api/v1/admin/gift-ideas"), "{seen:?}");
     assert!(seen.contains_key("/api/v1/admin/gift-types"), "{seen:?}");
     assert_eq!(seen["/api/v1/date-plans"]["total"], 0, "{seen:?}");
+    assert_own_occasions_only(&seen);
 }
 
 /// Adds a place card and An's pending pick of it to An's together plan;
@@ -1073,6 +1127,8 @@ async fn sweep_covers_at_least_the_known_get_paths(pool: PgPool) {
         "/api/v1/admin/gift-ideas",
         "/api/v1/admin/gift-ideas/{id}",
         "/api/v1/admin/gift-types",
+        // Plan 4 Task 6.
+        "/api/v1/gifts/occasions",
     ] {
         assert!(gets.contains(path), "GET {path} not in OpenAPI: {gets:?}");
     }
@@ -1259,4 +1315,79 @@ async fn partner_suggestions_reveal_nothing_of_an(pool: PgPool) {
     assert_eq!(res.body["my_location_set"], true, "{}", res.text);
     assert_eq!(res.body["partner_location_set"], true, "{}", res.text);
     assert_no_leak("Bình", &format!("GET {plan}"), &res, &f.surprise_plan);
+}
+
+/// Plan 4 Task 6: every write without a path parameter that names an
+/// occasion in its body is in `BODY_KEYED_ROUTES`, and nothing else is.
+#[sqlx::test]
+async fn body_keyed_routes_match_openapi(pool: PgPool) {
+    let app = TestApp::new(pool);
+    let documented: BTreeSet<(String, String)> = operations(&app)
+        .await
+        .into_iter()
+        .filter(|(method, template)| {
+            method != "GET"
+                && !has_path_param(template)
+                && (template.starts_with("/api/v1/gifts/") || template == "/api/v1/cat/next")
+        })
+        .collect();
+    let listed: BTreeSet<(String, String)> = BODY_KEYED_ROUTES
+        .iter()
+        .map(|(method, template)| ((*method).to_owned(), (*template).to_owned()))
+        .collect();
+    assert_eq!(documented, listed);
+}
+
+/// Plan 4 Task 6 (P59, Review Focus 3 and 4): the key of An's surprise plan
+/// in the body of every gift write answers 404 to Bình and Chi (an admin
+/// gets no special access), exactly like an unknown plan, and changes
+/// nothing of An's: her plan's gift budget stays, and no occasion state is
+/// written for anyone else.
+#[sqlx::test]
+async fn partner_and_admin_cannot_use_the_surprise_plan_key_on_gift_routes(pool: PgPool) {
+    let f = setup(pool).await;
+    let before = an_private_data(&f).await;
+    let key = format!("plan-{}", f.surprise_plan);
+    let mut swept = BTreeSet::new();
+    for (method, path) in BODY_KEYED_ROUTES {
+        let bodies = match path {
+            "/api/v1/gifts/budget" => vec![json!({ "occasion": key, "amount_vnd": 1_000 })],
+            "/api/v1/gifts/suggestion" => vec![json!({ "occasion": key, "restart": true })],
+            "/api/v1/gifts/answer" => ["chosen", "self", "none"]
+                .into_iter()
+                .map(|answer| json!({ "occasion": key, "answer": answer }))
+                .collect(),
+            other => panic!("no body for {method} {other}: add one"),
+        };
+        for body in bodies {
+            for (who, caller) in [("Bình", &f.binh), ("Chi", &f.chi)] {
+                let req = match method {
+                    "POST" => f.app.post(path),
+                    "PUT" => f.app.put(path),
+                    other => panic!("unexpected method {other}"),
+                };
+                let res = req.bearer(&caller.token).json(&body).send().await;
+                assert_eq!(
+                    res.status,
+                    StatusCode::NOT_FOUND,
+                    "{who} {method} {path} {body}: {}",
+                    res.text
+                );
+                assert_no_leak(who, &format!("{method} {path}"), &res, &f.surprise_plan);
+            }
+        }
+        swept.insert(format!("{method} {path}"));
+    }
+    assert_eq!(swept.len(), BODY_KEYED_ROUTES.len());
+
+    let after = an_private_data(&f).await;
+    assert_eq!(after, before, "An's data changed during the sweep");
+    let others: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM gift_occasions o JOIN users u ON u.id = o.user_id \
+         WHERE u.email <> 'an@example.com'",
+    )
+    .fetch_one(&f.pool)
+    .await
+    .expect("count");
+    assert_eq!(others, 0);
 }

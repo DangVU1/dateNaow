@@ -2,12 +2,14 @@
 //! SQL for the `gift_occasions` and `gift_history` tables lives here; the
 //! deletes that other transactions and the sweep run are in `cleanup.rs`.
 //!
-//! Every write is one transaction: [`insert_and_lock`] makes sure the row
-//! of `(user_id, occasion_key)` exists and locks it, then the write runs
-//! under that lock, so two requests of one user for one occasion run one
-//! after the other. Lock order: `users` → `couples`/`couple_members` →
-//! `date_plans` → `date_plan_*` → `gift_*` (P62); the insert takes only
-//! key-share locks on the `users` and `date_plans` rows it references.
+//! Every write is one transaction: [`insert_and_lock`] first checks, under
+//! `users` and `couples` row locks, that the user's couple is still the one
+//! the request was built for ([`lock_couple`]), then makes sure the row of
+//! `(user_id, occasion_key)` exists and locks it; the write runs under that
+//! lock, so two requests of one user for one occasion run one after the
+//! other. Lock order: `users` → `couples`/`couple_members` → `date_plans` →
+//! `date_plan_*` → `gift_*` (P62); the insert takes only key-share locks on
+//! the `users` and `date_plans` rows it references.
 //!
 //! Logs never hold an occasion key, a date, a budget or a gift key (P63):
 //! a stored value that cannot be read is reported by user or row id only.
@@ -52,19 +54,58 @@ struct LockedRow {
     current_key: Option<String>,
 }
 
-/// Inserts the row of `(user_id, key)` if missing and locks it until the
-/// transaction ends. A concurrent insert of the same row waits for the
-/// first transaction and then finds the row. An unlink can delete an
-/// existing row between the insert (which then did nothing) and the lock;
-/// the lock then finds no row, so the pair runs a second time and the row is
-/// created again. Checking that the couple still exists is the caller's
-/// job: a write tied to a couple locks `couples … FOR SHARE` and checks
-/// `unlinked_at IS NULL` before calling this (lock order, P62).
+/// Checks that `user_id`'s current couple is `expected` (`None`: single),
+/// and keeps it so until the transaction ends. `CoupleChanged` otherwise.
+///
+/// Lock order: `users` → `couples` (P62). `users … FOR SHARE` waits for a
+/// link (`redeem` locks both users' rows `FOR NO KEY UPDATE`, then deletes
+/// their occasion states, DECISIONS #60) and keeps one from starting;
+/// `couples … FOR SHARE` does the same with an unlink (`UPDATE couples SET
+/// unlinked_at`, then the delete of P62). So a write either commits before
+/// the link or unlink, whose delete then removes its row, or runs after it
+/// and sees the new couple here. After waiting for an unlink, the row lock
+/// re-checks `unlinked_at IS NULL` on the updated couple row, so the ended
+/// couple is not returned.
+async fn lock_couple(
+    conn: &mut PgConnection,
+    user_id: Uuid,
+    expected: Option<Uuid>,
+) -> Result<(), GiftOccasionRepoError> {
+    sqlx::query_scalar!("SELECT id FROM users WHERE id = $1 FOR SHARE", user_id)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(database)?;
+    let current = sqlx::query_scalar!(
+        r#"SELECT c.id FROM couple_members m
+           JOIN couples c ON c.id = m.couple_id
+           WHERE m.user_id = $1 AND m.left_at IS NULL AND c.unlinked_at IS NULL
+           FOR SHARE OF c"#,
+        user_id,
+    )
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(database)?;
+    if current == expected {
+        Ok(())
+    } else {
+        Err(GiftOccasionRepoError::CoupleChanged)
+    }
+}
+
+/// Checks the couple ([`lock_couple`]), then inserts the row of
+/// `(user_id, key)` if missing and locks it until the transaction ends. A
+/// concurrent insert of the same row waits for the first transaction and
+/// then finds the row. The hourly sweep can still delete an existing row
+/// between the insert (which then did nothing) and the lock; the lock then
+/// finds no row, so the pair runs a second time and the row is created
+/// again.
 async fn insert_and_lock(
     conn: &mut PgConnection,
     user_id: Uuid,
+    couple_id: Option<Uuid>,
     key: &OccasionKey,
 ) -> Result<LockedRow, GiftOccasionRepoError> {
+    lock_couple(conn, user_id, couple_id).await?;
     let stored_key = key.to_string();
     let (occasion_on, plan_id) = key_columns(key);
     for _ in 0..2 {
@@ -213,12 +254,13 @@ impl GiftOccasionRepository for PgGiftOccasionRepository {
     async fn mark_reminder(
         &self,
         user_id: Uuid,
+        couple_id: Option<Uuid>,
         key: &OccasionKey,
         stage: ReminderStage,
         now: DateTime<Utc>,
     ) -> Result<bool, GiftOccasionRepoError> {
         let mut tx = self.pool.begin().await.map_err(database)?;
-        insert_and_lock(&mut tx, user_id, key).await?;
+        insert_and_lock(&mut tx, user_id, couple_id, key).await?;
         let stored_key = key.to_string();
         let marked = match stage {
             ReminderStage::Early => sqlx::query!(
@@ -249,6 +291,7 @@ impl GiftOccasionRepository for PgGiftOccasionRepository {
     async fn record_appearance(
         &self,
         user_id: Uuid,
+        couple_id: Option<Uuid>,
         key: &OccasionKey,
         window_index: u8,
         today: NaiveDate,
@@ -260,7 +303,7 @@ impl GiftOccasionRepository for PgGiftOccasionRepository {
             return Err(storage_msg("appearance window index out of range"));
         };
         let mut tx = self.pool.begin().await.map_err(database)?;
-        insert_and_lock(&mut tx, user_id, key).await?;
+        insert_and_lock(&mut tx, user_id, couple_id, key).await?;
         // `answer IS NULL`: a plan occasion only ever gets "chosen", "self"
         // or "none", which all end the suggestions; "ready" is for calendar
         // occasions only (Task 6 refuses it for a plan).
@@ -286,6 +329,7 @@ impl GiftOccasionRepository for PgGiftOccasionRepository {
     async fn set_budget(
         &self,
         user_id: Uuid,
+        couple_id: Option<Uuid>,
         key: &OccasionKey,
         amount_vnd: Option<i64>,
     ) -> Result<(), GiftOccasionRepoError> {
@@ -295,7 +339,7 @@ impl GiftOccasionRepository for PgGiftOccasionRepository {
             ));
         }
         let mut tx = self.pool.begin().await.map_err(database)?;
-        insert_and_lock(&mut tx, user_id, key).await?;
+        insert_and_lock(&mut tx, user_id, couple_id, key).await?;
         sqlx::query!(
             r#"UPDATE gift_occasions SET budget_vnd = $3
                WHERE user_id = $1 AND occasion_key = $2"#,
@@ -312,12 +356,13 @@ impl GiftOccasionRepository for PgGiftOccasionRepository {
     async fn show(
         &self,
         user_id: Uuid,
+        couple_id: Option<Uuid>,
         key: &OccasionKey,
         gift_key: &GiftKey,
         restart: bool,
     ) -> Result<(), GiftOccasionRepoError> {
         let mut tx = self.pool.begin().await.map_err(database)?;
-        let locked = insert_and_lock(&mut tx, user_id, key).await?;
+        let locked = insert_and_lock(&mut tx, user_id, couple_id, key).await?;
         // A stored string that cannot be read is dropped, as `state()`
         // leaves it out: the caller's count of shown gifts stays right.
         let mut shown: Vec<String> = if restart {
@@ -355,14 +400,35 @@ impl GiftOccasionRepository for PgGiftOccasionRepository {
         tx.commit().await.map_err(database)
     }
 
+    async fn clear_round(
+        &self,
+        user_id: Uuid,
+        couple_id: Option<Uuid>,
+        key: &OccasionKey,
+    ) -> Result<(), GiftOccasionRepoError> {
+        let mut tx = self.pool.begin().await.map_err(database)?;
+        insert_and_lock(&mut tx, user_id, couple_id, key).await?;
+        sqlx::query!(
+            r#"UPDATE gift_occasions SET shown_keys = '{}', current_key = NULL
+               WHERE user_id = $1 AND occasion_key = $2"#,
+            user_id,
+            key.to_string(),
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(database)?;
+        tx.commit().await.map_err(database)
+    }
+
     async fn dismiss(
         &self,
         user_id: Uuid,
+        couple_id: Option<Uuid>,
         key: &OccasionKey,
         now: DateTime<Utc>,
     ) -> Result<(), GiftOccasionRepoError> {
         let mut tx = self.pool.begin().await.map_err(database)?;
-        insert_and_lock(&mut tx, user_id, key).await?;
+        insert_and_lock(&mut tx, user_id, couple_id, key).await?;
         sqlx::query!(
             r#"UPDATE gift_occasions SET dismissed_at = COALESCE(dismissed_at, $3)
                WHERE user_id = $1 AND occasion_key = $2"#,
@@ -379,22 +445,45 @@ impl GiftOccasionRepository for PgGiftOccasionRepository {
     async fn answer(
         &self,
         user_id: Uuid,
-        key: &OccasionKey,
-        answer: GiftAnswer,
         couple_id: Option<Uuid>,
+        key: &OccasionKey,
+        same_evening: &[OccasionKey],
+        answer: GiftAnswer,
         now: DateTime<Utc>,
     ) -> Result<(), GiftOccasionRepoError> {
         let mut tx = self.pool.begin().await.map_err(database)?;
-        let locked = insert_and_lock(&mut tx, user_id, key).await?;
+        let locked = insert_and_lock(&mut tx, user_id, couple_id, key).await?;
         let stored_key = key.to_string();
+        if answer == GiftAnswer::Ready {
+            // "Sẵn sàng rồi" answers a reminder: it never replaces an answer
+            // given to a suggestion, so a chosen gift stays chosen.
+            sqlx::query!(
+                r#"UPDATE gift_occasions SET answer = $3, answered_at = $4
+                   WHERE user_id = $1 AND occasion_key = $2 AND answer IS NULL"#,
+                user_id,
+                stored_key,
+                answer.as_str(),
+                now,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(database)?;
+            return tx.commit().await.map_err(database);
+        }
         // A new answer replaces the earlier one (P52), so a gift chosen
-        // earlier for this occasion, in this couple, is no longer chosen.
+        // earlier for this occasion (under any of its keys, P49), in this
+        // couple, is no longer chosen.
+        let replaced: Vec<String> = std::iter::once(key)
+            .chain(same_evening)
+            .map(OccasionKey::to_string)
+            .collect();
         sqlx::query!(
             r#"DELETE FROM gift_history
-               WHERE giver_id = $1 AND couple_id IS NOT DISTINCT FROM $2 AND occasion_key = $3"#,
+               WHERE giver_id = $1 AND couple_id IS NOT DISTINCT FROM $2
+                 AND occasion_key = ANY($3)"#,
             user_id,
             couple_id,
-            stored_key,
+            &replaced[..],
         )
         .execute(&mut *tx)
         .await
@@ -435,14 +524,16 @@ impl GiftOccasionRepository for PgGiftOccasionRepository {
         &self,
         giver_id: Uuid,
         couple_id: Option<Uuid>,
-        except_key: &OccasionKey,
+        except: &[OccasionKey],
     ) -> Result<BTreeSet<GiftKey>, GiftOccasionRepoError> {
+        let except: Vec<String> = except.iter().map(OccasionKey::to_string).collect();
         let rows = sqlx::query!(
             r#"SELECT id, gift_key FROM gift_history
-               WHERE giver_id = $1 AND couple_id IS NOT DISTINCT FROM $2 AND occasion_key <> $3"#,
+               WHERE giver_id = $1 AND couple_id IS NOT DISTINCT FROM $2
+                 AND occasion_key <> ALL($3)"#,
             giver_id,
             couple_id,
-            except_key.to_string(),
+            &except[..],
         )
         .fetch_all(&self.pool)
         .await

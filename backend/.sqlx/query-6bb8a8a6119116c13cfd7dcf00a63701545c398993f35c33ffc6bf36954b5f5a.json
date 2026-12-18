@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gift_occasions SET answer = $3, answered_at = $4\n                   WHERE user_id = $1 AND occasion_key = $2 AND answer IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6bb8a8a6119116c13cfd7dcf00a63701545c398993f35c33ffc6bf36954b5f5a"
+}

@@ -564,3 +564,11 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** drop it silently (chosen); reject it with 422 `invalid` in each validator.
 - **Rationale:** a real user can hardly type a NUL, so losing it harms no one; one change in one place covers every field and matches how other invisible characters are handled (#26).
 - **Source:** found in plan 4 Task 3 (gift idea names); owner's choice in chat on 2026-12-17 ("Bỏ NUL đi (lặng lẽ)"), following Claude's recommendation.
+
+## #60 — Linking a new couple deletes both users' occasion states (amends P62, #57)
+
+- **Date:** 2026-12-18
+- **Decision:** the link (`redeem`) transaction deletes every `gift_occasions` row of both users, as unlinking already does (P62). `gift_history` is not touched: it is used only within the same couple, and refreshing notes still deletes the old couples' history. Lock order stays `users` → `couples`/`couple_members` → `gift_*`.
+- **Options considered:** delete on linking too (chosen); keep the rows until the occasion is 30 days past (the sweep of #56).
+- **Rationale:** occasion states written while single (reminders shown, "Không", a holiday budget, gift keys already shown, a birthday taken from notes about someone else) belong to that time. Kept, they would carry over to the new couple: for example the new couple's Valentine would count as already dismissed or prepared, and no reminder would show. Found in the review of plan 4 Task 5.
+- **Source:** owner's choice in the plan 4 coordinator chat on 2026-12-18 ("Xóa, làm trong Task 6"), following Claude's recommendation; built in plan 4 Task 6.

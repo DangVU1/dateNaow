@@ -49,13 +49,19 @@ use crate::modules::date_plans::application::update_plan::UpdatePlanHandler;
 use crate::modules::date_plans::application::watch_plan::WatchPlanHandler;
 use crate::modules::date_plans::application::withdraw_pick::WithdrawPickHandler;
 use crate::modules::date_plans::infrastructure::{DatePlanHub, PgDatePlanRepository};
+use crate::modules::gifts::application::answer_gift::AnswerGiftHandler;
 use crate::modules::gifts::application::create_gift_idea::CreateGiftIdeaHandler;
 use crate::modules::gifts::application::get_gift_idea_admin::GetGiftIdeaAdminHandler;
 use crate::modules::gifts::application::list_gift_ideas_admin::ListGiftIdeasAdminHandler;
 use crate::modules::gifts::application::list_gift_types::ListGiftTypesHandler;
+use crate::modules::gifts::application::list_occasions::ListOccasionsHandler;
+use crate::modules::gifts::application::occasion_context::OccasionContextBuilder;
 use crate::modules::gifts::application::set_gift_idea_hidden::SetGiftIdeaHiddenHandler;
+use crate::modules::gifts::application::set_occasion_budget::SetOccasionBudgetHandler;
+use crate::modules::gifts::application::suggest_gift::SuggestGiftHandler;
 use crate::modules::gifts::application::update_gift_idea::UpdateGiftIdeaHandler;
-use crate::modules::gifts::infrastructure::PgGiftIdeaRepository;
+use crate::modules::gifts::domain::GiftWeights;
+use crate::modules::gifts::infrastructure::{PgGiftIdeaRepository, PgGiftOccasionRepository};
 use crate::modules::partner_notes::application::clear_partner_birthday::ClearPartnerBirthdayHandler;
 use crate::modules::partner_notes::application::create_partner_note::CreatePartnerNoteHandler;
 use crate::modules::partner_notes::application::delete_partner_note::DeletePartnerNoteHandler;
@@ -223,6 +229,41 @@ pub type CreateGiftIdea = CreateGiftIdeaHandler<PgGiftIdeaRepository>;
 pub type UpdateGiftIdea = UpdateGiftIdeaHandler<PgGiftIdeaRepository>;
 pub type SetGiftIdeaHidden = SetGiftIdeaHiddenHandler<PgGiftIdeaRepository>;
 pub type ListGiftTypes = ListGiftTypesHandler<PgKeywordRepository>;
+pub type GiftOccasionContext = OccasionContextBuilder<
+    PgPartnerNoteRepository,
+    PgCoupleRepository,
+    PgDatePlanRepository,
+    PgGiftOccasionRepository,
+>;
+pub type ListGiftOccasions = ListOccasionsHandler<
+    PgPartnerNoteRepository,
+    PgCoupleRepository,
+    PgDatePlanRepository,
+    PgGiftOccasionRepository,
+>;
+pub type SetOccasionBudget = SetOccasionBudgetHandler<
+    PgPartnerNoteRepository,
+    PgCoupleRepository,
+    PgDatePlanRepository,
+    PgGiftOccasionRepository,
+>;
+pub type SuggestGift = SuggestGiftHandler<
+    PgPartnerNoteRepository,
+    PgCoupleRepository,
+    PgDatePlanRepository,
+    PgGiftOccasionRepository,
+    PgGiftIdeaRepository,
+    PgWishRepository,
+    PgKeywordRepository,
+    PgUnrecognizedRepository,
+    PgAttemptRepository,
+>;
+pub type AnswerGift = AnswerGiftHandler<
+    PgPartnerNoteRepository,
+    PgCoupleRepository,
+    PgDatePlanRepository,
+    PgGiftOccasionRepository,
+>;
 
 /// The auth use cases, each shared behind an `Arc`.
 #[derive(Clone)]
@@ -513,6 +554,54 @@ impl DatePlansHandlers {
     }
 }
 
+/// The gift suggestion use cases of the signed-in user (plan 4 Task 6),
+/// each shared behind an `Arc`. They read other modules only through these
+/// modules' use cases (P60) and never notify the plan WebSocket (P63).
+#[derive(Clone)]
+pub struct GiftsHandlers {
+    pub list_occasions: Arc<ListGiftOccasions>,
+    pub set_budget: Arc<SetOccasionBudget>,
+    pub suggest: Arc<SuggestGift>,
+    pub answer: Arc<AnswerGift>,
+}
+
+impl GiftsHandlers {
+    fn new(
+        db: &PgPool,
+        clock: &Arc<dyn Clock>,
+        partner_notes: &PartnerNotesHandlers,
+        wishes: &WishesHandlers,
+        couples: &CouplesHandlers,
+        date_plans: &DatePlansHandlers,
+        weights: GiftWeights,
+    ) -> Self {
+        let context: GiftOccasionContext = OccasionContextBuilder::new(
+            partner_notes.get_facts.clone(),
+            couples.get_my_couple.clone(),
+            date_plans.list_gift_plans.clone(),
+            date_plans.get_gift_plan.clone(),
+            PgGiftOccasionRepository::new(db.clone()),
+            clock.clone(),
+        );
+        Self {
+            list_occasions: Arc::new(ListOccasionsHandler::new(context.clone())),
+            set_budget: Arc::new(SetOccasionBudgetHandler::new(
+                context.clone(),
+                date_plans.set_gift_budget.clone(),
+            )),
+            suggest: Arc::new(SuggestGiftHandler::new(
+                context.clone(),
+                PgGiftIdeaRepository::new(db.clone()),
+                wishes.for_giver.clone(),
+                partner_notes.get_tags.clone(),
+                AttemptLimiter::new(PgAttemptRepository::new(db.clone()), clock.clone()),
+                weights,
+            )),
+            answer: Arc::new(AnswerGiftHandler::new(context)),
+        }
+    }
+}
+
 /// The couples use cases, each shared behind an `Arc`.
 #[derive(Clone)]
 pub struct CouplesHandlers {
@@ -574,6 +663,7 @@ pub struct AppState {
     pub admin_places: AdminPlacesHandlers,
     pub admin_gifts: AdminGiftsHandlers,
     pub date_plans: DatePlansHandlers,
+    pub gifts: GiftsHandlers,
     /// The live channels of the open date plan WebSockets (P42). The same
     /// hub is the `PlanEvents` of the date plan use cases and the
     /// `DatePlanEvents` of unlinking.
@@ -659,6 +749,15 @@ impl AppState {
             &plan_events,
             config.place_weights,
         );
+        let gifts = GiftsHandlers::new(
+            &db,
+            &clock,
+            &partner_notes,
+            &wishes,
+            &couples,
+            &date_plans,
+            config.gift_weights,
+        );
         let confirm_reset = Arc::new(ConfirmPasswordResetHandler::new(
             users_repo.clone(),
             PgPasswordResetRepository::new(db.clone()),
@@ -693,6 +792,7 @@ impl AppState {
             admin_places,
             admin_gifts,
             date_plans,
+            gifts,
             date_plan_hub,
         })
     }

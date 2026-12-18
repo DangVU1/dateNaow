@@ -105,10 +105,10 @@ async fn choose(
     gift: &str,
     now: DateTime<Utc>,
 ) {
-    repo.show(giver.id, key, &GiftKey::of_type(gift), false)
+    repo.show(giver.id, couple_id, key, &GiftKey::of_type(gift), false)
         .await
         .expect("show");
-    repo.answer(giver.id, key, GiftAnswer::Chosen, couple_id, now)
+    repo.answer(giver.id, couple_id, key, &[], GiftAnswer::Chosen, now)
         .await
         .expect("choose");
 }
@@ -247,10 +247,10 @@ async fn refresh_after_relinking_keeps_the_current_couples_history_and_states(po
     let current = couple_of(&pool, &x).await;
     choose(&repo, &x, Some(current), &casual(2), "Nến thơm", now).await;
     choose(&repo, &c, Some(current), &casual(2), "Sách", now).await;
-    repo.set_budget(x.id, &casual(3), Some(300_000))
+    repo.set_budget(x.id, Some(current), &casual(3), Some(300_000))
         .await
         .expect("set budget");
-    repo.mark_reminder(x.id, &casual(4), ReminderStage::Early, now)
+    repo.mark_reminder(x.id, Some(current), &casual(4), ReminderStage::Early, now)
         .await
         .expect("mark reminder");
     let states_before = occasion_rows(&pool, &x).await;
@@ -347,16 +347,22 @@ async fn unlink_deletes_both_members_occasion_states_but_keeps_history(pool: PgP
     let plan = insert_plan(&pool, &an, now + Duration::days(3)).await;
     choose(&repo, &an, Some(couple), &casual(1), "Hoa", now).await;
     choose(&repo, &binh, Some(couple), &casual(1), "Son", now).await;
-    repo.set_budget(an.id, &casual(2), Some(200_000))
+    repo.set_budget(an.id, Some(couple), &casual(2), Some(200_000))
         .await
         .expect("set budget");
-    repo.record_appearance(an.id, &OccasionKey::plan(plan), 0, date(2026, 11, 25))
-        .await
-        .expect("record appearance");
-    repo.mark_reminder(binh.id, &casual(2), ReminderStage::Late, now)
+    repo.record_appearance(
+        an.id,
+        Some(couple),
+        &OccasionKey::plan(plan),
+        0,
+        date(2026, 11, 25),
+    )
+    .await
+    .expect("record appearance");
+    repo.mark_reminder(binh.id, Some(couple), &casual(2), ReminderStage::Late, now)
         .await
         .expect("mark reminder");
-    repo.set_budget(chi.id, &casual(2), Some(100_000))
+    repo.set_budget(chi.id, None, &casual(2), Some(100_000))
         .await
         .expect("set budget");
     assert_eq!(occasion_rows(&pool, &an).await, 3);
@@ -385,8 +391,8 @@ async fn concurrent_record_appearance_counts_once(pool: PgPool) {
         let plan = insert_plan(&pool, &an, now + Duration::days(3)).await;
         let key = OccasionKey::plan(plan);
         let (first, second) = tokio::join!(
-            repo.record_appearance(an.id, &key, 0, today),
-            repo.record_appearance(an.id, &key, 0, today),
+            repo.record_appearance(an.id, None, &key, 0, today),
+            repo.record_appearance(an.id, None, &key, 0, today),
         );
         let shown = [first, second]
             .into_iter()
@@ -400,7 +406,7 @@ async fn concurrent_record_appearance_counts_once(pool: PgPool) {
     let plan = insert_plan(&pool, &an, now + Duration::days(3)).await;
     let key = OccasionKey::plan(plan);
     let tomorrow = today + Duration::days(1);
-    let record = |index: u8, on: NaiveDate| repo.record_appearance(an.id, &key, index, on);
+    let record = |index: u8, on: NaiveDate| repo.record_appearance(an.id, None, &key, index, on);
     assert!(record(0, today).await.expect("window 0"));
     assert!(!record(1, today).await.expect("same day"), "once a day");
     assert!(!record(0, tomorrow).await.expect("window 0 again"));
@@ -409,7 +415,7 @@ async fn concurrent_record_appearance_counts_once(pool: PgPool) {
     assert_eq!(state.len(), 1);
     assert_eq!(state[0].next_window, 2);
     assert_eq!(state[0].last_appearance_on, Some(tomorrow));
-    repo.answer(an.id, &key, GiftAnswer::OwnGift, None, now)
+    repo.answer(an.id, None, &key, &[], GiftAnswer::OwnGift, now)
         .await
         .expect("answer");
     assert!(
@@ -430,13 +436,13 @@ async fn mark_reminder_is_once(pool: PgPool) {
     let key = casual(1);
 
     assert!(
-        repo.mark_reminder(an.id, &key, ReminderStage::Early, now)
+        repo.mark_reminder(an.id, None, &key, ReminderStage::Early, now)
             .await
             .expect("first early")
     );
     assert!(
         !repo
-            .mark_reminder(an.id, &key, ReminderStage::Early, now)
+            .mark_reminder(an.id, None, &key, ReminderStage::Early, now)
             .await
             .expect("second early")
     );
@@ -445,13 +451,13 @@ async fn mark_reminder_is_once(pool: PgPool) {
 
     // The late stage is independent of the early one.
     assert!(
-        repo.mark_reminder(an.id, &key, ReminderStage::Late, now)
+        repo.mark_reminder(an.id, None, &key, ReminderStage::Late, now)
             .await
             .expect("first late")
     );
     assert!(
         !repo
-            .mark_reminder(an.id, &key, ReminderStage::Late, now)
+            .mark_reminder(an.id, None, &key, ReminderStage::Late, now)
             .await
             .expect("second late")
     );
@@ -460,7 +466,7 @@ async fn mark_reminder_is_once(pool: PgPool) {
 
     // Another user's state for the same occasion is their own.
     assert!(
-        repo.mark_reminder(binh.id, &key, ReminderStage::Early, now)
+        repo.mark_reminder(binh.id, None, &key, ReminderStage::Early, now)
             .await
             .expect("other user")
     );
@@ -481,7 +487,7 @@ async fn plan_occasion_row_rejects_a_budget(pool: PgPool) {
     let an = register(&app, &pool, "an@example.com").await;
     let plan = insert_plan(&pool, &an, now + Duration::days(3)).await;
     let key = OccasionKey::plan(plan);
-    repo.show(an.id, &key, &GiftKey::of_type("Hoa"), false)
+    repo.show(an.id, None, &key, &GiftKey::of_type("Hoa"), false)
         .await
         .expect("show");
 
@@ -498,7 +504,7 @@ async fn plan_occasion_row_rejects_a_budget(pool: PgPool) {
     assert_eq!(code.as_deref(), Some("23514"), "{error}");
 
     // ... and so does the repository, without a query.
-    let refused = repo.set_budget(an.id, &key, Some(1000)).await;
+    let refused = repo.set_budget(an.id, None, &key, Some(1000)).await;
     assert!(
         matches!(refused, Err(GiftOccasionRepoError::Database(_))),
         "{refused:?}"
@@ -512,12 +518,12 @@ async fn plan_occasion_row_rejects_a_budget(pool: PgPool) {
     assert_eq!(budget, None);
 
     // A calendar occasion keeps one, and can clear it.
-    repo.set_budget(an.id, &casual(1), Some(500_000))
+    repo.set_budget(an.id, None, &casual(1), Some(500_000))
         .await
         .expect("set budget");
     let state = repo.state(an.id, &[casual(1)]).await.expect("state");
     assert_eq!(state[0].budget_vnd, Some(500_000));
-    repo.set_budget(an.id, &casual(1), None)
+    repo.set_budget(an.id, None, &casual(1), None)
         .await
         .expect("clear budget");
     let state = repo.state(an.id, &[casual(1)]).await.expect("state");
@@ -537,7 +543,7 @@ async fn chosen_needs_a_current_suggestion_and_writes_history(pool: PgPool) {
 
     // Nothing shown yet: nothing to choose, nothing written.
     let refused = repo
-        .answer(an.id, &key, GiftAnswer::Chosen, Some(couple), now)
+        .answer(an.id, Some(couple), &key, &[], GiftAnswer::Chosen, now)
         .await;
     assert!(
         matches!(refused, Err(GiftOccasionRepoError::NoCurrent)),
@@ -547,15 +553,27 @@ async fn chosen_needs_a_current_suggestion_and_writes_history(pool: PgPool) {
     assert_eq!(occasion_rows(&pool, &an).await, 0);
 
     // Shown keys are compared as gift keys: one entry per key, any case.
-    repo.show(an.id, &key, &GiftKey::of_type("Nến thơm"), false)
+    repo.show(
+        an.id,
+        Some(couple),
+        &key,
+        &GiftKey::of_type("Nến thơm"),
+        false,
+    )
+    .await
+    .expect("show");
+    repo.show(an.id, Some(couple), &key, &GiftKey::of_type("Son"), false)
         .await
         .expect("show");
-    repo.show(an.id, &key, &GiftKey::of_type("Son"), false)
-        .await
-        .expect("show");
-    repo.show(an.id, &key, &GiftKey::of_type("NẾN THƠM"), false)
-        .await
-        .expect("show again");
+    repo.show(
+        an.id,
+        Some(couple),
+        &key,
+        &GiftKey::of_type("NẾN THƠM"),
+        false,
+    )
+    .await
+    .expect("show again");
     let state = repo.state(an.id, &[key]).await.expect("state");
     assert_eq!(
         state[0].shown_keys,
@@ -563,7 +581,7 @@ async fn chosen_needs_a_current_suggestion_and_writes_history(pool: PgPool) {
     );
     assert_eq!(state[0].current_key, Some(GiftKey::of_type("nến thơm")));
 
-    repo.answer(an.id, &key, GiftAnswer::Chosen, Some(couple), now)
+    repo.answer(an.id, Some(couple), &key, &[], GiftAnswer::Chosen, now)
         .await
         .expect("choose");
 
@@ -588,44 +606,65 @@ async fn chosen_needs_a_current_suggestion_and_writes_history(pool: PgPool) {
     // Chosen before another occasion of this couple, not this one, not for
     // another couple or the partner.
     let chosen = repo
-        .chosen_before(an.id, Some(couple), &casual(2))
+        .chosen_before(an.id, Some(couple), &[casual(2)])
         .await
         .expect("chosen before");
     assert_eq!(chosen, BTreeSet::from([GiftKey::of_type("nến thơm")]));
     let same_occasion = repo
-        .chosen_before(an.id, Some(couple), &key)
+        .chosen_before(an.id, Some(couple), &[key])
         .await
         .expect("chosen before");
     assert!(same_occasion.is_empty());
     let other_couple = repo
-        .chosen_before(an.id, Some(Uuid::from_u128(42)), &casual(2))
+        .chosen_before(an.id, Some(Uuid::from_u128(42)), &[casual(2)])
         .await
         .expect("chosen before");
     assert!(other_couple.is_empty());
     let unlinked_time = repo
-        .chosen_before(an.id, None, &casual(2))
+        .chosen_before(an.id, None, &[casual(2)])
         .await
         .expect("chosen before");
     assert!(unlinked_time.is_empty());
     let partner = repo
-        .chosen_before(binh.id, Some(couple), &casual(2))
+        .chosen_before(binh.id, Some(couple), &[casual(2)])
         .await
         .expect("chosen before");
     assert!(partner.is_empty());
 
     // Restart starts the shown list again; other answers write no history.
-    repo.show(an.id, &casual(2), &GiftKey::of_type("Hoa"), false)
-        .await
-        .expect("show");
-    repo.show(an.id, &casual(2), &GiftKey::of_type("Sách"), true)
-        .await
-        .expect("restart");
+    repo.show(
+        an.id,
+        Some(couple),
+        &casual(2),
+        &GiftKey::of_type("Hoa"),
+        false,
+    )
+    .await
+    .expect("show");
+    repo.show(
+        an.id,
+        Some(couple),
+        &casual(2),
+        &GiftKey::of_type("Sách"),
+        true,
+    )
+    .await
+    .expect("restart");
     let state = repo.state(an.id, &[casual(2)]).await.expect("state");
     assert_eq!(state[0].shown_keys, [GiftKey::of_type("Sách")]);
-    repo.answer(an.id, &casual(2), GiftAnswer::NoGift, Some(couple), now)
+    repo.answer(
+        an.id,
+        Some(couple),
+        &casual(2),
+        &[],
+        GiftAnswer::NoGift,
+        now,
+    )
+    .await
+    .expect("no gift");
+    repo.dismiss(an.id, Some(couple), &casual(3), now)
         .await
-        .expect("no gift");
-    repo.dismiss(an.id, &casual(3), now).await.expect("dismiss");
+        .expect("dismiss");
     let state = repo.state(an.id, &[casual(3)]).await.expect("state");
     assert!(state[0].dismissed);
     assert_eq!(history(&pool).await.len(), 1);
@@ -640,14 +679,14 @@ async fn sweep_deletes_occasions_older_than_30_days_only(pool: PgPool) {
     let an = register(&app, &pool, "an@example.com").await;
     let (repo, an_id) = (&repo, an.id);
     let mark = |key: OccasionKey| async move {
-        repo.mark_reminder(an_id, &key, ReminderStage::Early, now)
+        repo.mark_reminder(an_id, None, &key, ReminderStage::Early, now)
             .await
             .expect("mark reminder");
         key.to_string()
     };
     let show = |plan: Uuid| async move {
         let key = OccasionKey::plan(plan);
-        repo.show(an_id, &key, &GiftKey::of_type("Hoa"), false)
+        repo.show(an_id, None, &key, &GiftKey::of_type("Hoa"), false)
             .await
             .expect("show");
         key.to_string()
@@ -710,62 +749,75 @@ async fn a_new_answer_replaces_the_gift_chosen_earlier(pool: PgPool) {
     let now = app.clock.now();
     let an = register(&app, &pool, "an@example.com").await;
     let binh = register(&app, &pool, "binh@example.com").await;
-    app.link(&an.token, &binh.token).await;
-    let couple = couple_of(&pool, &an).await;
     let key = casual(1);
-
     // Rows of another giver, another occasion and An's unlinked time (no
-    // couple) for this occasion are left alone.
-    repo.show(binh.id, &key, &GiftKey::of_type("Sách"), true)
+    // couple, chosen before linking) for this occasion are left alone.
+    repo.show(an.id, None, &key, &GiftKey::of_type("Nến thơm"), true)
         .await
         .expect("show");
-    repo.answer(binh.id, &key, GiftAnswer::Chosen, Some(couple), now)
-        .await
-        .expect("chosen");
-    repo.show(an.id, &casual(2), &GiftKey::of_type("Sách"), true)
-        .await
-        .expect("show");
-    repo.answer(an.id, &casual(2), GiftAnswer::Chosen, Some(couple), now)
-        .await
-        .expect("chosen");
-    repo.show(an.id, &key, &GiftKey::of_type("Nến thơm"), true)
-        .await
-        .expect("show");
-    repo.answer(an.id, &key, GiftAnswer::Chosen, None, now)
+    repo.answer(an.id, None, &key, &[], GiftAnswer::Chosen, now)
         .await
         .expect("chosen while unlinked");
+    app.link(&an.token, &binh.token).await;
+    let couple = couple_of(&pool, &an).await;
+
+    repo.show(binh.id, Some(couple), &key, &GiftKey::of_type("Sách"), true)
+        .await
+        .expect("show");
+    repo.answer(binh.id, Some(couple), &key, &[], GiftAnswer::Chosen, now)
+        .await
+        .expect("chosen");
+    repo.show(
+        an.id,
+        Some(couple),
+        &casual(2),
+        &GiftKey::of_type("Sách"),
+        true,
+    )
+    .await
+    .expect("show");
+    repo.answer(
+        an.id,
+        Some(couple),
+        &casual(2),
+        &[],
+        GiftAnswer::Chosen,
+        now,
+    )
+    .await
+    .expect("chosen");
     let others = history(&pool).await.len();
     assert_eq!(others, 3);
 
     // Chosen twice (a double tap), then another gift: one row, the last.
-    repo.show(an.id, &key, &GiftKey::of_type("Hoa"), true)
+    repo.show(an.id, Some(couple), &key, &GiftKey::of_type("Hoa"), true)
         .await
         .expect("show");
     for _ in 0..2 {
-        repo.answer(an.id, &key, GiftAnswer::Chosen, Some(couple), now)
+        repo.answer(an.id, Some(couple), &key, &[], GiftAnswer::Chosen, now)
             .await
             .expect("chosen");
     }
-    repo.show(an.id, &key, &GiftKey::of_type("Son"), true)
+    repo.show(an.id, Some(couple), &key, &GiftKey::of_type("Son"), true)
         .await
         .expect("show");
-    repo.answer(an.id, &key, GiftAnswer::Chosen, Some(couple), now)
+    repo.answer(an.id, Some(couple), &key, &[], GiftAnswer::Chosen, now)
         .await
         .expect("chosen again");
     assert_eq!(history(&pool).await.len(), others + 1);
     let chosen = repo
-        .chosen_before(an.id, Some(couple), &casual(2))
+        .chosen_before(an.id, Some(couple), &[casual(2)])
         .await
         .expect("chosen before");
     assert_eq!(chosen, BTreeSet::from([GiftKey::of_type("Son")]));
 
     // "Mình tự lo quà rồi" afterwards: nothing chosen for that occasion.
-    repo.answer(an.id, &key, GiftAnswer::OwnGift, Some(couple), now)
+    repo.answer(an.id, Some(couple), &key, &[], GiftAnswer::OwnGift, now)
         .await
         .expect("own gift");
     assert_eq!(history(&pool).await.len(), others);
     let unlinked_time = repo
-        .chosen_before(an.id, None, &casual(2))
+        .chosen_before(an.id, None, &[casual(2)])
         .await
         .expect("chosen before");
     assert_eq!(
@@ -782,9 +834,15 @@ async fn show_drops_stored_gift_keys_that_cannot_be_read(pool: PgPool) {
     let key = casual(1);
     // Ten stored entries, one of them unreadable (changed outside the API).
     for n in 0..10 {
-        repo.show(an.id, &key, &GiftKey::of_type(&format!("Món {n}")), false)
-            .await
-            .expect("show");
+        repo.show(
+            an.id,
+            None,
+            &key,
+            &GiftKey::of_type(&format!("Món {n}")),
+            false,
+        )
+        .await
+        .expect("show");
     }
     sqlx::query(
         "UPDATE gift_occasions SET shown_keys[1] = 'broken' WHERE user_id = $1 AND occasion_key = $2",
@@ -798,7 +856,7 @@ async fn show_drops_stored_gift_keys_that_cannot_be_read(pool: PgPool) {
     // `state()` counts nine; showing one more keeps ten readable keys.
     let state = repo.state(an.id, &[key]).await.expect("state");
     assert_eq!(state[0].shown_keys.len(), 9);
-    repo.show(an.id, &key, &GiftKey::of_type("Món 10"), false)
+    repo.show(an.id, None, &key, &GiftKey::of_type("Món 10"), false)
         .await
         .expect("a tenth readable key fits");
     let state = repo.state(an.id, &[key]).await.expect("state");
@@ -813,16 +871,22 @@ async fn show_keeps_at_most_ten_gift_keys(pool: PgPool) {
     let an = register(&app, &pool, "an@example.com").await;
     let key = casual(1);
     for n in 0..10 {
-        repo.show(an.id, &key, &GiftKey::of_type(&format!("Món {n}")), false)
-            .await
-            .expect("show");
+        repo.show(
+            an.id,
+            None,
+            &key,
+            &GiftKey::of_type(&format!("Món {n}")),
+            false,
+        )
+        .await
+        .expect("show");
     }
     // Showing a shown gift again is fine; an eleventh gift is refused.
-    repo.show(an.id, &key, &GiftKey::of_type("món 3"), false)
+    repo.show(an.id, None, &key, &GiftKey::of_type("món 3"), false)
         .await
         .expect("show again");
     let eleventh = repo
-        .show(an.id, &key, &GiftKey::of_type("Món 10"), false)
+        .show(an.id, None, &key, &GiftKey::of_type("Món 10"), false)
         .await;
     assert!(
         matches!(eleventh, Err(GiftOccasionRepoError::Database(_))),
@@ -844,9 +908,15 @@ async fn sweep_counts_days_in_vietnam_time(pool: PgPool) {
         .expect("valid timestamp")
         .with_timezone(&Utc);
     for day in [date(2026, 10, 26), date(2026, 10, 27)] {
-        repo.mark_reminder(an.id, &OccasionKey::casual(day), ReminderStage::Early, now)
-            .await
-            .expect("mark reminder");
+        repo.mark_reminder(
+            an.id,
+            None,
+            &OccasionKey::casual(day),
+            ReminderStage::Early,
+            now,
+        )
+        .await
+        .expect("mark reminder");
     }
 
     let deleted = delete_stale_occasions(&pool, now)
@@ -858,4 +928,251 @@ async fn sweep_counts_days_in_vietnam_time(pool: PgPool) {
         occasion_keys(&pool).await,
         BTreeSet::from([OccasionKey::casual(date(2026, 10, 27)).to_string()])
     );
+}
+
+/// Task 5 review and Task 6: a write built for one couple must not run
+/// once that couple is over, nor a write built while single once the user
+/// has linked. Each write locks `users` and `couples` and compares the
+/// user's current couple with the one it was built for; on a mismatch it
+/// writes nothing (no row re-created with the old era's state).
+#[sqlx::test]
+async fn writes_refuse_a_couple_that_changed_and_recreate_nothing(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let repo = PgGiftOccasionRepository::new(pool.clone());
+    let now = app.clock.now();
+    let an = register(&app, &pool, "an@example.com").await;
+    let binh = register(&app, &pool, "binh@example.com").await;
+    let chi = register(&app, &pool, "chi@example.com").await;
+    let plan = insert_plan(&pool, &an, now + Duration::days(3)).await;
+    let gift = GiftKey::of_type("Hoa");
+
+    // Built while single, run after linking.
+    app.link(&an.token, &binh.token).await;
+    let couple = couple_of(&pool, &an).await;
+    assert_couple_changed(repo.set_budget(an.id, None, &casual(1), Some(1_000)).await);
+    assert_couple_changed(repo.show(an.id, None, &casual(1), &gift, false).await);
+    assert_couple_changed(repo.dismiss(an.id, None, &casual(1), now).await);
+    assert_couple_changed(
+        repo.answer(an.id, None, &casual(1), &[], GiftAnswer::NoGift, now)
+            .await,
+    );
+    assert_couple_changed(
+        repo.mark_reminder(an.id, None, &casual(1), ReminderStage::Early, now)
+            .await,
+    );
+    assert_couple_changed(
+        repo.record_appearance(an.id, None, &OccasionKey::plan(plan), 0, date(2026, 11, 25))
+            .await,
+    );
+    assert_eq!(occasion_rows(&pool, &an).await, 0);
+
+    // The right couple writes.
+    repo.set_budget(an.id, Some(couple), &casual(1), Some(1_000))
+        .await
+        .expect("set budget");
+    assert_eq!(occasion_rows(&pool, &an).await, 1);
+
+    // Built for the couple, run after the unlink: nothing comes back.
+    unlink(&app, &binh).await;
+    assert_eq!(occasion_rows(&pool, &an).await, 0);
+    assert_couple_changed(
+        repo.set_budget(an.id, Some(couple), &casual(1), Some(2_000))
+            .await,
+    );
+    assert_couple_changed(
+        repo.show(an.id, Some(couple), &casual(1), &gift, false)
+            .await,
+    );
+    assert_couple_changed(
+        repo.answer(
+            an.id,
+            Some(couple),
+            &casual(1),
+            &[],
+            GiftAnswer::OwnGift,
+            now,
+        )
+        .await,
+    );
+    assert_couple_changed(
+        repo.mark_reminder(an.id, Some(couple), &casual(2), ReminderStage::Late, now)
+            .await,
+    );
+    assert_eq!(occasion_rows(&pool, &an).await, 0);
+    assert!(history(&pool).await.is_empty());
+
+    // Nor after relinking with someone else.
+    app.link(&an.token, &chi.token).await;
+    assert_couple_changed(repo.dismiss(an.id, Some(couple), &casual(1), now).await);
+    assert_couple_changed(repo.dismiss(an.id, None, &casual(1), now).await);
+    assert_eq!(occasion_rows(&pool, &an).await, 0);
+    let new_couple = couple_of(&pool, &an).await;
+    repo.dismiss(an.id, Some(new_couple), &casual(1), now)
+        .await
+        .expect("dismiss");
+    assert_eq!(occasion_rows(&pool, &an).await, 1);
+}
+
+fn assert_couple_changed<T: std::fmt::Debug>(result: Result<T, GiftOccasionRepoError>) {
+    assert!(
+        matches!(result, Err(GiftOccasionRepoError::CoupleChanged)),
+        "{result:?}"
+    );
+}
+
+/// DECISIONS #60: linking deletes both users' occasion states (written
+/// while single, or with someone else), as unlinking does; the history
+/// stays.
+#[sqlx::test]
+async fn linking_deletes_both_users_occasion_states_but_keeps_history(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let repo = PgGiftOccasionRepository::new(pool.clone());
+    let now = app.clock.now();
+    let an = register(&app, &pool, "an@example.com").await;
+    let binh = register(&app, &pool, "binh@example.com").await;
+    let chi = register(&app, &pool, "chi@example.com").await;
+    let dung = register(&app, &pool, "dung@example.com").await;
+    let valentine = OccasionKey::parse("valentine-2027-02-14").expect("key");
+
+    // Single: An said "Không" to Valentine and set a Christmas budget;
+    // Bình chose a gift; Chi (not in the new couple) set a budget too.
+    repo.dismiss(an.id, None, &valentine, now)
+        .await
+        .expect("dismiss");
+    let christmas = OccasionKey::parse("christmas-2026-12-24").expect("key");
+    repo.set_budget(an.id, None, &christmas, Some(300_000))
+        .await
+        .expect("set budget");
+    choose(&repo, &binh, None, &casual(1), "Hoa", now).await;
+    repo.set_budget(chi.id, None, &christmas, Some(100_000))
+        .await
+        .expect("set budget");
+    assert_eq!(occasion_rows(&pool, &an).await, 2);
+    assert_eq!(occasion_rows(&pool, &binh).await, 1);
+    let history_before = history(&pool).await;
+    assert_eq!(history_before.len(), 1);
+
+    app.link(&an.token, &binh.token).await;
+
+    assert_eq!(occasion_rows(&pool, &an).await, 0);
+    assert_eq!(occasion_rows(&pool, &binh).await, 0);
+    assert_eq!(occasion_rows(&pool, &chi).await, 1);
+    assert_eq!(history(&pool).await, history_before);
+    let couple = couple_of(&pool, &an).await;
+    let states = repo
+        .state(an.id, &[valentine, christmas])
+        .await
+        .expect("state");
+    assert!(states.is_empty(), "{states:?}");
+
+    // A link of two other people touches only their own states.
+    repo.set_budget(an.id, Some(couple), &christmas, Some(200_000))
+        .await
+        .expect("set budget");
+    app.link(&chi.token, &dung.token).await;
+    assert_eq!(occasion_rows(&pool, &chi).await, 0);
+    assert_eq!(occasion_rows(&pool, &an).await, 1);
+}
+
+/// Waits until a session of this test's database waits for a row lock.
+async fn wait_for_lock_wait(pool: &PgPool) {
+    for _ in 0..400 {
+        let waiting: i64 = sqlx::query_scalar(
+            r#"SELECT count(*) FROM pg_stat_activity
+               WHERE datname = current_database() AND wait_event_type = 'Lock'"#,
+        )
+        .fetch_one(pool)
+        .await
+        .expect("read pg_stat_activity");
+        if waiting > 0 {
+            return;
+        }
+        tokio::time::sleep(StdDuration::from_millis(25)).await;
+    }
+    panic!("the gift write never waited for the lock");
+}
+
+/// Review of Task 6: a write built for the couple that starts while an
+/// unlink holds the couple row waits for it, then finds the couple changed
+/// and writes nothing.
+#[sqlx::test]
+async fn a_write_waiting_for_an_unlink_finds_the_couple_changed(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let repo = PgGiftOccasionRepository::new(pool.clone());
+    let an = register(&app, &pool, "an@example.com").await;
+    let binh = register(&app, &pool, "binh@example.com").await;
+    app.link(&an.token, &binh.token).await;
+    let couple = couple_of(&pool, &an).await;
+    let now = app.clock.now();
+
+    // The first statements of an unlink, held open.
+    let mut unlink_tx = pool.begin().await.expect("begin");
+    sqlx::query("UPDATE couples SET unlinked_at = $2 WHERE id = $1 AND unlinked_at IS NULL")
+        .bind(couple)
+        .bind(now)
+        .execute(&mut *unlink_tx)
+        .await
+        .expect("end couple");
+    sqlx::query("UPDATE couple_members SET left_at = $2 WHERE couple_id = $1 AND left_at IS NULL")
+        .bind(couple)
+        .bind(now)
+        .execute(&mut *unlink_tx)
+        .await
+        .expect("leave couple");
+
+    let writer = repo.clone();
+    let an_id = an.id;
+    let write = tokio::spawn(async move {
+        writer
+            .set_budget(an_id, Some(couple), &casual(1), Some(1_000))
+            .await
+    });
+    wait_for_lock_wait(&pool).await;
+    unlink_tx.commit().await.expect("commit unlink");
+
+    assert_couple_changed(write.await.expect("write task"));
+    assert_eq!(occasion_rows(&pool, &an).await, 0);
+}
+
+/// The same with a link: a write built while single that starts while a
+/// link holds the user's row waits, then finds the new couple.
+#[sqlx::test]
+async fn a_write_waiting_for_a_link_finds_the_couple_changed(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let repo = PgGiftOccasionRepository::new(pool.clone());
+    let an = register(&app, &pool, "an@example.com").await;
+    let binh = register(&app, &pool, "binh@example.com").await;
+    let now = app.clock.now();
+
+    // What `redeem` does, in its lock order, held open.
+    let mut link_tx = pool.begin().await.expect("begin");
+    for id in [an.id, binh.id] {
+        sqlx::query("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE")
+            .bind(id)
+            .execute(&mut *link_tx)
+            .await
+            .expect("lock user");
+    }
+    let couple: Uuid =
+        sqlx::query_scalar("INSERT INTO couples (linked_at) VALUES ($1) RETURNING id")
+            .bind(now)
+            .fetch_one(&mut *link_tx)
+            .await
+            .expect("insert couple");
+    sqlx::query("INSERT INTO couple_members (couple_id, user_id) VALUES ($1, $2), ($1, $3)")
+        .bind(couple)
+        .bind(an.id)
+        .bind(binh.id)
+        .execute(&mut *link_tx)
+        .await
+        .expect("insert members");
+
+    let writer = repo.clone();
+    let an_id = an.id;
+    let write = tokio::spawn(async move { writer.dismiss(an_id, None, &casual(1), now).await });
+    wait_for_lock_wait(&pool).await;
+    link_tx.commit().await.expect("commit link");
+
+    assert_couple_changed(write.await.expect("write task"));
+    assert_eq!(occasion_rows(&pool, &an).await, 0);
 }

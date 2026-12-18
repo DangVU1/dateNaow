@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use anyhow::{Context, anyhow};
 
+use crate::modules::gifts::domain::GiftWeights;
 use crate::modules::places::domain::Weights;
 
 const DEFAULT_BIND_ADDR: &str = "0.0.0.0:8080";
@@ -44,6 +45,8 @@ const MAX_RESET_TOKEN_TTL_MINS: i64 = 1_440;
 const DEFAULT_UPLOAD_DIR: &str = "./uploads";
 /// Largest accepted place suggestion weight (P44); the smallest is 0.
 const MAX_PLACE_WEIGHT: f64 = 100.0;
+/// Upper bound of each gift selection weight (P54).
+const MAX_GIFT_WEIGHT: i32 = 100;
 
 /// Runtime configuration. `Debug` is written by hand so secrets never reach logs.
 #[derive(Clone)]
@@ -105,6 +108,12 @@ pub struct Config {
     /// `PLACE_WEIGHT_PRICE` and `PLACE_WEIGHT_DISLIKE`. Default
     /// `Weights::default()` (4/3/2/1/3).
     pub place_weights: Weights,
+    /// Points of each gift selection criterion (spec §7.4, P54), each a
+    /// whole number 0-100, from `GIFT_WEIGHT_VERY_WANTED`,
+    /// `GIFT_WEIGHT_TAG`, `GIFT_WEIGHT_OCCASION`, `GIFT_WEIGHT_PRICE_FIT`
+    /// and `GIFT_WEIGHT_REPEAT` (subtracted). Default
+    /// `GiftWeights::default()` (3/2/1/1/3).
+    pub gift_weights: GiftWeights,
 }
 
 impl Config {
@@ -239,6 +248,7 @@ impl Config {
             keyword_user_secret,
             upload_dir: PathBuf::from(optional_text(&lookup, "UPLOAD_DIR", DEFAULT_UPLOAD_DIR)),
             place_weights: place_weights(&lookup)?,
+            gift_weights: gift_weights(&lookup)?,
         };
         // Reject parameters Argon2 would refuse now, not at the first sign-up.
         config.argon2_params()?;
@@ -349,6 +359,25 @@ fn place_weights(lookup: &impl Fn(&str) -> Option<String>) -> anyhow::Result<Wei
     })
 }
 
+/// The gift selection weights: each `GIFT_WEIGHT_*` variable is optional
+/// and must be a whole number from 0 to 100 when set.
+fn gift_weights(lookup: &impl Fn(&str) -> Option<String>) -> anyhow::Result<GiftWeights> {
+    let defaults = GiftWeights::default();
+    let weight = |key: &str, default: i32| {
+        optional_number(lookup, key, default, |n: &i32| {
+            (0..=MAX_GIFT_WEIGHT).contains(n)
+        })
+        .ok_or_else(|| anyhow!("{key} must be a whole number from 0 to {MAX_GIFT_WEIGHT}"))
+    };
+    Ok(GiftWeights {
+        very_wanted: weight("GIFT_WEIGHT_VERY_WANTED", defaults.very_wanted)?,
+        tag: weight("GIFT_WEIGHT_TAG", defaults.tag)?,
+        occasion: weight("GIFT_WEIGHT_OCCASION", defaults.occasion)?,
+        price_fit: weight("GIFT_WEIGHT_PRICE_FIT", defaults.price_fit)?,
+        repeat: weight("GIFT_WEIGHT_REPEAT", defaults.repeat)?,
+    })
+}
+
 /// An optional text variable, trimmed; a missing or blank value gives `default`.
 fn optional_text(lookup: &impl Fn(&str) -> Option<String>, key: &str, default: &str) -> String {
     lookup(key)
@@ -398,6 +427,7 @@ impl fmt::Debug for Config {
             .field("keyword_user_secret", &"***")
             .field("upload_dir", &self.upload_dir)
             .field("place_weights", &self.place_weights)
+            .field("gift_weights", &self.gift_weights)
             .finish()
     }
 }
@@ -601,6 +631,64 @@ mod tests {
             "PLACE_WEIGHT_DISLIKE",
         ] {
             for bad in ["-1", "-0.5", "100.01", "1000", "abc", "NaN", "inf", "-inf"] {
+                let err = Config::from_lookup(lookup_from(&minimal_with(&[(key, bad)])))
+                    .expect_err("invalid weight");
+                assert!(
+                    err.to_string().contains(key),
+                    "{key}={bad}: error should name the variable, got {err}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn gift_weights_default_to_the_selection_defaults() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[]))).unwrap();
+        assert_eq!(config.gift_weights, GiftWeights::default());
+        assert_eq!(
+            config.gift_weights,
+            GiftWeights {
+                very_wanted: 3,
+                tag: 2,
+                occasion: 1,
+                price_fit: 1,
+                repeat: 3,
+            }
+        );
+    }
+
+    #[test]
+    fn reads_gift_weights() {
+        let config = Config::from_lookup(lookup_from(&minimal_with(&[
+            ("GIFT_WEIGHT_VERY_WANTED", "0"),
+            ("GIFT_WEIGHT_TAG", " 5 "),
+            ("GIFT_WEIGHT_OCCASION", "100"),
+            ("GIFT_WEIGHT_PRICE_FIT", "7"),
+            ("GIFT_WEIGHT_REPEAT", ""),
+        ])))
+        .unwrap();
+        assert_eq!(
+            config.gift_weights,
+            GiftWeights {
+                very_wanted: 0,
+                tag: 5,
+                occasion: 100,
+                price_fit: 7,
+                repeat: 3,
+            }
+        );
+    }
+
+    #[test]
+    fn config_rejects_negative_gift_weight() {
+        for key in [
+            "GIFT_WEIGHT_VERY_WANTED",
+            "GIFT_WEIGHT_TAG",
+            "GIFT_WEIGHT_OCCASION",
+            "GIFT_WEIGHT_PRICE_FIT",
+            "GIFT_WEIGHT_REPEAT",
+        ] {
+            for bad in ["-1", "101", "1.5", "abc", "1e2", "NaN"] {
                 let err = Config::from_lookup(lookup_from(&minimal_with(&[(key, bad)])))
                     .expect_err("invalid weight");
                 assert!(

@@ -7,7 +7,8 @@
 //! cancels the couple's upcoming date plans through `date_plans::
 //! infrastructure::cancel_upcoming_for_couple_in_tx` (P41) and deletes both
 //! members' gift occasion states through `gifts::infrastructure::
-//! delete_occasions_for_users_in_tx` (P62).
+//! delete_occasions_for_users_in_tx` (P62); linking deletes them too
+//! (DECISIONS #60).
 //!
 //! Concurrency (plan 2, Review Focus #3): `redeem` locks the `users` rows of
 //! both the inviter and the redeemer (`FOR NO KEY UPDATE`, lower id first)
@@ -377,6 +378,13 @@ impl CoupleRepository for PgCoupleRepository {
         .execute(&mut *tx)
         .await
         .map_err(database)?;
+
+        // Lock order: users → couples/couple_members → gift_* (P62). Both
+        // users' occasion states belong to their time before this couple
+        // (DECISIONS #60); the chosen-gift history stays.
+        gifts::infrastructure::delete_occasions_for_users_in_tx(&mut tx, &members)
+            .await
+            .map_err(|error| CoupleRepoError::Database(Box::new(error)))?;
 
         let view = active_couple_on(&mut tx, redeemer_id)
             .await?

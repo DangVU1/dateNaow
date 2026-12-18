@@ -1,14 +1,19 @@
-//! Request and response shapes of the gift idea admin API. None of these
-//! types derive `Debug`, so names, tags and prices cannot end up in a log by
+//! Request and response shapes of the gift idea admin API and of the gift
+//! suggestion API (Task 6). None of these types derive `Debug`, so names,
+//! tags, prices, budgets and occasion keys cannot end up in a log by
 //! accident (P63).
 
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
 use validator::Validate;
 
 use crate::modules::gifts::application::create_gift_idea::GiftIdeaDraft;
+use crate::modules::gifts::application::list_occasions::{CalendarKind, OccasionItem};
+use crate::modules::gifts::application::suggest_gift::GiftSuggestion;
 use crate::modules::gifts::domain::GiftIdea;
+use crate::shared::extract::double_option;
 use crate::shared::pagination::Paged;
 
 /// The nine occasion codes a gift idea can fit (P56), for the OpenAPI
@@ -197,4 +202,160 @@ mod tests {
         let domain: Vec<&str> = OccasionTag::ALL.iter().map(|t| t.as_str()).collect();
         assert_eq!(listed, domain);
     }
+}
+
+/// Answer of `GET /api/v1/gifts/occasions`: the caller's calendar
+/// occasions of the next 365 days, by date (P52).
+#[derive(Serialize, ToSchema)]
+pub struct GiftOccasionsResponse {
+    pub items: Vec<GiftOccasionItemResponse>,
+}
+
+/// One calendar occasion of the caller.
+#[derive(Serialize, ToSchema)]
+pub struct GiftOccasionItemResponse {
+    /// The occasion key to send back in bodies (never in a URL, P59).
+    #[schema(example = "valentine-2027-02-14")]
+    pub key: String,
+    /// `holiday`, `birthday` (from the caller's own notes) or
+    /// `anniversary` (of the current couple).
+    #[schema(example = "holiday")]
+    pub kind: &'static str,
+    /// The holiday code (`valentine`, `white_valentine`, `womens_day`,
+    /// `vn_womens_day`, `mens_day`, `christmas`, `qixi`) or `null`.
+    #[schema(required = true, example = "valentine")]
+    pub holiday: Option<&'static str>,
+    #[schema(value_type = String, format = Date, example = "2027-02-14")]
+    pub date: NaiveDate,
+    /// Days from today (Vietnam time), 0 on the day.
+    #[schema(example = 64)]
+    pub days_left: i64,
+    /// The caller's own gift budget for it: the first plan on that day if
+    /// any (earliest start, then id), else the occasion's. `null` when not
+    /// set. Nobody else ever sees it.
+    #[schema(required = true, example = 500000)]
+    pub my_budget_vnd: Option<i64>,
+}
+
+impl From<OccasionItem> for GiftOccasionItemResponse {
+    fn from(item: OccasionItem) -> Self {
+        let (kind, holiday) = match item.kind {
+            CalendarKind::Holiday(holiday) => ("holiday", Some(holiday.as_str())),
+            CalendarKind::Birthday => ("birthday", None),
+            CalendarKind::Anniversary => ("anniversary", None),
+        };
+        Self {
+            key: item.key.to_string(),
+            kind,
+            holiday,
+            date: item.date,
+            days_left: item.days_left,
+            my_budget_vnd: item.my_budget_vnd,
+        }
+    }
+}
+
+/// Body of `PUT /api/v1/gifts/budget`.
+#[derive(Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct OccasionBudgetRequest {
+    /// An occasion key: from `GET /api/v1/gifts/occasions`, `plan-{id}` or
+    /// `casual-{today}`.
+    #[schema(example = "valentine-2027-02-14")]
+    pub occasion: String,
+    /// Required, but may be `null` to delete it. 0 - 100 000 000 VND.
+    #[serde(default, deserialize_with = "double_option")]
+    #[schema(value_type = Option<i64>, required = true, example = 500000)]
+    pub amount_vnd: Option<Option<i64>>,
+}
+
+/// Answer of `PUT /api/v1/gifts/budget`: the caller's own amount.
+#[derive(Serialize, ToSchema)]
+pub struct OccasionBudgetResponse {
+    /// `null` when deleted.
+    #[schema(required = true, example = 500000)]
+    pub amount_vnd: Option<i64>,
+}
+
+/// Body of `POST /api/v1/gifts/suggestion`.
+#[derive(Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GiftSuggestionRequest {
+    #[schema(example = "casual-2026-12-12")]
+    pub occasion: String,
+    /// `true`: start again from the best gift ("Gợi ý quà"); `false` or
+    /// missing: the next gift not shown yet ("Gợi ý khác").
+    #[serde(default)]
+    #[schema(example = true)]
+    pub restart: bool,
+}
+
+/// Answer of `POST /api/v1/gifts/suggestion`.
+#[derive(Serialize, ToSchema)]
+pub struct GiftSuggestionResponse {
+    /// `null` when no gift fits the budget or every gift of this round was
+    /// shown (at most 10).
+    #[schema(required = true)]
+    pub suggestion: Option<GiftSuggestionBody>,
+}
+
+/// A suggested gift: only its name, price and reason (P59). Never a wish
+/// id, an idea id, a source or a score.
+#[derive(Serialize, ToSchema)]
+#[schema(as = GiftSuggestion)]
+pub struct GiftSuggestionBody {
+    #[schema(example = "Nến thơm")]
+    pub gift_name: String,
+    pub price: GiftPriceResponse,
+    pub reason: GiftReasonResponse,
+}
+
+/// A price range in VND; both ends are equal for a single price.
+#[derive(Serialize, ToSchema)]
+#[schema(as = GiftPrice)]
+pub struct GiftPriceResponse {
+    #[schema(example = 300000)]
+    pub min_vnd: i64,
+    #[schema(example = 300000)]
+    pub max_vnd: i64,
+}
+
+/// Why the gift is suggested; the app writes the cat's sentence (P55).
+#[derive(Serialize, ToSchema)]
+#[schema(as = GiftReason)]
+pub struct GiftReasonResponse {
+    /// `very_wanted`, `liked_tag`, `occasion` or `budget_fit`.
+    #[schema(example = "liked_tag")]
+    pub kind: &'static str,
+    /// The liked tag for `liked_tag`, else `null`.
+    #[schema(required = true, example = "thư giãn")]
+    pub tag: Option<String>,
+}
+
+impl From<GiftSuggestion> for GiftSuggestionBody {
+    fn from(suggestion: GiftSuggestion) -> Self {
+        Self {
+            gift_name: suggestion.gift_name,
+            price: GiftPriceResponse {
+                min_vnd: suggestion.price_min_vnd,
+                max_vnd: suggestion.price_max_vnd,
+            },
+            reason: GiftReasonResponse {
+                kind: suggestion.reason.kind.as_str(),
+                tag: suggestion.reason.tag,
+            },
+        }
+    }
+}
+
+/// Body of `POST /api/v1/gifts/answer`.
+#[derive(Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GiftAnswerRequest {
+    #[schema(example = "valentine-2027-02-14")]
+    pub occasion: String,
+    /// `chosen` (the gift being shown), `self`, `none`, or for a holiday,
+    /// birthday or anniversary only, `dismiss` or `ready`.
+    #[schema(example = "chosen")]
+    pub answer: String,
 }

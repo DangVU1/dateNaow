@@ -1,13 +1,17 @@
-//! Hand-written in-memory fake of `GiftIdeaRepository` for the use-case
-//! unit tests. It records every call, so tests can prove that nothing
-//! reached storage.
+//! Hand-written in-memory fakes of `GiftIdeaRepository` and
+//! `GiftOccasionRepository` for the use-case unit tests. They record every
+//! call, so tests can prove what reached storage.
 
+use std::collections::{BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
+use chrono::{DateTime, NaiveDate, Utc};
 use uuid::Uuid;
 
 use crate::modules::gifts::domain::{
-    GiftIdea, GiftIdeaFields, GiftIdeaRepoError, GiftIdeaRepository,
+    GiftAnswer, GiftIdea, GiftIdeaFields, GiftIdeaRepoError, GiftIdeaRepository, GiftKey,
+    GiftOccasionRepoError, GiftOccasionRepository, OccasionKey, OccasionKind, OccasionState,
+    ReminderStage,
 };
 use crate::shared::pagination::Page;
 
@@ -109,5 +113,258 @@ impl GiftIdeaRepository for Arc<FakeGiftIdeas> {
     async fn visible(&self) -> Result<Vec<GiftIdea>, GiftIdeaRepoError> {
         self.record("visible");
         Ok(self.all().into_iter().filter(|idea| !idea.hidden).collect())
+    }
+}
+
+/// One write that reached `FakeGiftOccasions`: the method, the user and the
+/// couple the caller expected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OccasionWrite {
+    pub method: &'static str,
+    pub user_id: Uuid,
+    pub couple_id: Option<Uuid>,
+    pub key: OccasionKey,
+}
+
+/// `(giver, couple, gift key, occasion key)` of a chosen gift.
+type HistoryRow = (Uuid, Option<Uuid>, GiftKey, OccasionKey);
+
+/// Hand-written in-memory fake of `GiftOccasionRepository`: states keyed by
+/// user and occasion key, the chosen history, and a log of every write. A
+/// test can script `CoupleChanged` answers for the next writes.
+#[derive(Default)]
+pub struct FakeGiftOccasions {
+    states: Mutex<HashMap<(Uuid, OccasionKey), OccasionState>>,
+    history: Mutex<Vec<HistoryRow>>,
+    writes: Mutex<Vec<OccasionWrite>>,
+    couple_changes: Mutex<usize>,
+}
+
+impl FakeGiftOccasions {
+    pub fn new() -> Arc<Self> {
+        Arc::new(Self::default())
+    }
+
+    /// The next `n` writes answer `CoupleChanged` and write nothing.
+    pub fn fail_couple_check(&self, n: usize) {
+        *self.couple_changes.lock().expect("couple mutex") = n;
+    }
+
+    pub fn writes(&self) -> Vec<OccasionWrite> {
+        self.writes.lock().expect("writes mutex").clone()
+    }
+
+    pub fn stored(&self, user_id: Uuid, key: OccasionKey) -> Option<OccasionState> {
+        self.states
+            .lock()
+            .expect("states mutex")
+            .get(&(user_id, key))
+            .cloned()
+    }
+
+    /// Logs the write, then answers `CoupleChanged` if one is scripted.
+    fn write(
+        &self,
+        method: &'static str,
+        user_id: Uuid,
+        couple_id: Option<Uuid>,
+        key: &OccasionKey,
+    ) -> Result<(), GiftOccasionRepoError> {
+        self.writes
+            .lock()
+            .expect("writes mutex")
+            .push(OccasionWrite {
+                method,
+                user_id,
+                couple_id,
+                key: *key,
+            });
+        let mut left = self.couple_changes.lock().expect("couple mutex");
+        if *left > 0 {
+            *left -= 1;
+            Err(GiftOccasionRepoError::CoupleChanged)
+        } else {
+            Ok(())
+        }
+    }
+
+    fn update(&self, user_id: Uuid, key: &OccasionKey, change: impl FnOnce(&mut OccasionState)) {
+        let mut states = self.states.lock().expect("states mutex");
+        let state = states
+            .entry((user_id, *key))
+            .or_insert_with(|| OccasionState::new(*key));
+        change(state);
+    }
+}
+
+impl GiftOccasionRepository for Arc<FakeGiftOccasions> {
+    async fn state(
+        &self,
+        user_id: Uuid,
+        keys: &[OccasionKey],
+    ) -> Result<Vec<OccasionState>, GiftOccasionRepoError> {
+        let states = self.states.lock().expect("states mutex");
+        Ok(keys
+            .iter()
+            .filter_map(|key| states.get(&(user_id, *key)).cloned())
+            .collect())
+    }
+
+    async fn mark_reminder(
+        &self,
+        user_id: Uuid,
+        couple_id: Option<Uuid>,
+        key: &OccasionKey,
+        stage: ReminderStage,
+        _now: DateTime<Utc>,
+    ) -> Result<bool, GiftOccasionRepoError> {
+        self.write("mark_reminder", user_id, couple_id, key)?;
+        let mut marked = false;
+        self.update(user_id, key, |state| {
+            let shown = match stage {
+                ReminderStage::Early => &mut state.early_shown,
+                ReminderStage::Late => &mut state.late_shown,
+            };
+            marked = !*shown;
+            *shown = true;
+        });
+        Ok(marked)
+    }
+
+    async fn record_appearance(
+        &self,
+        user_id: Uuid,
+        couple_id: Option<Uuid>,
+        key: &OccasionKey,
+        window_index: u8,
+        today: NaiveDate,
+    ) -> Result<bool, GiftOccasionRepoError> {
+        self.write("record_appearance", user_id, couple_id, key)?;
+        let mut recorded = false;
+        self.update(user_id, key, |state| {
+            if state.next_window <= window_index
+                && state.last_appearance_on.is_none_or(|last| last < today)
+                && state.answer.is_none()
+            {
+                state.next_window = window_index + 1;
+                state.last_appearance_on = Some(today);
+                recorded = true;
+            }
+        });
+        Ok(recorded)
+    }
+
+    async fn set_budget(
+        &self,
+        user_id: Uuid,
+        couple_id: Option<Uuid>,
+        key: &OccasionKey,
+        amount_vnd: Option<i64>,
+    ) -> Result<(), GiftOccasionRepoError> {
+        if matches!(key.kind(), OccasionKind::Plan(_)) {
+            return Err(GiftOccasionRepoError::Database("plan budget".into()));
+        }
+        self.write("set_budget", user_id, couple_id, key)?;
+        self.update(user_id, key, |state| state.budget_vnd = amount_vnd);
+        Ok(())
+    }
+
+    async fn show(
+        &self,
+        user_id: Uuid,
+        couple_id: Option<Uuid>,
+        key: &OccasionKey,
+        gift_key: &GiftKey,
+        restart: bool,
+    ) -> Result<(), GiftOccasionRepoError> {
+        self.write("show", user_id, couple_id, key)?;
+        self.update(user_id, key, |state| {
+            if restart {
+                state.shown_keys.clear();
+            }
+            if !state.shown_keys.contains(gift_key) {
+                state.shown_keys.push(gift_key.clone());
+            }
+            state.current_key = Some(gift_key.clone());
+        });
+        Ok(())
+    }
+
+    async fn clear_round(
+        &self,
+        user_id: Uuid,
+        couple_id: Option<Uuid>,
+        key: &OccasionKey,
+    ) -> Result<(), GiftOccasionRepoError> {
+        self.write("clear_round", user_id, couple_id, key)?;
+        self.update(user_id, key, |state| {
+            state.shown_keys.clear();
+            state.current_key = None;
+        });
+        Ok(())
+    }
+
+    async fn dismiss(
+        &self,
+        user_id: Uuid,
+        couple_id: Option<Uuid>,
+        key: &OccasionKey,
+        _now: DateTime<Utc>,
+    ) -> Result<(), GiftOccasionRepoError> {
+        self.write("dismiss", user_id, couple_id, key)?;
+        self.update(user_id, key, |state| state.dismissed = true);
+        Ok(())
+    }
+
+    async fn answer(
+        &self,
+        user_id: Uuid,
+        couple_id: Option<Uuid>,
+        key: &OccasionKey,
+        same_evening: &[OccasionKey],
+        answer: GiftAnswer,
+        _now: DateTime<Utc>,
+    ) -> Result<(), GiftOccasionRepoError> {
+        self.write("answer", user_id, couple_id, key)?;
+        let current = self.stored(user_id, *key).and_then(|s| s.current_key);
+        if answer == GiftAnswer::Ready {
+            self.update(user_id, key, |state| {
+                state.answer.get_or_insert(GiftAnswer::Ready);
+            });
+            return Ok(());
+        }
+        if answer == GiftAnswer::Chosen && current.is_none() {
+            return Err(GiftOccasionRepoError::NoCurrent);
+        }
+        let mut history = self.history.lock().expect("history mutex");
+        history.retain(|(giver, couple, _, occasion)| {
+            !(*giver == user_id
+                && *couple == couple_id
+                && (occasion == key || same_evening.contains(occasion)))
+        });
+        if let (GiftAnswer::Chosen, Some(current)) = (answer, current) {
+            history.push((user_id, couple_id, current, *key));
+        }
+        drop(history);
+        self.update(user_id, key, |state| state.answer = Some(answer));
+        Ok(())
+    }
+
+    async fn chosen_before(
+        &self,
+        giver_id: Uuid,
+        couple_id: Option<Uuid>,
+        except: &[OccasionKey],
+    ) -> Result<BTreeSet<GiftKey>, GiftOccasionRepoError> {
+        Ok(self
+            .history
+            .lock()
+            .expect("history mutex")
+            .iter()
+            .filter(|(giver, couple, _, occasion)| {
+                *giver == giver_id && *couple == couple_id && !except.contains(occasion)
+            })
+            .map(|(_, _, gift, _)| gift.clone())
+            .collect())
     }
 }

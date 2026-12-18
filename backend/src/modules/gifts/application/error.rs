@@ -2,8 +2,13 @@
 
 use std::fmt;
 
-use crate::modules::gifts::domain::GiftIdeaRepoError;
+use crate::modules::auth::application::error::AuthError;
+use crate::modules::couples::application::CouplesError;
+use crate::modules::date_plans::application::DatePlansError;
+use crate::modules::gifts::domain::{GiftIdeaRepoError, GiftOccasionRepoError};
+use crate::modules::partner_notes::application::PartnerNotesError;
 use crate::modules::text_analysis::application::TextAnalysisError;
+use crate::modules::wishes::application::WishesError;
 use crate::shared::actor::Forbidden;
 use crate::shared::error::{ApiError, FieldErrors, display_chain};
 
@@ -16,9 +21,24 @@ pub enum GiftsError {
     /// The actor is not an admin (P29).
     #[error("forbidden")]
     Forbidden,
-    /// No gift idea has this id.
+    /// No gift idea has this id; or an occasion the user does not have: a
+    /// calendar key outside the user's own calendar, a casual key of
+    /// another day, a plan the user may not see (the partner's surprise
+    /// plan answers exactly like an unknown id, P59).
     #[error("not found")]
     NotFound,
+    /// The occasion's plan has started or was cancelled.
+    #[error("date plan is closed")]
+    PlanClosed,
+    /// A suggestion needs the occasion's gift budget first (P52).
+    #[error("gift budget required")]
+    BudgetRequired,
+    /// "Chốt món này" while no gift is being shown for the occasion.
+    #[error("no gift is being shown")]
+    NoSuggestion,
+    /// Too many gift suggestions (O13, P60).
+    #[error("rate limited, retry after {retry_after_secs}s")]
+    RateLimited { retry_after_secs: u64 },
     /// Any unexpected failure. Only its `Display` chain is ever logged.
     #[error("internal gifts error")]
     Internal(#[source] Box<dyn std::error::Error + Send + Sync>),
@@ -32,6 +52,13 @@ impl fmt::Debug for GiftsError {
             Self::Validation(fields) => f.debug_tuple("Validation").field(fields).finish(),
             Self::Forbidden => f.write_str("Forbidden"),
             Self::NotFound => f.write_str("NotFound"),
+            Self::PlanClosed => f.write_str("PlanClosed"),
+            Self::BudgetRequired => f.write_str("BudgetRequired"),
+            Self::NoSuggestion => f.write_str("NoSuggestion"),
+            Self::RateLimited { retry_after_secs } => f
+                .debug_struct("RateLimited")
+                .field("retry_after_secs", retry_after_secs)
+                .finish(),
             Self::Internal(error) => f
                 .debug_tuple("Internal")
                 .field(&display_chain(error.as_ref()))
@@ -61,6 +88,74 @@ impl From<TextAnalysisError> for GiftsError {
     }
 }
 
+impl GiftsError {
+    /// One field with one error code, as `Validation`.
+    pub fn field(name: &str, code: &str) -> Self {
+        let mut fields = FieldErrors::new();
+        fields.insert(name.to_owned(), vec![code.to_owned()]);
+        Self::Validation(fields)
+    }
+
+    fn internal(error: impl std::error::Error + Send + Sync + 'static) -> Self {
+        Self::Internal(Box::new(error))
+    }
+}
+
+/// `NoCurrent` is "no gift shown"; `CoupleChanged` reaches here only when
+/// the use case already built its request again once (an unlink or a link
+/// at that very moment, twice): internal.
+impl From<GiftOccasionRepoError> for GiftsError {
+    fn from(error: GiftOccasionRepoError) -> Self {
+        match error {
+            GiftOccasionRepoError::NoCurrent => Self::NoSuggestion,
+            other => Self::internal(other),
+        }
+    }
+}
+
+/// The plan reads and the plan gift budget (`SetGiftBudgetHandler`): a
+/// plan the user may not see is `NotFound`, a closed one `PlanClosed`, and
+/// the budget's field errors keep their field (`amount_vnd`).
+impl From<DatePlansError> for GiftsError {
+    fn from(error: DatePlansError) -> Self {
+        match error {
+            DatePlansError::Validation(fields) => Self::Validation(fields),
+            DatePlansError::NotFound => Self::NotFound,
+            DatePlansError::PlanClosed => Self::PlanClosed,
+            other => Self::internal(other),
+        }
+    }
+}
+
+/// The reads of other modules (couple, notes, wishes) only fail on storage.
+impl From<CouplesError> for GiftsError {
+    fn from(error: CouplesError) -> Self {
+        Self::internal(error)
+    }
+}
+
+impl From<PartnerNotesError> for GiftsError {
+    fn from(error: PartnerNotesError) -> Self {
+        Self::internal(error)
+    }
+}
+
+impl From<WishesError> for GiftsError {
+    fn from(error: WishesError) -> Self {
+        Self::internal(error)
+    }
+}
+
+impl From<AuthError> for GiftsError {
+    /// The attempt limiter only returns `RateLimited` or `Internal`.
+    fn from(error: AuthError) -> Self {
+        match error {
+            AuthError::RateLimited { retry_after_secs } => Self::RateLimited { retry_after_secs },
+            other => Self::internal(other),
+        }
+    }
+}
+
 impl From<Forbidden> for GiftsError {
     fn from(_: Forbidden) -> Self {
         Self::Forbidden
@@ -73,6 +168,10 @@ impl From<GiftsError> for ApiError {
             GiftsError::Validation(fields) => Self::Validation(fields),
             GiftsError::Forbidden => Self::Forbidden,
             GiftsError::NotFound => Self::NotFound,
+            GiftsError::PlanClosed => Self::Conflict("plan_closed"),
+            GiftsError::BudgetRequired => Self::Conflict("budget_required"),
+            GiftsError::NoSuggestion => Self::Conflict("no_suggestion"),
+            GiftsError::RateLimited { retry_after_secs } => Self::RateLimited { retry_after_secs },
             GiftsError::Internal(source) => {
                 Self::Internal(anyhow::anyhow!(display_chain(source.as_ref())))
             }
@@ -102,6 +201,37 @@ mod tests {
                 GiftsError::from(TextAnalysisError::Forbidden),
                 403,
                 "forbidden",
+            ),
+            (GiftsError::PlanClosed, 409, "plan_closed"),
+            (GiftsError::BudgetRequired, 409, "budget_required"),
+            (GiftsError::NoSuggestion, 409, "no_suggestion"),
+            (
+                GiftsError::from(GiftOccasionRepoError::NoCurrent),
+                409,
+                "no_suggestion",
+            ),
+            (GiftsError::from(DatePlansError::NotFound), 404, "not_found"),
+            (
+                GiftsError::from(DatePlansError::PlanClosed),
+                409,
+                "plan_closed",
+            ),
+            (
+                GiftsError::RateLimited {
+                    retry_after_secs: 60,
+                },
+                429,
+                "rate_limited",
+            ),
+            (
+                GiftsError::from(GiftOccasionRepoError::CoupleChanged),
+                500,
+                "internal_error",
+            ),
+            (
+                GiftsError::field("occasion", "invalid"),
+                422,
+                "validation_error",
             ),
         ];
         for (error, status, code) in cases {

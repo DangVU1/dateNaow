@@ -1,11 +1,22 @@
-//! Admin routes of the gifts module, relative to `/api/v1/admin` (mounted by
+//! Routes of the gifts module: the gift suggestion routes, merged into
+//! `/api/v1` by `crate::routes` (with `Cache-Control: no-store`, P63), and
+//! the admin routes, relative to `/api/v1/admin` (mounted by
 //! `admin::presentation::routes`).
 
 use axum::Router;
-use axum::routing::{get, post};
+use axum::routing::{get, post, put};
 
 use crate::modules::gifts::presentation::handlers;
 use crate::state::AppState;
+
+/// Occasion keys travel in bodies only, never in paths (P59).
+pub fn routes() -> Router<AppState> {
+    Router::new()
+        .route("/gifts/occasions", get(handlers::list_occasions))
+        .route("/gifts/budget", put(handlers::set_occasion_budget))
+        .route("/gifts/suggestion", post(handlers::suggest_gift))
+        .route("/gifts/answer", post(handlers::answer_gift))
+}
 
 pub fn admin_routes() -> Router<AppState> {
     Router::new()
