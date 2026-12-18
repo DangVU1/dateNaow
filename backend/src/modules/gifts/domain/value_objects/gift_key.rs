@@ -44,6 +44,21 @@ impl GiftKey {
         }
     }
 
+    /// Reads a stored form back: `type:{name}` (a non-blank name, made NFC
+    /// and trimmed as by [`GiftKey::of_type`]) or `idea:{uuid}`. `None` for
+    /// anything else. The inverse of [`GiftKey::as_stored`].
+    pub fn from_stored(stored: &str) -> Option<Self> {
+        if let Some(name) = stored.strip_prefix("type:") {
+            let key = Self::of_type(name);
+            return match &key {
+                Self::Type(name) if !name.is_empty() => Some(key),
+                _ => None,
+            };
+        }
+        let id = stored.strip_prefix("idea:")?;
+        Uuid::parse_str(id).ok().map(Self::Idea)
+    }
+
     fn folded(&self) -> Folded {
         match self {
             Self::Type(name) => Folded::Type(name.trim().to_lowercase().nfc().collect()),
@@ -92,6 +107,51 @@ mod tests {
             GiftKey::Idea(id).as_stored(),
             "idea:01930000-0000-7000-8000-000000000001"
         );
+    }
+
+    #[test]
+    fn stored_forms_read_back() {
+        let id = Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_0001);
+        for key in [
+            GiftKey::of_type("Nến thơm"),
+            GiftKey::of_type("SON"),
+            GiftKey::Idea(id),
+        ] {
+            let stored = key.as_stored();
+            let read = GiftKey::from_stored(&stored).expect("stored form reads back");
+            assert_eq!(read, key);
+            assert_eq!(read.as_stored(), stored, "case and form are kept");
+        }
+        assert_eq!(
+            GiftKey::from_stored("type:  nến THƠM "),
+            Some(GiftKey::of_type("Nến thơm"))
+        );
+        assert_eq!(
+            GiftKey::from_stored("type:Ne\u{0302}\u{0301}n tho\u{031B}m")
+                .map(|key| key.as_stored()),
+            Some("type:Nến thơm".to_owned())
+        );
+        assert_eq!(
+            GiftKey::from_stored("idea:01930000-0000-7000-8000-000000000001"),
+            Some(GiftKey::Idea(id))
+        );
+    }
+
+    #[test]
+    fn bad_stored_forms_are_rejected() {
+        for stored in [
+            "",
+            "type:",
+            "type:   ",
+            "idea:",
+            "idea:not-a-uuid",
+            "Nến thơm",
+            "Type:Nến thơm",
+            "IDEA:01930000-0000-7000-8000-000000000001",
+            "gift:Son",
+        ] {
+            assert_eq!(GiftKey::from_stored(stored), None, "{stored:?}");
+        }
     }
 
     #[test]

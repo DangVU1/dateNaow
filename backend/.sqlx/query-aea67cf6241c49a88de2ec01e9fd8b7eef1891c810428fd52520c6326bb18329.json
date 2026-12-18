@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gift_occasions SET next_window = $4, last_appearance_on = $5\n               WHERE user_id = $1 AND occasion_key = $2\n                 AND next_window <= $3\n                 AND (last_appearance_on IS NULL OR last_appearance_on < $5)\n                 AND answer IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int2",
+        "Int2",
+        "Date"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aea67cf6241c49a88de2ec01e9fd8b7eef1891c810428fd52520c6326bb18329"
+}

@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT shown_keys, current_key FROM gift_occasions\n           WHERE user_id = $1 AND occasion_key = $2\n           FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "shown_keys",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "gift_occasions",
+            "name": "shown_keys"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "current_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "gift_occasions",
+            "name": "current_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "10898ae18abaf4c6510688d4d1e25a9d6a8432936607a10ad266f547d4a0631a"
+}

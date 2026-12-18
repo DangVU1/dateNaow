@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM gift_history\n           WHERE couple_id IN (\n                   SELECT couple_id FROM couple_members\n                   WHERE user_id = $1 AND left_at IS NOT NULL)\n              OR (giver_id = $1 AND couple_id IS NULL)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "78d3226b8e48ae65b5d20ac6dd786a87911adb31cf3c99681b0beba3f98ba072"
+}

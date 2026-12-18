@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO gift_occasions (user_id, occasion_key, occasion_on, plan_id)\n           VALUES ($1, $2, $3, $4)\n           ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Date",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "12af7b1cbad56be5d517a87ebf3e496a3ed030a7dcf126fbc29d520e2cca62c2"
+}

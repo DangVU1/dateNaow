@@ -512,7 +512,7 @@ async fn partner_facts_are_read_from_the_givers_own_notes(pool: PgPool)
   - `delete_stale_occasions(pool, today)`: `DELETE FROM gift_occasions WHERE occasion_on < $1 - 30` cùng các dòng buổi hẹn đã qua hơn 30 ngày (`JOIN date_plans … starts_at < now - 30 days`).
   - Mỗi hàm có comment `// Lock order: … → gift_* (P62).`
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-18: đủ 11 test dưới đây; sau review thêm `a_new_answer_replaces_the_gift_chosen_earlier`, `show_keeps_at_most_ten_gift_keys`, `show_drops_stored_gift_keys_that_cannot_be_read`, `sweep_counts_days_in_vietnam_time`; test unit cho `GiftAnswer`, `OccasionState` (cả `Debug`) và `GiftKey::from_stored`.)
 
 ```rust
 // tests/integration/gifts_refresh_unlink.rs
@@ -529,10 +529,10 @@ async fn chosen_needs_a_current_suggestion_and_writes_history(pool: PgPool)
 async fn sweep_deletes_occasions_older_than_30_days_only(pool: PgPool)
 ```
 
-- [ ] **Step 2:** `cargo test`: FAIL.
-- [ ] **Step 3:** Viết code, `cargo sqlx prepare -- --all-targets`. Sửa test `couples_unlink_prompts.rs` cũ nếu nó đếm số câu SQL hay bảng.
-- [ ] **Step 4:** Đủ kiểm tra backend: PASS.
-- [ ] **Step 5: Commit:** `feat(gifts): store occasion state and chosen-gift history`
+- [x] **Step 2:** (Xong: không biên dịch, thiếu `GiftAnswer`, `GiftOccasionRepository`, `PgGiftOccasionRepository`, `delete_stale_occasions`, `run_occasion_sweep`, `GiftKey::from_stored`.) `cargo test`: FAIL.
+- [x] **Step 3:** (Xong. Khác plan có chủ ý: `occasion_on`/`plan_id` suy ra từ `OccasionKey`; "Không" là thao tác riêng `dismiss`, không phải giá trị `answer`; `set_budget` với dịp buổi hẹn và `record_appearance` với đoạn > 2 trả lỗi lưu trữ, không chạy query; `state()` trả theo thứ tự khóa đầu vào; thêm `OccasionState::new`; vòng dọn xóa bằng `FOR UPDATE OF g SKIP LOCKED` theo thứ tự khóa (không deadlock với hủy liên kết); `insert_and_lock` chạy lại một lần nếu hủy liên kết xóa dòng giữa chừng; mỗi câu trả lời mới xóa món đã chốt trước đó của cùng người tặng, cặp, dịp (P52: nút mới thay câu trả lời cũ), nên bấm hai lần chỉ ghi một dòng; `show` bỏ khóa không đọc được và từ chối khóa thứ 11. `couples_unlink_prompts.rs` không cần sửa. 16 tệp `.sqlx` mới.) Viết code, `cargo sqlx prepare -- --all-targets`. Sửa test `couples_unlink_prompts.rs` cũ nếu nó đếm số câu SQL hay bảng.
+- [x] **Step 4:** (Xong: `cargo test` 673 unit + 440 tích hợp đạt; `fmt --check`, `clippy -D warnings`, `sqlx prepare --check` exit 0. Review `code-reviewer` hai lượt: 0 lỗi chặn; đã sửa: lịch sử khi trả lời lại, lỗi 500 khi hủy liên kết chen giữa, giới hạn 10 khóa, `display_chain`, comment migration tiếng Anh, test mốc ngày giờ VN. Để lại cho Task 6: lệnh ghi gắn với cặp khóa `couples … FOR SHARE` và kiểm tra `unlinked_at IS NULL` trước `insert_and_lock`. Câu hỏi mở cho chủ dự án: trạng thái dịp ghi lúc chưa liên kết vẫn còn khi liên kết với người mới.) Đủ kiểm tra backend: PASS.
+- [x] **Step 5: Commit:** `feat(gifts): store occasion state and chosen-gift history`
 
 ---
 

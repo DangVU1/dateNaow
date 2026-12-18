@@ -1,0 +1,122 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT occasion_key, budget_vnd,\n                      early_shown_at IS NOT NULL AS \"early_shown!\",\n                      late_shown_at IS NOT NULL AS \"late_shown!\",\n                      dismissed_at IS NOT NULL AS \"dismissed!\",\n                      answer, next_window, last_appearance_on, shown_keys, current_key\n               FROM gift_occasions\n               WHERE user_id = $1 AND occasion_key = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "occasion_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "gift_occasions",
+            "name": "occasion_key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "budget_vnd",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "gift_occasions",
+            "name": "budget_vnd"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "early_shown!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "late_shown!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "dismissed!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "answer",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "gift_occasions",
+            "name": "answer"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "next_window",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "gift_occasions",
+            "name": "next_window"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "last_appearance_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "gift_occasions",
+            "name": "last_appearance_on"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "shown_keys",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "gift_occasions",
+            "name": "shown_keys"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "current_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "gift_occasions",
+            "name": "current_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      null,
+      null,
+      null,
+      true,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "678d853c6551901a548b2c7311015f3b8070ce32a8337e8297b9eb3ec2370d3d"
+}

@@ -2,9 +2,12 @@
 //! `couples`, `couple_members`, `couple_invites` and `note_prompts` tables
 //! lives here. Every write runs in one transaction. "Refresh notes" also
 //! deletes rows of `partner_notes` and `wishes` through those modules'
-//! `*_in_tx` functions (P29), and unlinking cancels the couple's upcoming
-//! date plans through `date_plans::infrastructure::
-//! cancel_upcoming_for_couple_in_tx` (P41).
+//! `*_in_tx` functions (P29) and the user's chosen-gift history through
+//! `gifts::infrastructure::delete_for_refresh_in_tx` (P62). Unlinking
+//! cancels the couple's upcoming date plans through `date_plans::
+//! infrastructure::cancel_upcoming_for_couple_in_tx` (P41) and deletes both
+//! members' gift occasion states through `gifts::infrastructure::
+//! delete_occasions_for_users_in_tx` (P62).
 //!
 //! Concurrency (plan 2, Review Focus #3): `redeem` locks the `users` rows of
 //! both the inviter and the redeemer (`FOR NO KEY UPDATE`, lower id first)
@@ -37,7 +40,7 @@ use crate::modules::couples::domain::{
     PartnerNickname, RedeemError,
 };
 use crate::modules::users::domain::Email;
-use crate::modules::{date_plans, partner_notes, wishes};
+use crate::modules::{date_plans, gifts, partner_notes, wishes};
 
 /// Any invite ever created has a unique code.
 const UQ_INVITES_CODE: &str = "uq_couple_invites_code";
@@ -154,14 +157,17 @@ async fn lock_users(conn: &mut PgConnection, a: Uuid, b: Uuid) -> Result<(), Cou
 
 /// The "refresh notes" step on a transaction the caller controls (P25, P29):
 /// deletes the user's "refresh" prompt and, only if it was pending, the
-/// user's partner notes, partner birthday and wishes. Returns whether the
+/// user's partner notes, partner birthday and wishes, and the chosen-gift
+/// history of the couples the user left and of the user's unlinked time
+/// (P62; never the active couple's). Returns whether the
 /// prompt was pending. Run it inside a transaction: if any delete fails, the
 /// caller's rollback restores everything, prompt included.
 ///
 /// The prompt is deleted first and gates the wipe: a concurrent call for the
 /// same user waits on the prompt row and then deletes nothing, so a double
 /// "yes" cannot wipe data written after the first one. Locks no `users` row
-/// and touches no couple table, so the lock-order rule is kept.
+/// and only reads `couple_members` (for the couples the user left), so the
+/// lock-order rule is kept.
 ///
 /// If an unlink runs at the same time, its `ON CONFLICT DO NOTHING` insert
 /// can still see the old "refresh" row being deleted here, so no new
@@ -189,7 +195,11 @@ pub async fn refresh_notes_in_tx(
     wishes::infrastructure::delete_all_for_owner_in_tx(conn, user_id)
         .await
         .map_err(|error| CoupleRepoError::Database(Box::new(error)))?;
-    // Plan 4: also delete this user's suggestion history here (roadmap).
+    // Lock order: users → couples/couple_members → date_plans →
+    // date_plan_* → gift_* (P62): the history goes last.
+    gifts::infrastructure::delete_for_refresh_in_tx(conn, user_id)
+        .await
+        .map_err(|error| CoupleRepoError::Database(Box::new(error)))?;
     Ok(true)
 }
 
@@ -514,6 +524,13 @@ impl CoupleRepository for PgCoupleRepository {
             date_plans::infrastructure::cancel_upcoming_for_couple_in_tx(&mut tx, couple_id, now)
                 .await
                 .map_err(|error| CoupleRepoError::Database(Box::new(error)))?;
+        // Lock order: couples → date_plans → gift_* (P62). Both members'
+        // occasion states (budgets, reminders, the gift being shown) belong
+        // to the old partner; the chosen-gift history stays until "refresh
+        // notes".
+        gifts::infrastructure::delete_occasions_for_users_in_tx(&mut tx, &members)
+            .await
+            .map_err(|error| CoupleRepoError::Database(Box::new(error)))?;
         tx.commit().await.map_err(database)?;
         Ok(Some(cancelled))
     }

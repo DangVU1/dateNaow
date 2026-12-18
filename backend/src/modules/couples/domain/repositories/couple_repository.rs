@@ -168,7 +168,8 @@ pub trait CoupleRepository: Send + Sync + 'static {
     /// Ends the user's active couple for both members (clearing both
     /// members' partner nicknames, DECISIONS #34), gives both a
     /// "refresh" prompt, drops their "update" prompt (P25) and, in the same
-    /// transaction, cancels the couple's upcoming date plans (P41). `None`
+    /// transaction, cancels the couple's upcoming date plans (P41) and
+    /// deletes both members' gift occasion states (P62). `None`
     /// when the user is not linked; otherwise the ids of the cancelled
     /// plans, possibly none.
     fn unlink(
@@ -192,9 +193,11 @@ pub trait CoupleRepository: Send + Sync + 'static {
 
     /// "Yes" to the "refresh" prompt (P25, P29): in one transaction, deletes
     /// the prompt and, only when it was pending, the user's own partner
-    /// notes, partner birthday and wishes. `false` when no "refresh" prompt
-    /// was pending; nothing is deleted then. Of two concurrent calls only
-    /// one deletes the prompt, so only one wipes.
+    /// notes, partner birthday and wishes, and the chosen-gift history of
+    /// the couples the user left and of the user's unlinked time (P62).
+    /// `false` when no "refresh" prompt was pending; nothing is deleted
+    /// then. Of two concurrent calls only one deletes the prompt, so only
+    /// one wipes.
     fn refresh_notes(
         &self,
         user_id: Uuid,

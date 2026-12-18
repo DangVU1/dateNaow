@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, gift_key FROM gift_history\n               WHERE giver_id = $1 AND couple_id IS NOT DISTINCT FROM $2 AND occasion_key <> $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "gift_history",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "gift_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "gift_history",
+            "name": "gift_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "b301274f9ab6d671b8e58bf430114ba83eec39987b9716207b4f7d7234ed8c65"
+}

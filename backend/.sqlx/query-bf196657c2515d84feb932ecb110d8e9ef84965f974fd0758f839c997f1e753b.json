@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM gift_history\n               WHERE giver_id = $1 AND couple_id IS NOT DISTINCT FROM $2 AND occasion_key = $3",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf196657c2515d84feb932ecb110d8e9ef84965f974fd0758f839c997f1e753b"
+}

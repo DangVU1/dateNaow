@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gift_occasions SET budget_vnd = $3\n               WHERE user_id = $1 AND occasion_key = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6337bfaad01510fd67afc8fe37bfdd3bb5c60eefc3a0d5f9c872b0651e34b1c6"
+}

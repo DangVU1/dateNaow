@@ -1,6 +1,7 @@
 //! Gifts domain: holidays and occasion keys (P49), the occasion calendar
 //! (spec §7.3, O11, O12), when the cat reminds or suggests (P50, P51), gift
-//! ideas (P56) and gift selection (spec §7.4, P54, P55). No dependency on
+//! ideas (P56), gift selection (spec §7.4, P54, P55), and each user's
+//! occasion state and chosen-gift history (P58, P62; Task 5). No dependency on
 //! Axum, SQLx, tokio, HTTP or a clock (CLAUDE.md §3.1):
 //! every service takes `today`/`now` as a parameter.
 
@@ -61,14 +62,17 @@ macro_rules! code_enum {
 
 pub mod entities {
     pub mod gift_idea;
+    pub mod occasion_state;
 }
 pub mod enums {
+    pub mod gift_answer;
     pub mod holiday;
     pub mod occasion_kind;
     pub mod reason_kind;
 }
 pub mod repositories {
     pub mod gift_idea_repository;
+    pub mod gift_occasion_repository;
 }
 pub mod services {
     pub mod calendar;
@@ -87,10 +91,13 @@ pub mod value_objects {
 pub type FieldErrors = BTreeMap<String, Vec<String>>;
 
 pub use entities::gift_idea::GiftIdea;
+pub use entities::occasion_state::OccasionState;
+pub use enums::gift_answer::{GiftAnswer, ParseGiftAnswerError};
 pub use enums::holiday::{Holiday, ParseHolidayError};
 pub use enums::occasion_kind::{OccasionKind, OccasionTag, ParseOccasionTagError};
 pub use enums::reason_kind::{ParseReasonKindError, ReasonKind};
 pub use repositories::gift_idea_repository::{GiftIdeaRepoError, GiftIdeaRepository};
+pub use repositories::gift_occasion_repository::{GiftOccasionRepoError, GiftOccasionRepository};
 pub use services::calendar::{CalendarInput, CalendarOccasion};
 pub use services::cat_timing::{AppearanceState, Reminder, ReminderStage, ReminderState, Window};
 pub use services::selection::{
