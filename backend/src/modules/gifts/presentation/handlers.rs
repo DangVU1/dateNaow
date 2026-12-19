@@ -4,7 +4,8 @@
 //! a valid token, 403 for a non-admin), and every admin use case checks it
 //! again (P29); the gift API acts on the signed-in user only
 //! (`CurrentUser`), with the occasion key in the body, never in the path
-//! or query (P59), and every permission check in the use cases.
+//! or query (P59), and every permission check in the use cases. The cat's
+//! next bubble (Task 7) works the same way.
 
 use axum::Json;
 use axum::extract::rejection::PathRejection;
@@ -20,14 +21,16 @@ use crate::modules::gifts::application::get_gift_idea_admin::GetGiftIdeaAdminQue
 use crate::modules::gifts::application::list_gift_ideas_admin::ListGiftIdeasAdminQuery;
 use crate::modules::gifts::application::list_gift_types::ListGiftTypesQuery;
 use crate::modules::gifts::application::list_occasions::ListOccasionsQuery;
+use crate::modules::gifts::application::next_cat_bubble::NextCatBubbleCommand;
 use crate::modules::gifts::application::set_gift_idea_hidden::SetGiftIdeaHiddenCommand;
 use crate::modules::gifts::application::set_occasion_budget::SetOccasionBudgetCommand;
 use crate::modules::gifts::application::suggest_gift::SuggestGiftCommand;
 use crate::modules::gifts::application::update_gift_idea::UpdateGiftIdeaCommand;
 use crate::modules::gifts::presentation::dto::{
-    AdminGiftIdeaListResponse, AdminGiftIdeaResponse, AdminGiftIdeasParams, GiftAnswerRequest,
-    GiftIdeaRequest, GiftOccasionsResponse, GiftSuggestionRequest, GiftSuggestionResponse,
-    GiftTypesResponse, OccasionBudgetRequest, OccasionBudgetResponse,
+    AdminGiftIdeaListResponse, AdminGiftIdeaResponse, AdminGiftIdeasParams, CatNextRequest,
+    CatNextResponse, GiftAnswerRequest, GiftIdeaRequest, GiftOccasionsResponse,
+    GiftSuggestionRequest, GiftSuggestionResponse, GiftTypesResponse, OccasionBudgetRequest,
+    OccasionBudgetResponse,
 };
 use crate::shared::actor::Actor;
 use crate::shared::error::{ApiError, ErrorResponse, FieldErrors};
@@ -378,4 +381,38 @@ pub async fn answer_gift(
         })
         .await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/cat/next",
+    tag = "gifts",
+    security(("bearer_auth" = [])),
+    request_body = CatNextRequest,
+    responses(
+        (status = 200, description = "What the cat says now, at most one bubble, stored as shown before it is sent (another tab gets the next one or `null`). `home`: the late reminder of the nearest calendar occasion, else the nearest early reminder, else the random gift suggestion of the plan due earliest. `date_plan`: only that plan's suggestion; `null` once the plan has started or was cancelled. Reminders follow the caller's gender (spec §7.3) and need a link, notes or a birthday about the partner (O11). Nobody else is told (no WebSocket notice)", body = CatNextResponse),
+        (status = 400, description = "`invalid_json`: malformed JSON, wrong type, missing `context` or unknown field", body = ErrorResponse),
+        (status = 401, description = "`unauthorized`", body = ErrorResponse),
+        (status = 404, description = "`not_found`: a plan the caller may not see", body = ErrorResponse),
+        (status = 422, description = "`context`: `invalid_choice`; `plan_id`: `required` (for `date_plan`), `invalid` (not a UUID), `not_allowed` (with `home`)", body = ErrorResponse),
+        (status = 429, description = "`rate_limited`: more than 60 calls in 10 minutes; see `Retry-After`", body = ErrorResponse),
+    )
+)]
+pub async fn next_cat_bubble(
+    State(state): State<AppState>,
+    CurrentUser(actor): CurrentUser,
+    ValidatedJson(request): ValidatedJson<CatNextRequest>,
+) -> Result<Json<CatNextResponse>, ApiError> {
+    let bubble = state
+        .gifts
+        .next_cat_bubble
+        .execute(NextCatBubbleCommand {
+            actor,
+            context: request.context,
+            plan_id: request.plan_id,
+        })
+        .await?;
+    Ok(Json(CatNextResponse {
+        bubble: bubble.map(Into::into),
+    }))
 }

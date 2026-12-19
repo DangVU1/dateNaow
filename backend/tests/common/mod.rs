@@ -211,6 +211,11 @@ impl FakeClock {
         let mut now = self.now.lock().expect("fake clock mutex poisoned");
         *now += by;
     }
+
+    /// Moves the clock to `at`, forwards or back.
+    pub fn set(&self, at: DateTime<Utc>) {
+        *self.now.lock().expect("fake clock mutex poisoned") = at;
+    }
 }
 
 impl Default for FakeClock {

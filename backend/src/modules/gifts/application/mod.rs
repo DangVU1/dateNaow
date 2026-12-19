@@ -3,6 +3,7 @@
 //! calls `actor.require_admin()` before anything else (P29). Task 6 adds
 //! the gift suggestion use cases of the signed-in user: the occasion list,
 //! budgets, suggestions and answers, all built on `occasion_context`.
+//! Task 7 adds the cat's next bubble: reminders and random suggestions.
 
 #[cfg(test)]
 mod admin_use_cases_tests;
@@ -14,6 +15,7 @@ pub mod get_gift_idea_admin;
 pub mod list_gift_ideas_admin;
 pub mod list_gift_types;
 pub mod list_occasions;
+pub mod next_cat_bubble;
 pub mod occasion_context;
 pub mod set_gift_idea_hidden;
 pub mod set_occasion_budget;

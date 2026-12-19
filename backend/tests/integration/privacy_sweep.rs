@@ -112,10 +112,12 @@ const ADMIN_ROUTES: [(&str, &str); 11] = [
 /// surprise plan key in the body (`partner_and_admin_cannot_use_the_
 /// surprise_plan_key_on_gift_routes`). `body_keyed_routes_match_openapi`
 /// keeps the list in step with the API.
-const BODY_KEYED_ROUTES: [(&str, &str); 3] = [
+const BODY_KEYED_ROUTES: [(&str, &str); 4] = [
     ("PUT", "/api/v1/gifts/budget"),
     ("POST", "/api/v1/gifts/suggestion"),
     ("POST", "/api/v1/gifts/answer"),
+    // Plan 4 Task 7: the plan id of the plan page's cat.
+    ("POST", "/api/v1/cat/next"),
 ];
 
 /// A 1x1-PNG-shaped photo for `PUT /api/v1/admin/places/{id}/photo`: the
@@ -1357,6 +1359,9 @@ async fn partner_and_admin_cannot_use_the_surprise_plan_key_on_gift_routes(pool:
                 .into_iter()
                 .map(|answer| json!({ "occasion": key, "answer": answer }))
                 .collect(),
+            "/api/v1/cat/next" => {
+                vec![json!({ "context": "date_plan", "plan_id": f.surprise_plan })]
+            }
             other => panic!("no body for {method} {other}: add one"),
         };
         for body in bodies {

@@ -614,7 +614,7 @@ fn config_rejects_negative_gift_weight()
   - Gợi ý ngẫu nhiên: ghi `record_appearance`; nếu `false` thì ứng viên tiếp theo.
 - Giới hạn `cat_next` ghi lần thử trước. Không gọi `PlanEvents`.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi.** Mỗi test đặt đồng hồ bằng `FakeClock::set` tới từng mốc (giờ VN), lộ trình: "test với đồng hồ giả để kiểm tra từng mốc ngày".
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-19: đủ các test dưới đây; thêm: `reminder_days_left_is_the_real_count_when_first_opened_at_t_minus_5`, `reminders_follow_vietnam_day_boundaries`, `gift_bubble_with_a_budget_does_not_spend_the_suggestion_limit`, `a_gift_chosen_for_the_holiday_stops_the_plan_on_its_day`, `a_changed_start_time_recomputes_windows_without_reopening_used_ones`, `a_missed_window_is_skipped`, `bad_bodies_are_refused_before_counting_and_the_61st_call_is_429`, `route_requires_a_token_and_is_no_store`; unit: thứ tự quyết định, thử lại khi cặp đổi, "tab khác ghi trước" với repo giả, `Debug` không in tên món, ngày, id buổi hẹn; `openapi_documents_cat_next`.) Mỗi test đặt đồng hồ bằng `FakeClock::set` tới từng mốc (giờ VN), lộ trình: "test với đồng hồ giả để kiểm tra từng mốc ngày".
 
 ```rust
 // tests/integration/cat_next.rs
@@ -635,10 +635,10 @@ async fn date_plan_context_only_shows_that_plan(pool: PgPool)
 async fn cat_next_never_notifies_the_plan_socket(pool: PgPool)      // client WebSocket của Bình không nhận gì
 ```
 
-- [ ] **Step 2:** `cargo test`: FAIL.
-- [ ] **Step 3:** Viết code, `ApiDoc`, `cargo sqlx prepare -- --all-targets`, cập nhật `privacy_sweep.rs` (body `{"context":"date_plan","plan_id":<id buổi hẹn bất ngờ của An>}` của Bình → 404).
-- [ ] **Step 4:** Đủ kiểm tra backend: PASS.
-- [ ] **Step 5: Commit:** `feat(gifts): decide when the cat reminds and suggests gifts`
+- [x] **Step 2:** (Xong: lib không biên dịch, thiếu `CAT_NEXT_ACTION` và `next_cat_bubble`; 20 test `cat_next` nhận 404 vì chưa có route.) `cargo test`: FAIL.
+- [x] **Step 3:** (Xong. Lựa chọn có chủ ý: body sai → 422 `context: invalid_choice`, `plan_id: required | invalid | not_allowed`, JSON hỏng → 400; lần thử `cat_next` ghi sau khi kiểm body, trước mọi lần đọc; trang buổi hẹn đã qua hoặc đã hủy → 200 `{"bubble": null}`; trang chủ: nhắc muộn trước nhắc sớm, mỗi nhóm theo ngày rồi mã, rồi buổi hẹn theo thời điểm của đoạn tới hạn, giờ hẹn, id; lời nhắc luôn theo mã dịp lịch, lịch nhắc `upcoming(…, 7, true)` theo giới tính và O11; bong bóng `gift` gọi bước gợi ý của `SuggestGiftHandler` với `restart = true` mà không qua giới hạn `gift_suggest`; cặp đổi → quyết định lại một lần rồi 500. Thêm ngoài plan: lời nhắc có `has_plan` (P50 có hai câu "đã chuẩn bị": bằng buổi hẹn hay chỉ ngân sách); một buổi tối là một dịp (P49): câu trả lời kết thúc (`chosen`/`self`/`none`, không tính `ready`) lưu dưới mã dịp lịch của ngày buổi hẹn cũng dừng gợi ý ngẫu nhiên của buổi hẹn đó. Giới hạn đã biết: đoạn đã ghi lần hiện mà bước chọn quà lỗi (500) thì đoạn đó mất; món chốt dưới mã buổi hẹn không làm dịp lịch "đã chuẩn bị" khi buổi hẹn bị hủy; ngân sách đặt cho dịp lịch trước khi có buổi hẹn không thành ngân sách của buổi hẹn, nên bong bóng đầu vẫn hỏi ngân sách. Không truy vấn SQL mới, `.sqlx` giữ nguyên.) Viết code, `ApiDoc`, `cargo sqlx prepare -- --all-targets`, cập nhật `privacy_sweep.rs` (body `{"context":"date_plan","plan_id":<id buổi hẹn bất ngờ của An>}` của Bình → 404).
+- [x] **Step 4:** (Xong: review `code-reviewer` hai lượt, 0 lỗi chặn; đã sửa cả hai lỗi quan trọng (`has_plan`, một buổi tối là một dịp) và các lỗi nhỏ (test ranh giới ngày VN, test tab khác ghi trước, test đổi giờ hẹn và đoạn bị bỏ lỡ, ghi chú đoạn bị mất, test `Debug` có tên món, đọc `same_evening` chỉ khi có đoạn tới hạn).) Đủ kiểm tra backend: PASS.
+- [x] **Step 5: Commit:** `feat(gifts): decide when the cat reminds and suggests gifts`
 
 ---
 

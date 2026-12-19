@@ -55,6 +55,7 @@ use crate::modules::gifts::application::get_gift_idea_admin::GetGiftIdeaAdminHan
 use crate::modules::gifts::application::list_gift_ideas_admin::ListGiftIdeasAdminHandler;
 use crate::modules::gifts::application::list_gift_types::ListGiftTypesHandler;
 use crate::modules::gifts::application::list_occasions::ListOccasionsHandler;
+use crate::modules::gifts::application::next_cat_bubble::NextCatBubbleHandler;
 use crate::modules::gifts::application::occasion_context::OccasionContextBuilder;
 use crate::modules::gifts::application::set_gift_idea_hidden::SetGiftIdeaHiddenHandler;
 use crate::modules::gifts::application::set_occasion_budget::SetOccasionBudgetHandler;
@@ -257,6 +258,18 @@ pub type SuggestGift = SuggestGiftHandler<
     PgKeywordRepository,
     PgUnrecognizedRepository,
     PgAttemptRepository,
+>;
+pub type NextCatBubble = NextCatBubbleHandler<
+    PgPartnerNoteRepository,
+    PgCoupleRepository,
+    PgDatePlanRepository,
+    PgGiftOccasionRepository,
+    PgGiftIdeaRepository,
+    PgWishRepository,
+    PgKeywordRepository,
+    PgUnrecognizedRepository,
+    PgAttemptRepository,
+    PgUserRepository,
 >;
 pub type AnswerGift = AnswerGiftHandler<
     PgPartnerNoteRepository,
@@ -554,7 +567,7 @@ impl DatePlansHandlers {
     }
 }
 
-/// The gift suggestion use cases of the signed-in user (plan 4 Task 6),
+/// The gift suggestion use cases of the signed-in user (plan 4 Tasks 6-7),
 /// each shared behind an `Arc`. They read other modules only through these
 /// modules' use cases (P60) and never notify the plan WebSocket (P63).
 #[derive(Clone)]
@@ -563,18 +576,33 @@ pub struct GiftsHandlers {
     pub set_budget: Arc<SetOccasionBudget>,
     pub suggest: Arc<SuggestGift>,
     pub answer: Arc<AnswerGift>,
+    /// The cat's next bubble (Task 7): reminders and random suggestions.
+    pub next_cat_bubble: Arc<NextCatBubble>,
+}
+
+/// The other modules' use cases the gift use cases read (P60).
+struct GiftSources<'a> {
+    partner_notes: &'a PartnerNotesHandlers,
+    wishes: &'a WishesHandlers,
+    couples: &'a CouplesHandlers,
+    date_plans: &'a DatePlansHandlers,
+    users: &'a UsersHandlers,
 }
 
 impl GiftsHandlers {
     fn new(
         db: &PgPool,
         clock: &Arc<dyn Clock>,
-        partner_notes: &PartnerNotesHandlers,
-        wishes: &WishesHandlers,
-        couples: &CouplesHandlers,
-        date_plans: &DatePlansHandlers,
+        sources: GiftSources<'_>,
         weights: GiftWeights,
     ) -> Self {
+        let GiftSources {
+            partner_notes,
+            wishes,
+            couples,
+            date_plans,
+            users,
+        } = sources;
         let context: GiftOccasionContext = OccasionContextBuilder::new(
             partner_notes.get_facts.clone(),
             couples.get_my_couple.clone(),
@@ -583,20 +611,28 @@ impl GiftsHandlers {
             PgGiftOccasionRepository::new(db.clone()),
             clock.clone(),
         );
+        let limiter = || AttemptLimiter::new(PgAttemptRepository::new(db.clone()), clock.clone());
+        let suggest = Arc::new(SuggestGiftHandler::new(
+            context.clone(),
+            PgGiftIdeaRepository::new(db.clone()),
+            wishes.for_giver.clone(),
+            partner_notes.get_tags.clone(),
+            limiter(),
+            weights,
+        ));
         Self {
             list_occasions: Arc::new(ListOccasionsHandler::new(context.clone())),
             set_budget: Arc::new(SetOccasionBudgetHandler::new(
                 context.clone(),
                 date_plans.set_gift_budget.clone(),
             )),
-            suggest: Arc::new(SuggestGiftHandler::new(
+            next_cat_bubble: Arc::new(NextCatBubbleHandler::new(
                 context.clone(),
-                PgGiftIdeaRepository::new(db.clone()),
-                wishes.for_giver.clone(),
-                partner_notes.get_tags.clone(),
-                AttemptLimiter::new(PgAttemptRepository::new(db.clone()), clock.clone()),
-                weights,
+                suggest.clone(),
+                users.get_current_user.clone(),
+                limiter(),
             )),
+            suggest,
             answer: Arc::new(AnswerGiftHandler::new(context)),
         }
     }
@@ -749,13 +785,20 @@ impl AppState {
             &plan_events,
             config.place_weights,
         );
+        let users = UsersHandlers {
+            get_current_user: Arc::new(GetCurrentUserHandler::new(users_repo.clone())),
+            update_gender: Arc::new(UpdateGenderHandler::new(users_repo.clone())),
+        };
         let gifts = GiftsHandlers::new(
             &db,
             &clock,
-            &partner_notes,
-            &wishes,
-            &couples,
-            &date_plans,
+            GiftSources {
+                partner_notes: &partner_notes,
+                wishes: &wishes,
+                couples: &couples,
+                date_plans: &date_plans,
+                users: &users,
+            },
             config.gift_weights,
         );
         let confirm_reset = Arc::new(ConfirmPasswordResetHandler::new(
@@ -778,10 +821,7 @@ impl AppState {
                 request_reset,
                 confirm_reset,
             },
-            users: UsersHandlers {
-                get_current_user: Arc::new(GetCurrentUserHandler::new(users_repo.clone())),
-                update_gender: Arc::new(UpdateGenderHandler::new(users_repo.clone())),
-            },
+            users,
             users_repo,
             text_analysis,
             partner_notes,

@@ -149,6 +149,16 @@ pub const GIFT_SUGGEST_PER_USER: LimitPolicy = LimitPolicy {
     window: Duration::minutes(10),
 };
 
+/// Action prefix of the cat's next-bubble counter keys
+/// (`cat_next:user:...`).
+pub const CAT_NEXT_ACTION: &str = "cat_next";
+/// `POST /cat/next`: 60 per signed-in account in 10 minutes (P60). The app
+/// asks once per page open; the limit only stops a runaway client.
+pub const CAT_NEXT_PER_USER: LimitPolicy = LimitPolicy {
+    max: 60,
+    window: Duration::minutes(10),
+};
+
 /// Rows older than this are deleted on every `acquire`. Must be at least the
 /// longest policy window.
 const PRUNE_AFTER: Duration = Duration::minutes(60);
@@ -530,6 +540,8 @@ mod tests {
         assert_eq!(DATE_PLAN_SUGGEST_ACTION, "date_plan_suggest");
         assert_eq!(minutes(GIFT_SUGGEST_PER_USER), (30, 10));
         assert_eq!(GIFT_SUGGEST_ACTION, "gift_suggest");
+        assert_eq!(minutes(CAT_NEXT_PER_USER), (60, 10));
+        assert_eq!(CAT_NEXT_ACTION, "cat_next");
         for policy in [
             LOGIN_PER_PAIR,
             LOGIN_PER_IP,
@@ -544,6 +556,7 @@ mod tests {
             DATE_PLAN_LOCATION_PER_USER_PLAN,
             DATE_PLAN_SUGGEST_PER_USER,
             GIFT_SUGGEST_PER_USER,
+            CAT_NEXT_PER_USER,
         ] {
             assert!(policy.window <= PRUNE_AFTER);
         }

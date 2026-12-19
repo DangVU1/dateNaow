@@ -313,3 +313,32 @@ async fn openapi_lists_every_gift_suggestion_path(pool: PgPool) {
     fields.sort_unstable();
     assert_eq!(fields, ["gift_name", "price", "reason"]);
 }
+
+/// `POST /api/v1/cat/next` of plan 4 Task 7: no path or query parameter,
+/// and the bubble's occasion has exactly its five fields.
+#[sqlx::test(migrations = false)]
+async fn openapi_documents_cat_next(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    let operation = &res.body["paths"]["/api/v1/cat/next"]["post"];
+    assert!(operation.is_object(), "missing post /api/v1/cat/next");
+    assert!(
+        operation["parameters"].as_array().is_none_or(Vec::is_empty),
+        "cat/next has parameters: {operation}"
+    );
+    let occasion = &res.body["components"]["schemas"]["CatOccasion"];
+    let mut fields: Vec<&str> = occasion["properties"]
+        .as_object()
+        .unwrap_or_else(|| panic!("no CatOccasion schema: {}", res.text))
+        .keys()
+        .map(String::as_str)
+        .collect();
+    fields.sort_unstable();
+    assert_eq!(fields, ["date", "holiday", "key", "kind", "plan_id"]);
+    for schema in ["CatNextRequest", "CatNextResponse", "CatBubble"] {
+        assert!(
+            res.body["components"]["schemas"][schema].is_object(),
+            "no {schema} schema"
+        );
+    }
+}

@@ -1,7 +1,7 @@
-//! Request and response shapes of the gift idea admin API and of the gift
-//! suggestion API (Task 6). None of these types derive `Debug`, so names,
-//! tags, prices, budgets and occasion keys cannot end up in a log by
-//! accident (P63).
+//! Request and response shapes of the gift idea admin API, of the gift
+//! suggestion API (Task 6) and of the cat's next bubble (Task 7). None of
+//! these types derive `Debug`, so names, tags, prices, budgets and occasion
+//! keys cannot end up in a log by accident (P63).
 
 use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
@@ -11,8 +11,9 @@ use validator::Validate;
 
 use crate::modules::gifts::application::create_gift_idea::GiftIdeaDraft;
 use crate::modules::gifts::application::list_occasions::{CalendarKind, OccasionItem};
+use crate::modules::gifts::application::next_cat_bubble::CatBubble;
 use crate::modules::gifts::application::suggest_gift::GiftSuggestion;
-use crate::modules::gifts::domain::GiftIdea;
+use crate::modules::gifts::domain::{GiftIdea, OccasionKey, OccasionKind, ReminderStage};
 use crate::shared::extract::double_option;
 use crate::shared::pagination::Paged;
 
@@ -358,4 +359,141 @@ pub struct GiftAnswerRequest {
     /// birthday or anniversary only, `dismiss` or `ready`.
     #[schema(example = "chosen")]
     pub answer: String,
+}
+
+/// Body of `POST /api/v1/cat/next`.
+#[derive(Deserialize, Validate, ToSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CatNextRequest {
+    /// The page asking: `home` (every kind of bubble) or `date_plan` (only
+    /// that plan's gift suggestion). Anything else: 422 `invalid_choice`.
+    #[schema(example = "home")]
+    pub context: String,
+    /// The plan of a `date_plan` page (a UUID): required there, not
+    /// allowed with `home`. Sent in the body, never in a URL (P59).
+    #[serde(default)]
+    #[schema(example = "01936f3a-1b2c-7d4e-8f00-112233445566")]
+    pub plan_id: Option<String>,
+}
+
+/// Answer of `POST /api/v1/cat/next`.
+#[derive(Serialize, ToSchema)]
+pub struct CatNextResponse {
+    /// `null`: the cat has nothing to say now.
+    #[schema(required = true)]
+    pub bubble: Option<CatBubbleResponse>,
+}
+
+/// One bubble of the cat; the app writes its sentences and buttons (P50,
+/// P53). Never a wish's text or id, nor anybody else's budget.
+#[derive(Serialize, ToSchema)]
+#[schema(as = CatBubble)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CatBubbleResponse {
+    /// A reminder before a holiday, birthday or anniversary: `early` in
+    /// T-7..T-4 when not prepared, `late` in T-3..T-1, each once.
+    Reminder {
+        /// `early` or `late`.
+        #[schema(example = "early")]
+        stage: &'static str,
+        /// The caller sees a plan on that day, or set a gift budget for the
+        /// occasion. Always `false` for `early`.
+        #[schema(example = false)]
+        prepared: bool,
+        /// A plan the caller sees is on that day ("bạn đã sẵn sàng cho buổi
+        /// date chưa?"); `prepared` without it means a budget only. Always
+        /// `false` for `early`.
+        #[schema(example = false)]
+        has_plan: bool,
+        /// Days from today (Vietnam time), 1-7.
+        #[schema(example = 5)]
+        days_left: u32,
+        occasion: CatOccasionResponse,
+    },
+    /// A random gift suggestion for an upcoming plan, at most once per
+    /// window of the plan and once a day.
+    Gift {
+        occasion: CatOccasionResponse,
+        /// The caller has no gift budget for this plan yet: ask it first
+        /// (`PUT /api/v1/gifts/budget`); `suggestion` is then `null`.
+        #[schema(example = false)]
+        budget_required: bool,
+        /// With a budget: the first gift of a new round, now the one being
+        /// shown (as `POST /api/v1/gifts/suggestion` with `restart`, without
+        /// spending one of its 30 calls). `null` when nothing fits.
+        #[schema(required = true)]
+        suggestion: Option<GiftSuggestionBody>,
+    },
+}
+
+/// The occasion of a bubble. Its `key` is what the gift routes take.
+#[derive(Serialize, ToSchema)]
+#[schema(as = CatOccasion)]
+pub struct CatOccasionResponse {
+    #[schema(example = "valentine-2027-02-14")]
+    pub key: String,
+    /// `holiday`, `birthday`, `anniversary` or `date_plan`.
+    #[schema(example = "holiday")]
+    pub kind: &'static str,
+    /// The holiday code, or `null`.
+    #[schema(required = true, example = "valentine")]
+    pub holiday: Option<&'static str>,
+    /// `null` for a plan.
+    #[schema(value_type = Option<String>, format = Date, required = true, example = "2027-02-14")]
+    pub date: Option<NaiveDate>,
+    /// The plan of a `date_plan` occasion, else `null`.
+    #[schema(value_type = Option<String>, required = true, example = json!(null))]
+    pub plan_id: Option<Uuid>,
+}
+
+impl From<OccasionKey> for CatOccasionResponse {
+    fn from(key: OccasionKey) -> Self {
+        let (kind, holiday, plan_id) = match key.kind() {
+            OccasionKind::Holiday(holiday) => ("holiday", Some(holiday.as_str()), None),
+            OccasionKind::Birthday => ("birthday", None, None),
+            OccasionKind::Anniversary => ("anniversary", None, None),
+            OccasionKind::Plan(plan_id) => ("date_plan", None, Some(plan_id)),
+            // The cat never speaks of a casual date.
+            OccasionKind::Casual => ("casual", None, None),
+        };
+        Self {
+            key: key.to_string(),
+            kind,
+            holiday,
+            date: key.date(),
+            plan_id,
+        }
+    }
+}
+
+impl From<CatBubble> for CatBubbleResponse {
+    fn from(bubble: CatBubble) -> Self {
+        match bubble {
+            CatBubble::Reminder {
+                stage,
+                prepared,
+                has_plan,
+                days_left,
+                occasion,
+            } => Self::Reminder {
+                stage: match stage {
+                    ReminderStage::Early => "early",
+                    ReminderStage::Late => "late",
+                },
+                prepared,
+                has_plan,
+                days_left,
+                occasion: occasion.into(),
+            },
+            CatBubble::Gift {
+                occasion,
+                budget_required,
+                suggestion,
+            } => Self::Gift {
+                occasion: occasion.into(),
+                budget_required,
+                suggestion: suggestion.map(Into::into),
+            },
+        }
+    }
 }

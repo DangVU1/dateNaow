@@ -138,6 +138,10 @@ pub struct FakeGiftOccasions {
     history: Mutex<Vec<HistoryRow>>,
     writes: Mutex<Vec<OccasionWrite>>,
     couple_changes: Mutex<usize>,
+    /// Keys whose next `mark_reminder` / `record_appearance` finds that
+    /// another tab stored it first: the state changes as that tab's write
+    /// would, and the call answers `false`.
+    taken: Mutex<Vec<OccasionKey>>,
 }
 
 impl FakeGiftOccasions {
@@ -148,6 +152,25 @@ impl FakeGiftOccasions {
     /// The next `n` writes answer `CoupleChanged` and write nothing.
     pub fn fail_couple_check(&self, n: usize) {
         *self.couple_changes.lock().expect("couple mutex") = n;
+    }
+
+    /// The next reminder mark or appearance of `key` was stored first by
+    /// another tab (Review Focus 5).
+    pub fn taken_by_another_tab(&self, key: OccasionKey) {
+        self.taken.lock().expect("taken mutex").push(key);
+    }
+
+    /// Whether `key`'s next reminder mark or appearance is taken; consumes
+    /// the flag.
+    fn take(&self, key: &OccasionKey) -> bool {
+        let mut taken = self.taken.lock().expect("taken mutex");
+        match taken.iter().position(|k| k == key) {
+            Some(i) => {
+                taken.remove(i);
+                true
+            }
+            None => false,
+        }
     }
 
     pub fn writes(&self) -> Vec<OccasionWrite> {
@@ -219,6 +242,7 @@ impl GiftOccasionRepository for Arc<FakeGiftOccasions> {
         _now: DateTime<Utc>,
     ) -> Result<bool, GiftOccasionRepoError> {
         self.write("mark_reminder", user_id, couple_id, key)?;
+        let taken = self.take(key);
         let mut marked = false;
         self.update(user_id, key, |state| {
             let shown = match stage {
@@ -228,7 +252,7 @@ impl GiftOccasionRepository for Arc<FakeGiftOccasions> {
             marked = !*shown;
             *shown = true;
         });
-        Ok(marked)
+        Ok(marked && !taken)
     }
 
     async fn record_appearance(
@@ -240,6 +264,7 @@ impl GiftOccasionRepository for Arc<FakeGiftOccasions> {
         today: NaiveDate,
     ) -> Result<bool, GiftOccasionRepoError> {
         self.write("record_appearance", user_id, couple_id, key)?;
+        let taken = self.take(key);
         let mut recorded = false;
         self.update(user_id, key, |state| {
             if state.next_window <= window_index
@@ -251,7 +276,7 @@ impl GiftOccasionRepository for Arc<FakeGiftOccasions> {
                 recorded = true;
             }
         });
-        Ok(recorded)
+        Ok(recorded && !taken)
     }
 
     async fn set_budget(

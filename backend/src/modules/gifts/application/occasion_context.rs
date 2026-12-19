@@ -36,11 +36,12 @@ use crate::modules::date_plans::domain::{DatePlanRepository, GiftPlan, Phase};
 use crate::modules::gifts::application::GiftsError;
 use crate::modules::gifts::domain::services::calendar;
 use crate::modules::gifts::domain::{
-    CalendarInput, CalendarOccasion, GiftOccasionRepository, OccasionKey, OccasionKind,
-    OccasionState, OccasionTag,
+    CalendarInput, CalendarOccasion, GiftOccasionRepoError, GiftOccasionRepository, OccasionKey,
+    OccasionKind, OccasionState, OccasionTag,
 };
 use crate::modules::partner_notes::application::get_partner_facts::GetPartnerFactsHandler;
 use crate::modules::partner_notes::domain::PartnerNoteRepository;
+use crate::modules::users::domain::Gender;
 use crate::shared::actor::Actor;
 use crate::shared::clock::Clock;
 use crate::shared::time::vn_today;
@@ -48,9 +49,35 @@ use crate::shared::time::vn_today;
 /// How far ahead calendar occasions are listed and accepted (P52).
 pub const CALENDAR_DAYS: u32 = 365;
 
+/// How far ahead the reminder calendar looks: reminders start at T-7 (P50).
+pub const REMINDER_DAYS: u32 = 7;
+
 /// How many times a write is tried when the user's couple changed in
 /// between (an unlink or a link at that very moment): built again once.
 pub(crate) const WRITE_ATTEMPTS: usize = 2;
+
+/// Why one attempt of a write path stopped: the couple changed in between
+/// (build the request again, at most `WRITE_ATTEMPTS` times in all), or
+/// any other error.
+pub(crate) enum Retry {
+    CoupleChanged,
+    Failed(GiftsError),
+}
+
+impl From<GiftsError> for Retry {
+    fn from(error: GiftsError) -> Self {
+        Self::Failed(error)
+    }
+}
+
+impl From<GiftOccasionRepoError> for Retry {
+    fn from(error: GiftOccasionRepoError) -> Self {
+        match error {
+            GiftOccasionRepoError::CoupleChanged => Self::CoupleChanged,
+            other => Self::Failed(other.into()),
+        }
+    }
+}
 
 /// Reads a key from a request body (P59: keys travel in bodies only).
 /// Anything that is not a canonical key is `occasion`: `invalid`.
@@ -144,6 +171,15 @@ impl Calendar {
     }
 }
 
+/// Which calendar a `Calendar` is.
+#[derive(Clone, Copy)]
+enum Rules {
+    /// What the user may ask about: every holiday of the next 365 days.
+    Manual,
+    /// What the cat reminds of: the caller's gender and O11.
+    Reminders(Option<Gender>),
+}
+
 /// The occasion whose tag a plan on `date` takes: one on that very day
 /// first, else Christmas (24/12) for a plan on 25/12.
 fn tag_occasion(occasions: &[CalendarOccasion], date: NaiveDate) -> Option<&CalendarOccasion> {
@@ -219,26 +255,62 @@ where
     }
 
     /// The user's calendar at `now`: always the user's own notes, couple
-    /// and visible plans (`actor` comes from the token).
+    /// and visible plans (`actor` comes from the token). Manual asks list
+    /// every holiday of the next 365 days (O12(a)), so neither the gender
+    /// rule nor O11 applies.
     pub(crate) async fn calendar(
         &self,
         actor: Actor,
         now: DateTime<Utc>,
     ) -> Result<Calendar, GiftsError> {
+        self.calendar_for(actor, now, Rules::Manual).await
+    }
+
+    /// The reminder calendar at `now` (P50): occasions of the next
+    /// `REMINDER_DAYS` days, holidays only by the gender rule of `gender`
+    /// (the caller's own, P60) and only for a linked user or one who wrote
+    /// notes or a birthday about the partner (O11(b)). Birthday and
+    /// anniversary as in [`calendar`](Self::calendar).
+    pub(crate) async fn reminder_calendar(
+        &self,
+        actor: Actor,
+        now: DateTime<Utc>,
+        gender: Option<Gender>,
+    ) -> Result<Calendar, GiftsError> {
+        self.calendar_for(actor, now, Rules::Reminders(gender))
+            .await
+    }
+
+    async fn calendar_for(
+        &self,
+        actor: Actor,
+        now: DateTime<Utc>,
+        rules: Rules,
+    ) -> Result<Calendar, GiftsError> {
         let user_id = actor.user_id;
         let (couple_id, anniversary_on) = self.couple(actor).await?;
         let facts = self.facts.execute(user_id).await?;
         let today = vn_today(now);
+        let (gender, holidays_eligible, days, for_reminders) = match rules {
+            Rules::Manual => (None, true, CALENDAR_DAYS, false),
+            Rules::Reminders(gender) => (
+                gender,
+                calendar::eligible_for_holidays(
+                    couple_id.is_some(),
+                    facts.has_notes || facts.birthday.is_some(),
+                ),
+                REMINDER_DAYS,
+                true,
+            ),
+        };
         let input = CalendarInput {
             today,
-            // Manual asks list every holiday (O12(a)), so neither the
-            // gender rule nor O11 applies.
-            gender: None,
-            holidays_eligible: true,
+            gender,
+            holidays_eligible,
             partner_birthday: facts.birthday,
             anniversary_on,
         };
-        let occasions = calendar::upcoming(&input, CALENDAR_DAYS, false);
+        let occasions = calendar::upcoming(&input, days, for_reminders);
         let plans = self.list_plans.execute(user_id, now).await?;
         Ok(Calendar {
             couple_id,

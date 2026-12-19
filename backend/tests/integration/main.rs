@@ -8,6 +8,7 @@ mod admin_keywords;
 mod auth_refresh_logout;
 mod auth_register_login;
 mod auth_session_races;
+mod cat_next;
 mod couple_nickname;
 mod couples_link;
 mod couples_unlink_prompts;

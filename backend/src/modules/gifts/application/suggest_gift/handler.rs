@@ -8,7 +8,7 @@ use crate::modules::couples::domain::CoupleRepository;
 use crate::modules::date_plans::domain::DatePlanRepository;
 use crate::modules::gifts::application::GiftsError;
 use crate::modules::gifts::application::occasion_context::{
-    OccasionContext, OccasionContextBuilder, WRITE_ATTEMPTS, parse_occasion,
+    OccasionContext, OccasionContextBuilder, Retry, WRITE_ATTEMPTS, parse_occasion,
 };
 use crate::modules::gifts::application::suggest_gift::{GiftSuggestion, SuggestGiftCommand};
 use crate::modules::gifts::domain::services::selection;
@@ -107,7 +107,12 @@ where
         }
     }
 
-    async fn suggest(
+    /// One attempt of a suggestion for a built `context`, without the
+    /// `gift_suggest` limit: `execute` checks it first, and the cat's own
+    /// random suggestion (`next_cat_bubble`, P51) picks the first gift of a
+    /// new round (`restart`) without spending one (Task 7). `CoupleChanged`
+    /// asks the caller to build the context again.
+    pub(crate) async fn suggest(
         &self,
         actor: Actor,
         context: &OccasionContext,
@@ -177,27 +182,5 @@ where
             price_max_vnd: gift.price_max_vnd,
             reason: gift.reason.clone(),
         }))
-    }
-}
-
-/// Why one attempt of `suggest` stopped.
-enum Retry {
-    /// The user's couple changed in between: build the context again.
-    CoupleChanged,
-    Failed(GiftsError),
-}
-
-impl From<GiftsError> for Retry {
-    fn from(error: GiftsError) -> Self {
-        Self::Failed(error)
-    }
-}
-
-impl From<GiftOccasionRepoError> for Retry {
-    fn from(error: GiftOccasionRepoError) -> Self {
-        match error {
-            GiftOccasionRepoError::CoupleChanged => Self::CoupleChanged,
-            other => Self::Failed(other.into()),
-        }
     }
 }

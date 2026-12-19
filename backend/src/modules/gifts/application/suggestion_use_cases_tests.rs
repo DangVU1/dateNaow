@@ -2,7 +2,9 @@
 //! hand-written fakes: who is read (the actor as giver, the actor's own
 //! notes), the occasion rules of `occasion_context` (P49, P52), the budget
 //! gate, the couple re-check, and that no gift action reaches the date
-//! plan module beyond the silent gift budget.
+//! plan module beyond the silent gift budget. Then the cat's next bubble
+//! (plan 4 Task 7): the decision order, the couple re-check and the body
+//! checks.
 
 use std::sync::Arc;
 
@@ -26,6 +28,9 @@ use crate::modules::gifts::application::answer_gift::{AnswerGiftCommand, AnswerG
 use crate::modules::gifts::application::list_occasions::{
     ListOccasionsHandler, ListOccasionsQuery,
 };
+use crate::modules::gifts::application::next_cat_bubble::{
+    CatBubble, NextCatBubbleCommand, NextCatBubbleHandler,
+};
 use crate::modules::gifts::application::occasion_context::{
     OccasionContext, OccasionContextBuilder,
 };
@@ -36,9 +41,10 @@ use crate::modules::gifts::application::suggest_gift::{
     GiftSuggestion, SuggestGiftCommand, SuggestGiftHandler,
 };
 use crate::modules::gifts::application::test_support::{FakeGiftIdeas, FakeGiftOccasions};
+use crate::modules::gifts::domain::services::cat_timing::{appearance_windows, window_moment};
 use crate::modules::gifts::domain::{
     GiftIdea, GiftIdeaFields, GiftIdeaInput, GiftWeights, Holiday, OccasionKey, OccasionTag,
-    ReasonKind,
+    Reason, ReasonKind, ReminderStage,
 };
 use crate::modules::partner_notes::application::get_partner_facts::GetPartnerFactsHandler;
 use crate::modules::partner_notes::application::get_partner_tags::GetPartnerTagsHandler;
@@ -46,9 +52,14 @@ use crate::modules::partner_notes::application::test_support::{FakeNotes, analys
 use crate::modules::partner_notes::domain::{PartnerBirthday, PartnerNoteRepository};
 use crate::modules::text_analysis::application::test_support::{FakeKeywords, FakeUnrecognized};
 use crate::modules::text_analysis::domain::{KeywordKind, NewKeyword};
+use crate::modules::users::application::get_current_user::GetCurrentUserHandler;
+use crate::modules::users::domain::{
+    Email, Gender, NewUser, User, UserCredentials, UserRepoError, UserRepository,
+};
 use crate::modules::wishes::application::get_wishes_for_giver::GetWishesForGiverHandler;
 use crate::modules::wishes::application::test_support::FakeWishes;
 use crate::shared::actor::{Actor, Role};
+use crate::shared::clock::Clock;
 
 type Context = OccasionContextBuilder<
     Arc<FakeNotes>,
@@ -654,6 +665,431 @@ async fn debug_never_prints_keys_budgets_or_gifts() {
         .expect("list");
     let debug = format!("{context:?} {gift:?} {command:?} {items:?}");
     for needle in ["2026", "2027", "11-29", "777", "Hộp quà", "123"] {
+        assert!(!debug.contains(needle), "`{needle}` in {debug}");
+    }
+}
+
+// ---- The cat's next bubble (plan 4 Task 7, P50, P51, P57). ----
+
+/// A users repository that knows only An (gender unset): the cat reads the
+/// gender for the reminder calendar, nothing else.
+struct FakeUsers;
+
+impl UserRepository for Arc<FakeUsers> {
+    async fn create(&self, _: NewUser) -> Result<User, UserRepoError> {
+        unimplemented!("not used by the cat")
+    }
+
+    async fn find_by_id(&self, id: Uuid) -> Result<Option<User>, UserRepoError> {
+        Ok((id == AN).then(|| User {
+            id,
+            email: Email::parse("an@example.com").expect("email"),
+            role: Role::User,
+            gender: None,
+            created_at: now(),
+        }))
+    }
+
+    async fn find_credentials_by_email(
+        &self,
+        _: &Email,
+    ) -> Result<Option<UserCredentials>, UserRepoError> {
+        unimplemented!("not used by the cat")
+    }
+
+    async fn update_gender(&self, _: Uuid, _: Option<Gender>) -> Result<User, UserRepoError> {
+        unimplemented!("not used by the cat")
+    }
+
+    async fn set_role(&self, _: &Email, _: Role) -> Result<bool, UserRepoError> {
+        unimplemented!("not used by the cat")
+    }
+}
+
+type FakeCat = NextCatBubbleHandler<
+    Arc<FakeNotes>,
+    Arc<FakeCouples>,
+    Arc<FakeDatePlans>,
+    Arc<FakeGiftOccasions>,
+    Arc<FakeGiftIdeas>,
+    Arc<FakeWishes>,
+    Arc<FakeKeywords>,
+    Arc<FakeUnrecognized>,
+    Arc<FakeAttempts>,
+    Arc<FakeUsers>,
+>;
+
+impl World {
+    fn cat(&self) -> FakeCat {
+        NextCatBubbleHandler::new(
+            self.context(),
+            Arc::new(self.suggest()),
+            Arc::new(GetCurrentUserHandler::new(Arc::new(FakeUsers))),
+            AttemptLimiter::new(self.attempts.clone(), self.clock.clone()),
+        )
+    }
+
+    async fn next_bubble(
+        &self,
+        context: &str,
+        plan_id: Option<&str>,
+    ) -> Result<Option<CatBubble>, GiftsError> {
+        self.cat()
+            .execute(NextCatBubbleCommand {
+                actor: actor(AN),
+                context: context.to_owned(),
+                plan_id: plan_id.map(str::to_owned),
+            })
+            .await
+    }
+
+    /// 21/12 at 19:00 in Vietnam: Christmas (24/12) is T-3 and the
+    /// partner's birthday, 27/12, T-6. An's surprise plan runs from now to
+    /// three hours later (three windows of one hour), and the clock stops
+    /// at An's moment of its first window: everything on one Vietnam day.
+    async fn cat_evening(&self) -> Uuid {
+        self.clock.advance(chrono::Duration::days(11));
+        self.notes
+            .set_birthday(
+                AN,
+                PartnerBirthday::restore(27, 12, None).expect("birthday"),
+            )
+            .await
+            .expect("set birthday");
+        let created_at = self.clock.now();
+        let plan_id = self
+            .plans
+            .create(
+                &NewDatePlan {
+                    creator_id: AN,
+                    mode: Mode::Surprise,
+                    starts_at: created_at + chrono::Duration::hours(3),
+                    outing_budget: Budget::outing(500_000).expect("budget"),
+                    partner_area: None,
+                    gift_budget: None,
+                },
+                created_at,
+            )
+            .await
+            .expect("create plan")
+            .id;
+        let windows = appearance_windows(created_at, created_at + chrono::Duration::hours(3));
+        let moment = window_moment(&windows[0], plan_id, AN, 0);
+        self.clock.advance(moment - created_at);
+        plan_id
+    }
+}
+
+impl World {
+    /// `n` surprise plans of An created 21/12 at 19:00 in Vietnam, each
+    /// starting three hours later (windows of one hour). The clock stops at
+    /// the latest of An's first-window moments, so all are due. Ids in the
+    /// order of their moments. Single and without notes: no reminder.
+    async fn plans_due(&self, n: usize) -> Vec<Uuid> {
+        self.clock.advance(chrono::Duration::days(11));
+        let created_at = self.clock.now();
+        let starts_at = created_at + chrono::Duration::hours(3);
+        let windows = appearance_windows(created_at, starts_at);
+        let mut plans = Vec::new();
+        for _ in 0..n {
+            let plan_id = self
+                .plans
+                .create(
+                    &NewDatePlan {
+                        creator_id: AN,
+                        mode: Mode::Surprise,
+                        starts_at,
+                        outing_budget: Budget::outing(500_000).expect("budget"),
+                        partner_area: None,
+                        gift_budget: None,
+                    },
+                    created_at,
+                )
+                .await
+                .expect("create plan")
+                .id;
+            plans.push((window_moment(&windows[0], plan_id, AN, 0), plan_id));
+        }
+        plans.sort();
+        let latest = plans.last().expect("a plan").0;
+        self.clock.advance(latest - created_at);
+        plans.into_iter().map(|(_, plan_id)| plan_id).collect()
+    }
+}
+
+fn gift_occasion(bubble: Option<CatBubble>) -> OccasionKey {
+    match bubble {
+        Some(CatBubble::Gift { occasion, .. }) => occasion,
+        other => panic!("not a gift: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn cat_moves_on_when_another_tab_marked_the_reminder_first() {
+    let world = World::linked();
+    let plan_id = world.cat_evening().await;
+    world
+        .occasions
+        .taken_by_another_tab(key("christmas-2026-12-24"));
+    let first = world
+        .next_bubble("home", None)
+        .await
+        .expect("cat")
+        .expect("bubble");
+    assert_eq!(
+        reminder_of(&first),
+        (
+            ReminderStage::Early,
+            false,
+            6,
+            "birthday-2026-12-27".to_owned()
+        )
+    );
+    // Christmas was shown by the other tab: next comes the plan.
+    let next = world.next_bubble("home", None).await.expect("cat");
+    assert_eq!(gift_occasion(next), OccasionKey::plan(plan_id));
+}
+
+#[tokio::test]
+async fn cat_moves_on_when_another_tab_recorded_the_appearance_first() {
+    let world = World::single();
+    let plans = world.plans_due(2).await;
+    world
+        .occasions
+        .taken_by_another_tab(OccasionKey::plan(plans[0]));
+    let next = world.next_bubble("home", None).await.expect("cat");
+    assert_eq!(gift_occasion(next), OccasionKey::plan(plans[1]));
+    assert_eq!(world.next_bubble("home", None).await.expect("cat"), None);
+
+    // On a plan's page there is no other candidate: nothing.
+    let world = World::single();
+    let plans = world.plans_due(1).await;
+    world
+        .occasions
+        .taken_by_another_tab(OccasionKey::plan(plans[0]));
+    let page = plans[0].to_string();
+    assert_eq!(
+        world
+            .next_bubble("date_plan", Some(&page))
+            .await
+            .expect("cat"),
+        None
+    );
+    assert_eq!(
+        world
+            .next_bubble("date_plan", Some(&page))
+            .await
+            .expect("cat"),
+        None
+    );
+}
+
+#[test]
+fn cat_bubble_debug_prints_no_gift_key_date_or_plan_id() {
+    let plan_id = Uuid::from_u128(0x0193_a3f4_7b2c_7d4e_8f10_1234_5678_9abc);
+    let gift = CatBubble::Gift {
+        occasion: OccasionKey::plan(plan_id),
+        budget_required: false,
+        suggestion: Some(GiftSuggestion {
+            gift_name: "Hộp quà bí mật".to_owned(),
+            price_min_vnd: 123_000,
+            price_max_vnd: 456_000,
+            reason: Reason {
+                kind: ReasonKind::LikedTag,
+                tag: Some("thư giãn".to_owned()),
+            },
+        }),
+    };
+    let reminder = CatBubble::Reminder {
+        stage: ReminderStage::Late,
+        prepared: true,
+        has_plan: false,
+        days_left: 3,
+        occasion: key("birthday-2027-05-03"),
+    };
+    let debug = format!("{gift:?} {gift:#?} {reminder:?}");
+    for needle in [
+        "Hộp quà",
+        "bí mật",
+        "123",
+        "456",
+        "thư giãn",
+        "2027",
+        "05-03",
+        "0193",
+        "a3f4",
+        "9abc",
+    ] {
+        assert!(!debug.contains(needle), "`{needle}` in {debug}");
+    }
+    assert!(
+        debug.contains("liked_tag") || debug.contains("LikedTag"),
+        "{debug}"
+    );
+}
+
+fn reminder_of(bubble: &CatBubble) -> (ReminderStage, bool, u32, String) {
+    match bubble {
+        CatBubble::Reminder {
+            stage,
+            prepared,
+            days_left,
+            occasion,
+            ..
+        } => (*stage, *prepared, *days_left, occasion.to_string()),
+        CatBubble::Gift { .. } => panic!("not a reminder: {bubble:?}"),
+    }
+}
+
+#[tokio::test]
+async fn cat_shows_late_then_early_reminders_then_the_plan_one_per_call() {
+    let world = World::linked();
+    let plan_id = world.cat_evening().await;
+
+    let first = world
+        .next_bubble("home", None)
+        .await
+        .expect("cat")
+        .expect("bubble");
+    assert_eq!(
+        reminder_of(&first),
+        (
+            ReminderStage::Late,
+            false,
+            3,
+            "christmas-2026-12-24".to_owned()
+        )
+    );
+    let second = world
+        .next_bubble("home", None)
+        .await
+        .expect("cat")
+        .expect("bubble");
+    assert_eq!(
+        reminder_of(&second),
+        (
+            ReminderStage::Early,
+            false,
+            6,
+            "birthday-2026-12-27".to_owned()
+        )
+    );
+    let third = world
+        .next_bubble("home", None)
+        .await
+        .expect("cat")
+        .expect("bubble");
+    let CatBubble::Gift {
+        occasion,
+        budget_required,
+        suggestion,
+    } = third
+    else {
+        panic!("not a gift: {third:?}");
+    };
+    assert_eq!(occasion, OccasionKey::plan(plan_id));
+    assert!(budget_required);
+    assert_eq!(suggestion, None);
+    assert_eq!(world.next_bubble("home", None).await.expect("cat"), None);
+
+    // Every write names An's couple; one counted attempt per call.
+    let writes: Vec<(&str, Option<Uuid>, String)> = world
+        .occasions
+        .writes()
+        .into_iter()
+        .map(|w| (w.method, w.couple_id, w.key.to_string()))
+        .collect();
+    assert_eq!(
+        writes,
+        [
+            (
+                "mark_reminder",
+                Some(COUPLE),
+                "christmas-2026-12-24".to_owned()
+            ),
+            (
+                "mark_reminder",
+                Some(COUPLE),
+                "birthday-2026-12-27".to_owned()
+            ),
+            ("record_appearance", Some(COUPLE), format!("plan-{plan_id}")),
+        ]
+    );
+    assert_eq!(world.attempts.recorded(), 4);
+}
+
+#[tokio::test]
+async fn cat_decides_again_once_when_the_couple_changed() {
+    let world = World::linked();
+    world.cat_evening().await;
+    world.occasions.fail_couple_check(1);
+    let bubble = world
+        .next_bubble("home", None)
+        .await
+        .expect("cat")
+        .expect("bubble");
+    assert_eq!(reminder_of(&bubble).3, "christmas-2026-12-24");
+    let methods: Vec<&str> = world.occasions.writes().iter().map(|w| w.method).collect();
+    assert_eq!(methods, ["mark_reminder", "mark_reminder"]);
+    assert_eq!(world.attempts.recorded(), 1);
+
+    world.occasions.fail_couple_check(2);
+    let err = world.next_bubble("home", None).await.expect_err("twice");
+    assert!(matches!(err, GiftsError::Internal(_)), "{err:?}");
+}
+
+#[tokio::test]
+async fn cat_refuses_bad_contexts_before_counting_or_reading() {
+    let world = World::linked();
+    let id = Uuid::from_u128(0xABC).to_string();
+    for (context, plan_id, field, code) in [
+        ("office", None, "context", "invalid_choice"),
+        ("date_plan", None, "plan_id", "required"),
+        ("date_plan", Some("abc"), "plan_id", "invalid"),
+        ("home", Some(id.as_str()), "plan_id", "not_allowed"),
+    ] {
+        let err = world
+            .next_bubble(context, plan_id)
+            .await
+            .expect_err("refused");
+        let GiftsError::Validation(fields) = err else {
+            panic!("{err:?}");
+        };
+        assert_eq!(fields[field], [code], "{context} {plan_id:?}");
+    }
+    assert_eq!(world.attempts.recorded(), 0);
+    assert!(world.couples.calls().is_empty());
+    assert!(world.occasions.writes().is_empty());
+
+    // An unknown plan is not found; it still counts as a call.
+    let err = world
+        .next_bubble("date_plan", Some(&id))
+        .await
+        .expect_err("unknown plan");
+    assert!(matches!(err, GiftsError::NotFound), "{err:?}");
+    assert_eq!(world.attempts.recorded(), 1);
+}
+
+#[tokio::test]
+async fn cat_plan_page_shows_only_that_plan_and_debug_hides_it() {
+    let world = World::linked();
+    let plan_id = world.cat_evening().await;
+    let bubble = world
+        .next_bubble("date_plan", Some(&plan_id.to_string()))
+        .await
+        .expect("cat")
+        .expect("bubble");
+    assert!(
+        matches!(&bubble, CatBubble::Gift { occasion, .. } if *occasion == OccasionKey::plan(plan_id))
+    );
+    let debug = format!("{bubble:?}");
+    let reminder = world
+        .next_bubble("home", None)
+        .await
+        .expect("cat")
+        .expect("bubble");
+    let debug = format!("{debug} {reminder:?}");
+    for needle in ["2026", "12-24", &plan_id.to_string()[..8]] {
         assert!(!debug.contains(needle), "`{needle}` in {debug}");
     }
 }

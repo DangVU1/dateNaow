@@ -8,6 +8,7 @@ use crate::modules::date_plans::application::DatePlansError;
 use crate::modules::gifts::domain::{GiftIdeaRepoError, GiftOccasionRepoError};
 use crate::modules::partner_notes::application::PartnerNotesError;
 use crate::modules::text_analysis::application::TextAnalysisError;
+use crate::modules::users::application::UsersError;
 use crate::modules::wishes::application::WishesError;
 use crate::shared::actor::Forbidden;
 use crate::shared::error::{ApiError, FieldErrors, display_chain};
@@ -142,6 +143,14 @@ impl From<PartnerNotesError> for GiftsError {
 
 impl From<WishesError> for GiftsError {
     fn from(error: WishesError) -> Self {
+        Self::internal(error)
+    }
+}
+
+impl From<UsersError> for GiftsError {
+    /// Reading the signed-in user's gender: the account behind a valid
+    /// token is always there, so any error is internal.
+    fn from(error: UsersError) -> Self {
         Self::internal(error)
     }
 }
