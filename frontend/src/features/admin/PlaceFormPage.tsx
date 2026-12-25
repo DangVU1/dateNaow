@@ -33,6 +33,7 @@ import {
   getAdminPlace,
   updatePlace,
 } from './placesApi';
+import { useOpenedFresh } from './useOpenedFresh';
 
 const NOT_FOUND_MESSAGE = 'Không tìm thấy địa điểm này.';
 const SAVED_MESSAGE = 'Đã lưu.';
@@ -114,9 +115,11 @@ function EditPlace({ id }: { id: string }) {
     queryFn: () => getAdminPlace(id),
     retry: retryUnlessClientError,
   });
+  // The form opens with data of this visit only, and then stays open.
+  const opened = useOpenedFresh(query);
 
-  if (query.data === undefined) {
-    if (!query.isError) return <LoadingStatus />;
+  if (!opened || query.data === undefined) {
+    if (!query.isFetchedAfterMount || !query.isError) return <LoadingStatus />;
     return isNotFound(query.error) ? (
       <p className={styles.note}>{NOT_FOUND_MESSAGE}</p>
     ) : (

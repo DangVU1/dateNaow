@@ -1,17 +1,23 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { refreshAccessToken } from '../../shared/api/client';
+import { apiFetch, refreshAccessToken } from '../../shared/api/client';
 import { ApiError } from '../../shared/api/errors';
 import { setAccessToken } from '../../shared/api/tokenStore';
 import type { AdminPlaceDto, Paged } from '../../shared/api/types';
 import { authResponse } from '../../test/fixtures';
 import { renderApp } from '../../test/renderApp';
-import { hidePlace, listAdminPlaces, unhidePlace } from './placesApi';
+import {
+  getAdminPlace,
+  hidePlace,
+  listAdminPlaces,
+  unhidePlace,
+} from './placesApi';
 
 // Only the requests are faked; the query keys stay real.
 vi.mock('./placesApi', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./placesApi')>()),
   listAdminPlaces: vi.fn(),
+  getAdminPlace: vi.fn(),
   hidePlace: vi.fn(),
   unhidePlace: vi.fn(),
 }));
@@ -22,7 +28,9 @@ vi.mock('../auth/api', () => ({
   logout: vi.fn(),
 }));
 
+// `GET /areas` of the edit page goes through `apiFetch`.
 vi.mock('../../shared/api/client', () => ({
+  apiFetch: vi.fn(),
   refreshAccessToken: vi.fn(),
   onSessionExpired: vi.fn(() => () => {}),
   waitForPendingRefresh: vi.fn(() => Promise.resolve()),
@@ -405,4 +413,39 @@ test('rows of the previous page cannot be acted on while the next page loads', a
   expect(hide).toHaveAttribute('aria-disabled', 'true');
   await user.click(hide);
   expect(within(list).queryByRole('alertdialog')).not.toBeInTheDocument();
+});
+
+test('a hide that answers late does not stop another place from loading', async () => {
+  const [first, second] = [place('p1', 'Chỗ một'), place('p2', 'Chỗ hai')];
+  let answerHide: (saved: AdminPlaceDto) => void = () => {};
+  let answerSecond: (current: AdminPlaceDto) => void = () => {};
+  vi.mocked(apiFetch).mockResolvedValue(['Quận 1']);
+  vi.mocked(listAdminPlaces).mockResolvedValue(paged([first, second]));
+  vi.mocked(hidePlace).mockReturnValue(
+    new Promise((resolve) => {
+      answerHide = resolve;
+    }),
+  );
+  vi.mocked(getAdminPlace).mockReturnValue(
+    new Promise((resolve) => {
+      answerSecond = resolve;
+    }),
+  );
+  renderApp('/admin/places');
+  const user = userEvent.setup();
+  const [item, other] = within(await findList()).getAllByRole('listitem');
+  await user.click(within(item).getByRole('button', { name: 'Ẩn' }));
+  await user.click(
+    within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Ẩn' }),
+  );
+  await user.click(within(other).getByRole('link', { name: 'Sửa' }));
+  await waitFor(() => {
+    expect(getAdminPlace).toHaveBeenCalledWith('p2');
+  });
+
+  answerHide({ ...first, hidden: true });
+  // Let the cache update of the hidden place run first.
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  answerSecond(second);
+  expect(await screen.findByLabelText('Tên')).toHaveValue('Chỗ hai');
 });

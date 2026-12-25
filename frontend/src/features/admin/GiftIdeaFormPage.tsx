@@ -40,6 +40,7 @@ import {
 import { SelectField } from './KeywordForm';
 import { Checkbox } from './OpeningHoursField';
 import { retryUnlessClientError } from './retry';
+import { useOpenedFresh } from './useOpenedFresh';
 
 const NOT_FOUND_MESSAGE = 'Không tìm thấy ý tưởng quà này.';
 const SAVED_MESSAGE = 'Đã lưu.';
@@ -126,12 +127,11 @@ function EditGiftIdea({ id }: { id: string }) {
     queryFn: () => getAdminGiftIdea(id),
     retry: retryUnlessClientError,
   });
+  // The form opens with data of this visit only, and then stays open.
+  const opened = useOpenedFresh(query);
 
-  // The form copies the idea once and a save replaces every field, so it
-  // waits for this visit's answer: filled from a copy cached earlier, it
-  // could write back values somebody has changed since.
-  if (!query.isFetchedAfterMount) return <LoadingStatus />;
-  if (query.data === undefined) {
+  if (!opened || query.data === undefined) {
+    if (!query.isFetchedAfterMount || !query.isError) return <LoadingStatus />;
     return isNotFound(query.error) ? (
       <p className={styles.note}>{NOT_FOUND_MESSAGE}</p>
     ) : (

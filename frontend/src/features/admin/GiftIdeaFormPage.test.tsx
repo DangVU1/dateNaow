@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { refreshAccessToken } from '../../shared/api/client';
 import { ApiError } from '../../shared/api/errors';
@@ -551,4 +557,70 @@ test('opening an idea again waits for its current values', async () => {
   answer(idea({ price_max_vnd: 350000 }));
   const f = await screen.findByRole('form', { name: FORM });
   expect(within(f).getByLabelText(PRICE_MAX)).toHaveValue('350000');
+});
+
+test('opening an idea again shows an error, not its cached copy, when the fetch fails', async () => {
+  vi.mocked(getAdminGiftIdea)
+    .mockResolvedValueOnce(idea())
+    .mockRejectedValueOnce(new ApiError(403, 'forbidden', 'no'))
+    .mockResolvedValueOnce(idea({ price_max_vnd: 350000 }))
+    .mockRejectedValue(new ApiError(403, 'forbidden', 'no'));
+  vi.mocked(listAdminGiftIdeas).mockResolvedValue({
+    items: [idea()],
+    page: 1,
+    per_page: 50,
+    total: 1,
+  });
+  renderApp('/admin/gift-ideas/g1');
+  const user = userEvent.setup();
+  await screen.findByRole('form', { name: FORM });
+  await user.click(screen.getByRole('link', { name: 'Về kho quà' }));
+  await user.click(await screen.findByRole('link', { name: 'Sửa' }));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+
+  // Coming back to the tab fetches again: the form opens with the answer.
+  const refocus = () => {
+    act(() => {
+      window.dispatchEvent(new Event('visibilitychange'));
+    });
+  };
+  refocus();
+  const f = await screen.findByRole('form', { name: FORM });
+  expect(within(f).getByLabelText(PRICE_MAX)).toHaveValue('350000');
+
+  // A later fetch that fails does not take away what is being typed.
+  await fill(user, within(f).getByLabelText('Tên'), ' mới');
+  refocus();
+  await waitFor(() => {
+    expect(getAdminGiftIdea).toHaveBeenCalledTimes(4);
+  });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(within(form()).getByLabelText('Tên')).toHaveValue('Hộp nến thơm mới');
+});
+
+test('an error of an earlier visit is not shown while the idea loads again', async () => {
+  vi.mocked(getAdminGiftIdea)
+    .mockResolvedValueOnce(idea())
+    .mockRejectedValueOnce(new ApiError(403, 'forbidden', 'no'))
+    .mockReturnValue(new Promise(() => {}));
+  vi.mocked(listAdminGiftIdeas).mockResolvedValue({
+    items: [idea()],
+    page: 1,
+    per_page: 50,
+    total: 1,
+  });
+  renderApp('/admin/gift-ideas/g1');
+  const user = userEvent.setup();
+  const reopen = async () => {
+    await user.click(screen.getByRole('link', { name: 'Về kho quà' }));
+    await user.click(await screen.findByRole('link', { name: 'Sửa' }));
+  };
+  await screen.findByRole('form', { name: FORM });
+  await reopen();
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  await reopen();
+  expect(getAdminGiftIdea).toHaveBeenCalledTimes(3);
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
 });

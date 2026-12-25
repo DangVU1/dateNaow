@@ -62,8 +62,8 @@ export async function removeFromPage(
 export const ADMIN_PLACE_LISTS_KEY = [...adminPlacesRootKey, 'list'] as const;
 
 /**
- * After the server returned a changed place: stops running place fetches,
- * writes the place into its detail entry and into every cached list page
+ * After the server returned a changed place: stops running fetches of the
+ * lists and of this place, writes it into its detail entry and every list page
  * that shows it (or drops it from `dropFrom`, a filtered page it no longer
  * matches), then refetches the lists and the detail. The detail is
  * refetched too because two answers can cross: a late PATCH answer must
@@ -74,8 +74,13 @@ export async function storeSavedPlace(
   saved: AdminPlaceDto,
   dropFrom?: QueryKey,
 ) {
-  await queryClient.cancelQueries({ queryKey: adminPlacesRootKey });
   const detailKey = adminPlaceQueryKey(saved.id);
+  // Only what is written and refetched below: the fetch of another place,
+  // whose page may be open by now, must not be stopped for good.
+  await Promise.all([
+    queryClient.cancelQueries({ queryKey: ADMIN_PLACE_LISTS_KEY }),
+    queryClient.cancelQueries({ queryKey: detailKey, exact: true }),
+  ]);
   queryClient.setQueryData(detailKey, saved);
   queryClient.setQueriesData<Paged<AdminPlaceDto>>(
     { queryKey: ADMIN_PLACE_LISTS_KEY },
