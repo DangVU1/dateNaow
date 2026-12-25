@@ -711,7 +711,7 @@ test('hide asks for confirmation and updates the card')
 - `CatSprite({ pose: 'idle' | 'peek' | 'point', animate: boolean })`: hiển thị 96×96 (`background-size: 384px 96px`, `image-rendering: pixelated`); `peek` chạy hiệu ứng trượt vào 400 ms; `idle` chớp mắt mỗi 4 s; `prefers-reduced-motion` → không trượt, không chớp. `alt`/`aria-hidden` như kế hoạch 2 (hình trang trí).
 - `CatBubble` thêm prop `initiallyOpen` (mặc định `true`, giữ hành vi kế hoạch 2; `false` để mèo hiện thu gọn khi không có gì để nói, P52) và `pose` theo trạng thái (mở → `point`, thu gọn → `idle`, lần đầu hiện → `peek` rồi `point`).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:**
 
 ```tsx
 test('sprite shows the frame for each pose at 96px with pixelated rendering')
@@ -720,8 +720,8 @@ test('bubble still collapses on text tap and Escape and reopens from the cat')  
 test('bubble can start collapsed with initiallyOpen false')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck. Xem tay ở khung 375×812 (sáng/tối, giảm chuyển động): mèo thu gọn chiếm khoảng 84 px của mép trái như P26, bong bóng không che quá nửa màn hình (jsdom không đo được bố cục nên kiểm tra này làm bằng tay).
-- [ ] **Step 3: Commit:** `feat(frontend): animate the pixel cat with a sprite sheet`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck. Xem tay ở khung 375×812 (sáng/tối, giảm chuyển động): mèo thu gọn chiếm khoảng 84 px của mép trái như P26, bong bóng không che quá nửa màn hình (jsdom không đo được bố cục nên kiểm tra này làm bằng tay). (Xong. Đo bằng trình duyệt: mèo thu gọn 84 px, bong bóng câu hỏi ghi chú khoảng 18% màn hình. Ứng dụng chưa có giao diện tối nên sáng và tối giống nhau. Thêm ngoài plan: `src/test/moduleStyles.ts` để test đọc được CSS thật; góc trong suốt của mèo thu gọn không nhận chạm. Bong bóng mới muốn trượt vào lại thì bên gọi đổi `key`.)
+- [x] **Step 3: Commit:** `feat(frontend): animate the pixel cat with a sprite sheet`
 
 ---
 
