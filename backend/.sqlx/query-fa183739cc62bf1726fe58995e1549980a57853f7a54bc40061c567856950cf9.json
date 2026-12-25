@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gift_occasions SET dismissed_at = COALESCE(dismissed_at, $3)\n               WHERE user_id = $1 AND occasion_key = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fa183739cc62bf1726fe58995e1549980a57853f7a54bc40061c567856950cf9"
+}

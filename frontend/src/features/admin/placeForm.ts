@@ -8,6 +8,7 @@ import type {
   PlaceCategory,
   PlaceInput,
 } from '../../shared/api/types';
+import { parseVnd, type Parsed } from '../../shared/money';
 
 export const PLACE_CATEGORIES: readonly PlaceCategory[] = [
   'food',
@@ -165,30 +166,6 @@ export function parseCoordinates(
   return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
 }
 
-/** `value: null` for an empty box (the server answers `required`). */
-export type Parsed = { ok: true; value: number | null } | { ok: false };
-
-/** Plain digits, or groups of three after one separator used throughout. */
-const VND = /^(?:\d+|\d{1,3}(?:([.,\s])\d{3})(?:\1\d{3})*)$/;
-/** 100 000 000 (the server's cap) has 9 digits. */
-const MAX_VND_DIGITS = 9;
-
-/**
- * Whole đồng: "150000", or thousands grouped with one kind of separator
- * ("150.000", "150,000", "1 500 000"). Anything that could be a decimal
- * ("1.5", "150,5", "150.000,50") or has more than 9 digits is rejected
- * rather than guessed.
- */
-export function parseVnd(raw: string): Parsed {
-  const text = raw.trim();
-  if (text === '') return { ok: true, value: null };
-  if (!VND.test(text)) return { ok: false };
-  const digits = text.replace(/\D/g, '');
-  return digits.length <= MAX_VND_DIGITS
-    ? { ok: true, value: Number(digits) }
-    : { ok: false };
-}
-
 const valueOf = (parsed: Parsed): number | null =>
   parsed.ok ? parsed.value : null;
 
@@ -275,9 +252,9 @@ export type PlaceField =
 export type PlaceFieldErrors = Partial<Record<PlaceField, string>>;
 
 const COORDINATES_FORMAT_MESSAGE = 'Tọa độ cần có dạng “10.7769, 106.7009”.';
-const PRICE_FORMAT_MESSAGE = 'Giá là số nguyên, ví dụ 150000.';
+export const PRICE_FORMAT_MESSAGE = 'Giá là số nguyên, ví dụ 150000.';
 const RATING_FORMAT_MESSAGE = 'Điểm là một số, ví dụ 4.3.';
-const TOO_MANY_TAGS_MESSAGE = 'Tối đa 10 thẻ.';
+export const TOO_MANY_TAGS_MESSAGE = 'Tối đa 10 thẻ.';
 const HOURS_PROBLEM_MESSAGES: Record<HoursProblem, string> = {
   incomplete: 'Bạn nhập đủ giờ mở và giờ đóng nhé.',
   all_closed: 'Cần ít nhất một ngày mở cửa, hoặc chọn “Chưa rõ giờ mở cửa”.',
@@ -332,7 +309,7 @@ export function toPlaceInput(
 }
 
 const INVALID_MESSAGE = 'Giá trị chưa hợp lệ.';
-const PRICE_RANGE_MESSAGE = 'Giá từ 0 đến 100 000 000 đ.';
+export const PRICE_RANGE_MESSAGE = 'Giá từ 0 đến 100 000 000 đ.';
 const COORDINATES_RANGE_MESSAGE =
   'Tọa độ phải nằm trong TP.HCM (vĩ độ 10.3 - 11.2, kinh độ 106.3 - 107.1).';
 

@@ -1,6 +1,5 @@
 import {
   formatRating,
-  formatVnd,
   planDateTime,
   planStartBounds,
   planTitle,
@@ -51,30 +50,6 @@ test('plan title does not depend on the device time zone', () => {
 
 test('plan title falls back to Buổi hẹn when the time does not parse', () => {
   expect(planTitle('not a date')).toBe('Buổi hẹn');
-});
-
-test('formats money as k and tr', () => {
-  expect(formatVnd(500000)).toBe('500k');
-  expect(formatVnd(1500000)).toBe('1,5tr');
-  expect(formatVnd(1000000)).toBe('1tr');
-  expect(formatVnd(50000)).toBe('50k');
-  expect(formatVnd(100000000)).toBe('100tr');
-  expect(formatVnd(1250000)).toBe('1,25tr');
-});
-
-test('formats small and uneven amounts', () => {
-  expect(formatVnd(0)).toBe('0đ');
-  expect(formatVnd(999)).toBe('999đ');
-  expect(formatVnd(1000)).toBe('1k');
-  expect(formatVnd(1500)).toBe('1,5k');
-  // Thousands keep one decimal, millions two, rounded half up.
-  expect(formatVnd(12345)).toBe('12,3k');
-  expect(formatVnd(12350)).toBe('12,4k');
-  expect(formatVnd(1234567)).toBe('1,23tr');
-  // Rounding up to the next unit switches the unit.
-  expect(formatVnd(999999)).toBe('1tr');
-  expect(formatVnd(999950)).toBe('1tr');
-  expect(formatVnd(999949)).toBe('999,9k');
 });
 
 test('price range shows both ends per person, or one when equal', () => {

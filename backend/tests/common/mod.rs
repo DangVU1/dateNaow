@@ -28,6 +28,7 @@ use uuid::Uuid;
 
 use datenaow::config::Config;
 use datenaow::modules::auth::application::ports::{EmailSender, OutgoingEmail, SendEmailError};
+use datenaow::modules::gifts::domain::GiftWeights;
 use datenaow::modules::places::domain::Weights;
 use datenaow::routes::with_middleware;
 use datenaow::shared::clock::Clock;
@@ -74,6 +75,7 @@ pub fn test_config() -> Config {
         keyword_user_secret: "test-keyword-user-secret-at-least-32-bytes".to_owned(),
         upload_dir: std::env::temp_dir().join(format!("{UPLOAD_DIR_PREFIX}{}", Uuid::new_v4())),
         place_weights: Weights::default(),
+        gift_weights: GiftWeights::default(),
     }
 }
 
@@ -208,6 +210,11 @@ impl FakeClock {
     pub fn advance(&self, by: chrono::Duration) {
         let mut now = self.now.lock().expect("fake clock mutex poisoned");
         *now += by;
+    }
+
+    /// Moves the clock to `at`, forwards or back.
+    pub fn set(&self, at: DateTime<Utc>) {
+        *self.now.lock().expect("fake clock mutex poisoned") = at;
     }
 }
 

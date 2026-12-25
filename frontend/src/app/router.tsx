@@ -1,5 +1,7 @@
 import { Route, Routes } from 'react-router';
 import { AdminHomePage } from '../features/admin/AdminHomePage';
+import { GiftIdeaFormPage } from '../features/admin/GiftIdeaFormPage';
+import { GiftIdeasPage } from '../features/admin/GiftIdeasPage';
 import { KeywordsPage } from '../features/admin/KeywordsPage';
 import { PlaceFormPage } from '../features/admin/PlaceFormPage';
 import { PlacesPage } from '../features/admin/PlacesPage';
@@ -58,6 +60,9 @@ export function AppRoutes() {
             <Route path="admin/places" element={<PlacesPage />} />
             <Route path="admin/places/new" element={<PlaceFormPage />} />
             <Route path="admin/places/:id" element={<PlaceFormPage />} />
+            <Route path="admin/gift-ideas" element={<GiftIdeasPage />} />
+            <Route path="admin/gift-ideas/new" element={<GiftIdeaFormPage />} />
+            <Route path="admin/gift-ideas/:id" element={<GiftIdeaFormPage />} />
           </Route>
         </Route>
         {/* Outside both guards: an unknown path never needs a session. */}

@@ -1,4 +1,5 @@
 // Display helpers for date plans and place cards.
+import { formatVnd } from '../../shared/money';
 
 // Vietnam has no daylight saving time: always UTC+7 (P28). The instant is
 // shifted by hand and read with the `getUTC*` methods, so the result never
@@ -110,37 +111,6 @@ export function vnLocalToRfc3339(value: string): string | null {
   const match = DATETIME_LOCAL.exec(value);
   if (match === null) return null;
   return `${match[1]}${match[2] ?? ':00'}+07:00`;
-}
-
-/**
- * `scaled / 10^places` with a Vietnamese decimal comma and no trailing
- * zeros: `decimal(15, 1)` is "1,5", `decimal(100, 2)` is "1".
- */
-function decimal(scaled: number, places: number): string {
-  const factor = 10 ** places;
-  const whole = Math.floor(scaled / factor);
-  const fraction = String(scaled % factor)
-    .padStart(places, '0')
-    .replace(/0+$/, '');
-  return fraction === '' ? String(whole) : `${String(whole)},${fraction}`;
-}
-
-/**
- * Short money text: under 1 000 in đồng ("500đ"), under a million in
- * thousands with at most one decimal ("500k", "1,5k", "12,3k"), else in
- * millions with at most two decimals ("1tr", "1,5tr", "1,25tr"). Rounded
- * half up; an amount that rounds up to the next unit uses it (999 999 is
- * "1tr", not "1000k").
- */
-export function formatVnd(amount: number): string {
-  if (amount < 0) return `-${formatVnd(-amount)}`;
-  const vnd = Math.round(amount);
-  if (vnd < 1000) return `${String(vnd)}đ`;
-  // Integer division keeps the rounding exact (no 99.995 float surprises).
-  const tenthsOfThousand = Math.floor((vnd + 50) / 100);
-  if (tenthsOfThousand < 10000) return `${decimal(tenthsOfThousand, 1)}k`;
-  const hundredthsOfMillion = Math.floor((vnd + 5000) / 10000);
-  return `${decimal(hundredthsOfMillion, 2)}tr`;
 }
 
 /**

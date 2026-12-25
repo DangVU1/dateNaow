@@ -31,10 +31,10 @@ use uuid::Uuid;
 
 use crate::modules::date_plans::domain::{
     Budget, CancelOutcome, CancelReason, ChatItem, ConfirmedPlace, CustomPlace, DatePlan,
-    DatePlanRepoError, DatePlanRepository, ItemContent, ItemKind, ListScope, LocationFlags,
-    LocationSource, MAX_ITEMS_PER_PLAN, Mode, NewDatePlan, Phase, Pick, PickStatus, PlanChanges,
-    PlanListEntry, PlanLocation, PlanStatus, SystemEvent, UpdateOutcome, UserLocation, Viewer,
-    visibility,
+    DatePlanRepoError, DatePlanRepository, GiftPlan, ItemContent, ItemKind, ListScope,
+    LocationFlags, LocationSource, MAX_ITEMS_PER_PLAN, Mode, NewDatePlan, Phase, Pick, PickStatus,
+    PlanChanges, PlanListEntry, PlanLocation, PlanStatus, SystemEvent, UpdateOutcome, UserLocation,
+    Viewer, viewer_of, visibility,
 };
 use crate::modules::places::domain::GeoPoint;
 use crate::shared::pagination::Page;
@@ -1205,6 +1205,94 @@ impl DatePlanRepository for PgDatePlanRepository {
         .await
         .map_err(database)?;
         Ok(deleted.rows_affected())
+    }
+
+    async fn gift_plans_for_user(
+        &self,
+        user_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<GiftPlan>, DatePlanRepoError> {
+        // Same visibility rule as `list_for_user`; the budget join is keyed
+        // on the reader too, so the partner's budget is never read (P32).
+        let rows = sqlx::query_as!(
+            GiftPlanRow,
+            r#"SELECT p.id, p.creator_id, p.mode, p.couple_id, p.starts_at, p.created_at, p.status,
+                      b.amount_vnd AS "my_gift_budget_vnd?"
+               FROM date_plans p
+               LEFT JOIN date_plan_gift_budgets b ON b.plan_id = p.id AND b.user_id = $1
+               WHERE ((p.mode = 'surprise' AND p.creator_id = $1)
+                      OR (p.mode = 'together' AND p.couple_id IN (
+                          SELECT m.couple_id FROM couple_members m WHERE m.user_id = $1)))
+                 AND p.status = 'active' AND p.starts_at > $2
+               ORDER BY p.starts_at, p.id"#,
+            user_id,
+            now,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(database)?;
+        rows.into_iter().map(GiftPlan::try_from).collect()
+    }
+
+    async fn gift_plan_for_user(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+    ) -> Result<Option<GiftPlan>, DatePlanRepoError> {
+        // Same visibility rule as `get_for_viewer`, and, as there, the
+        // domain rule is applied again to the row.
+        let row = sqlx::query_as!(
+            GiftPlanRow,
+            r#"SELECT p.id, p.creator_id, p.mode, p.couple_id, p.starts_at, p.created_at, p.status,
+                      b.amount_vnd AS "my_gift_budget_vnd?"
+               FROM date_plans p
+               LEFT JOIN date_plan_gift_budgets b ON b.plan_id = p.id AND b.user_id = $2
+               WHERE p.id = $1 AND (
+                 (p.mode = 'surprise' AND p.creator_id = $2)
+                 OR (p.mode = 'together' AND EXISTS (
+                     SELECT 1 FROM couple_members m
+                     WHERE m.couple_id = p.couple_id AND m.user_id = $2)))"#,
+            plan_id,
+            user_id,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(database)?;
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        let creator_id = row.creator_id;
+        let plan = GiftPlan::try_from(row)?;
+        // The SQL checked membership; the domain rule decides the rest.
+        Ok(viewer_of(plan.mode, creator_id, plan.couple_id, user_id, true).map(|_| plan))
+    }
+}
+
+/// Database shape of a plan as gift suggestions read it.
+struct GiftPlanRow {
+    id: Uuid,
+    creator_id: Uuid,
+    mode: String,
+    couple_id: Option<Uuid>,
+    starts_at: DateTime<Utc>,
+    created_at: DateTime<Utc>,
+    status: String,
+    my_gift_budget_vnd: Option<i64>,
+}
+
+impl TryFrom<GiftPlanRow> for GiftPlan {
+    type Error = DatePlanRepoError;
+
+    fn try_from(row: GiftPlanRow) -> Result<Self, Self::Error> {
+        Ok(Self {
+            plan_id: row.id,
+            mode: row.mode.parse::<Mode>().map_err(corrupt)?,
+            couple_id: row.couple_id,
+            starts_at: row.starts_at,
+            created_at: row.created_at,
+            status: row.status.parse::<PlanStatus>().map_err(corrupt)?,
+            my_gift_budget_vnd: row.my_gift_budget_vnd,
+        })
     }
 }
 

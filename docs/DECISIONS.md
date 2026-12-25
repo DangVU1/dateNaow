@@ -467,3 +467,108 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** add the three rules (chosen); leave sockets open until TCP gives up and until the user leaves the page.
 - **Rationale:** a phone that changes networks can leave a half-open connection that keeps a server task and a hub receiver alive for many minutes; a timeout and a pong check free them within about a minute. Closing on token expiry means a signed-out or expired session stops receiving change notices, the same rule as REST. Example: Bình's phone goes from Wi-Fi to 4G mid-chat; the old socket is dropped within about 60 s and the page reconnects on its own.
 - **Source:** plan 3 Task 19 code review; owner's approval in chat on 2026-12-12 ("Duyệt #49, commit"), following Claude's recommendation.
+
+## #50 — Plan 4 branch (O9)
+
+- **Date:** 2026-12-12
+- **Decision:** plan 4 is built on `feat/plan-4-gifts-occasions-cat`, cut from `main` at `0fd7498` after PR #4 (plan 3) was merged.
+- **Options considered:** wait for the PR #4 merge and branch from `main` (chosen); branch from `feat/plan-3-places-date-plans` at once and rebase later.
+- **Rationale:** plan 4 changes code of plan 3 (`date_plans`, `couples`), so branching from a `main` that already has plan 3 avoids a rebase with conflicts.
+- **Source:** owner's answer in chat on 2026-12-12 ("Theo khuyên cả 5"), following Claude's recommendation.
+
+## #51 — Placeholder cat sprite drawn by Claude (O10)
+
+- **Date:** 2026-12-12
+- **Decision:** until the pixel artist's sprite exists (spec §6.7), Claude draws a placeholder sprite sheet `frontend/src/features/cat/cat-sprite.svg`: one row of 4 frames of 32×32 pixels (idle, blink, pointing paw, peeking), shown at 96 px with `image-rendering: pixelated`. The artist's sprite replaces that file with the same layout; a PNG needs one changed `import` line. Details in P57 (#57).
+- **Options considered:** a placeholder sprite now (chosen); wait for the artist's sprite; keep the plan 2 placeholder and only animate peeking in.
+- **Rationale:** it does not block the plan, and a fixed frame layout makes the later swap a file replacement.
+- **Source:** owner's answer in chat on 2026-12-12, following Claude's recommendation.
+
+## #52 — Who gets holiday reminders (O11, amends spec §7.3)
+
+- **Date:** 2026-12-12
+- **Decision:** the cat reminds a user of holidays only if the user is linked, or has at least one "Về người ấy" note or a partner birthday. Birthday reminders need only the partner birthday; anniversary reminders need an active couple.
+- **Options considered:** remind everyone; linked users or users with notes or a birthday (chosen); linked users only.
+- **Rationale:** a user who keeps notes about someone is courting a person, so a Valentine reminder helps; a user who has just signed up and written nothing is not disturbed.
+- **Source:** owner's answer in chat on 2026-12-12, following Claude's recommendation.
+
+## #53 — The gender rule applies to reminders only (O12)
+
+- **Date:** 2026-12-12
+- **Decision:** the spec §7.3 gender rule (8/3 and 20/10 only for men, 19/11 only for women) decides which holidays the cat reminds a user of. When the user asks for a gift suggestion themselves, the list of occasions shows every holiday.
+- **Options considered:** reminders only (chosen); reminders and the manual list.
+- **Rationale:** a user who asks on their own should not have choices hidden; for example a woman may want a gift idea for 20/10.
+- **Source:** owner's answer in chat on 2026-12-12, following Claude's recommendation.
+
+## #54 — Residual risk: a giver can probe the names of the partner's wished gifts (O13)
+
+- **Date:** 2026-12-12
+- **Decision:** accepted for v1. By asking for suggestions many times with different budgets, occasions and "Gợi ý khác", a giver can learn the gift names (never the sentences) in the linked partner's wish list and roughly their prices. The only limit is 30 suggestions per 10 minutes per user (P60); the 10-item cap per "Gợi ý khác" run does not stop probing, because restarting, changing the budget or switching occasion starts again.
+- **Options considered:** accept with the rate limit (chosen); a daily cap of 20 suggestions; no budget change after a suggestion in an occasion.
+- **Rationale:** the giver must receive gifts from the wish list, so any limit only slows probing. The recipient still never learns which wishes were suggested, and the sentences never leave the server.
+- **Source:** owner's explicit acceptance in chat on 2026-12-12, following Claude's recommendation.
+
+## #55 — Random gift suggestions end at the start time (P51, amends spec §7.3)
+
+- **Date:** 2026-12-13
+- **Decision:** the time from a date plan's creation to its **start time** (not to the end of its day, as spec §7.3 says) is split into the three equal windows of #3. Each window's moment comes from `SHA-256("gift-window" ‖ plan_id ‖ user_id ‖ index)`, so nothing random is stored. The cat appears at the first app open after the moment while still in the window; at most once per Vietnam day per plan, three times in all; it stops once the user answers.
+- **Options considered:** end at the start time (chosen); keep "end of the day" and accept that the third suggestion is sometimes lost; store random moments in the database.
+- **Rationale:** at its start time a plan becomes history and its gift budget can no longer change (#37 P31), so window time after it cannot be used. With "end of the day" a plan made at 8:00 on Monday for 19:00 on Saturday would lose the third suggestion about 11% of the time.
+- **Source:** plan 4 P51; owner's approval in chat on 2026-12-13 ("Duyệt cả bảng").
+
+## #56 — Second hourly sweep: stale gift occasion state (P62, extends #39)
+
+- **Date:** 2026-12-13
+- **Decision:** the backend runs a second hourly loop, in the same style as the location sweep (#39), that deletes `gift_occasions` rows of occasions more than 30 days past. It never creates reminders: those are still computed when the user opens the app (spec §7.3).
+- **Options considered:** a second sweep (chosen); no sweep, leaving the rows until the user refreshes notes or unlinks.
+- **Rationale:** these rows hold the gift keys already shown to a giver, which come from the partner's wishes; they should not stay forever.
+- **Source:** plan 4 P62; owner's approval in chat on 2026-12-13 ("Duyệt cả bảng").
+
+## #57 — Plan 4 proposals P49–P66 approved
+
+- **Date:** 2026-12-13
+- **Decision:** the owner approved all proposals P49–P66 in `docs/superpowers/plans/2026-12-12-plan-4-gifts-occasions-cat.md` ("Đề xuất cần duyệt cùng kế hoạch") without changes. In short:
+  - **P49 — occasion calendar:** occasion keys such as `valentine-2027-02-14`, `birthday-…`, `anniversary-…`, `plan-{id}`, `casual-{today}`; fixed holidays, Christmas as one occasion on 24/12 (plans on 24 or 25/12 count), Thất tịch from a 2026–2035 table, birthday from the giver's own notes, anniversary of the active couple, 29/2 → 28/2, Vietnam time. A calendar occasion that falls on a date plan's day follows that plan (earliest start, then id).
+  - **P50 — prepared and reminders:** "prepared" means a visible upcoming plan on that day or a budget for the occasion. Early reminder once on T-7…T-4 if not prepared or dismissed; late reminder once on T-3…T-1 (ready question if prepared, last call if not); none on the day; the text uses the real number of days left.
+  - **P51 — random suggestions:** see #55. The first appearance asks for the plan's gift budget if missing, stored in `date_plan_gift_budgets` without a WebSocket event.
+  - **P52 — asking by hand:** a "Gợi ý quà" button on home and plan pages; the cat is always shown collapsed there and tapping it starts the flow; on home "dịp lễ hay đi date thường?", holidays list or upcoming plans or a casual budget for today.
+  - **P53 — bubbles:** budget question with 200k/500k/1tr and "Chỉ mình bạn thấy"; four buttons per #3; "Gợi ý khác" moves to the next unshown gift, with an "out of ideas" bubble.
+  - **P54 — §7.4 rules:** wish items with item and context tags; missing price → average of catalogue ideas of the same gift type, else dropped; dislikes exclude; +3/+2 per tag/+1 occasion/+1 price ≥ 80%/−3 chosen at an earlier occasion (same giver, same couple, same gift key); ties by price closeness, name, key; fallback to the catalogue, and "Gợi ý khác" continues into it; weights from `GIFT_WEIGHT_*` env vars (default 3/2/1/1/3).
+  - **P55 — cat lines:** composed in the frontend from a reason code (very wanted, liked tag, occasion, budget fit as default); only gift name, tag, price and occasion name, never the recipient's text.
+  - **P56 — gift ideas:** name, optional gift type from the dictionary, price range, up to 10 tags, suitable occasions; add, edit, hide, never delete; dev seed `backend/seeds/dev_gift_ideas.sql`.
+  - **P57 — the pixel cat:** sprite contract per #51, peek-in 400 ms, blink every 4 s, bubble pop 150 ms, reduced motion static; one bubble at a time, note prompts first; home and plan pages only; hidden while the pick dialog is open.
+  - **P58 — tables:** `gift_ideas`, `gift_occasions` (per user and occasion; plan occasions never hold a budget), `gift_history`.
+  - **P59 — API:** `POST /cat/next`, `GET /gifts/occasions`, `PUT /gifts/budget`, `POST /gifts/suggestion`, `POST /gifts/answer`, admin gift-idea routes and `GET /admin/gift-types`. Occasion keys and dates travel only in bodies or page state, never in URLs. Suggestions carry no wish id, idea id, source field or score; "choose" acts on the gift currently shown.
+  - **P60 — module wiring:** `GetWishesForGiverHandler` replaces `GetAnalyzedWishesHandler` and checks the link itself; `GetPartnerFactsHandler`, `ListGiftPlansHandler`, `GetGiftPlanHandler` are new internal handlers; `couples` calls `gifts::infrastructure::*_in_tx`; `date_plans` never calls `gifts`. Limits `cat_next` 60 and `gift_suggest` 30 per 10 minutes per user.
+  - **P61:** pure domain services `calendar`, `cat_timing`, `selection`, tested at every day milestone with fake clocks; `FakeClock::set` in integration tests.
+  - **P62 — refresh and unlink:** refreshing notes deletes the gift history of couples the user has left and of the user's unlinked period; unlinking deletes both members' `gift_occasions`; lock order `users` → `couples`/`couple_members` → `date_plans` → `date_plan_*` → `gift_*`; second sweep per #56.
+  - **P63:** `no-store`, no WebSocket events, nothing about gifts in plan responses, nothing private logged; privacy sweep canaries for the wish text and budgets.
+  - **P64:** no new dependencies.
+  - **P65 — frontend:** `features/cat/` rewritten (`CatSprite`, `CatHost`, `GiftCat`, `giftFlow`, `catLines`); money helpers moved to `shared/money.ts` with a new `parseShortVnd`; `/cat/next` called once per page visit, also under `StrictMode`; admin gift-idea pages.
+  - **P66:** a Playwright scenario proving the recipient sees no trace of a chosen suggestion, plus a birthday reminder scenario.
+- **Rationale:** see the "Lý do / ví dụ" column for each item in the plan. The `reviewer` subagent reviewed the plan before approval (0 blocking, 11 important, 17 minor findings), and the findings were fixed in the plan.
+- **Source:** `docs/superpowers/plans/2026-12-12-plan-4-gifts-occasions-cat.md`; owner's approval in chat on 2026-12-13 ("Duyệt cả bảng, commit").
+
+## #58 — Plan 4 execution method
+
+- **Date:** 2026-12-13
+- **Decision:** plan 4 is executed the same way as plan 3 (#40): each task runs in its own session, started by the plan 4 coordinating session and kept in the "dateNaow · Kế hoạch 4" sidebar section; inside it an implementer subagent writes the task and a separate reviewer subagent checks it before the next task starts. The whole branch gets a `code-reviewer` review at the end (plan 4, Task 13). The #10 exception to the global rule that only the main agent edits files is extended to plan 4. The owner approved in advance the "Commit" step of every plan 4 task, Task 0 included; pushing still needs separate approval.
+- **Options considered:** as plan 3 (chosen); one session implements all tasks, with a single review at the end.
+- **Rationale:** plan 4 holds privacy-critical code (the partner's wishes, private budgets, the suggestion history) and timing rules that are easy to get subtly wrong, so a review after each task is worth the extra cost.
+- **Source:** owner's choice in chat on 2026-12-13 ("Như KH3, duyệt commit"), following Claude's recommendation.
+
+## #59 — U+0000 is dropped from one-line user text
+
+- **Date:** 2026-12-17
+- **Decision:** `shared::text::clean_user_line` drops U+0000 (NUL) along with U+200B and U+FEFF. Every input cleaned by it (wishes, partner notes, partner nickname, custom places, place fields and filters, gift idea names) now saves the text without the NUL instead of failing with 500, because PostgreSQL `TEXT` cannot store that character. Gift idea names still reject every other control character with 422 `invalid`.
+- **Options considered:** drop it silently (chosen); reject it with 422 `invalid` in each validator.
+- **Rationale:** a real user can hardly type a NUL, so losing it harms no one; one change in one place covers every field and matches how other invisible characters are handled (#26).
+- **Source:** found in plan 4 Task 3 (gift idea names); owner's choice in chat on 2026-12-17 ("Bỏ NUL đi (lặng lẽ)"), following Claude's recommendation.
+
+## #60 — Linking a new couple deletes both users' occasion states (amends P62, #57)
+
+- **Date:** 2026-12-18
+- **Decision:** the link (`redeem`) transaction deletes every `gift_occasions` row of both users, as unlinking already does (P62). `gift_history` is not touched: it is used only within the same couple, and refreshing notes still deletes the old couples' history. Lock order stays `users` → `couples`/`couple_members` → `gift_*`.
+- **Options considered:** delete on linking too (chosen); keep the rows until the occasion is 30 days past (the sweep of #56).
+- **Rationale:** occasion states written while single (reminders shown, "Không", a holiday budget, gift keys already shown, a birthday taken from notes about someone else) belong to that time. Kept, they would carry over to the new couple: for example the new couple's Valentine would count as already dismissed or prepared, and no reminder would show. Found in the review of plan 4 Task 5.
+- **Source:** owner's choice in the plan 4 coordinator chat on 2026-12-18 ("Xóa, làm trong Task 6"), following Claude's recommendation; built in plan 4 Task 6.

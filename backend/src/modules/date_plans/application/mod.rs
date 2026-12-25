@@ -3,7 +3,8 @@
 //! place-picking chat, picks and confirming a surprise plan's place
 //! (Task 7), who may watch a plan over WebSocket (Task 9), the module's
 //! error type, the `PlanEvents` port and the `PlanDetail` every answer is
-//! built from.
+//! built from. Plan 4 adds two internal reads for gift suggestions
+//! (`list_gift_plans`, `get_gift_plan`): same visibility, own budget only.
 //!
 //! Every use case reads the user id from the actor, never from the client,
 //! and asks the repository for the plan **as that user** first: a plan the
@@ -24,8 +25,12 @@ mod chat_tests;
 pub mod confirm_surprise;
 pub mod create_plan;
 pub mod error;
+pub mod get_gift_plan;
 pub mod get_plan;
 pub mod get_suggestions;
+#[cfg(test)]
+mod gift_plans_tests;
+pub mod list_gift_plans;
 pub mod list_plans;
 pub mod plan_detail;
 pub mod ports;

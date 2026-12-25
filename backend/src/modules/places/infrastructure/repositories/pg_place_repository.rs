@@ -14,6 +14,7 @@ use crate::modules::places::domain::{
     PlaceRepository,
 };
 use crate::shared::pagination::Page;
+use crate::shared::sql::contains_pattern;
 
 #[derive(Debug, Clone)]
 pub struct PgPlaceRepository {
@@ -446,21 +447,6 @@ async fn insert_hours(
     Ok(())
 }
 
-/// `LIKE` pattern matching `key` anywhere, with `\`, `%` and `_` escaped
-/// (used with `ESCAPE '\'`), so the key is compared literally.
-fn contains_pattern(key: &str) -> String {
-    let mut pattern = String::with_capacity(key.len() + 2);
-    pattern.push('%');
-    for c in key.chars() {
-        if matches!(c, '\\' | '%' | '_') {
-            pattern.push('\\');
-        }
-        pattern.push(c);
-    }
-    pattern.push('%');
-    pattern
-}
-
 fn database(error: sqlx::Error) -> PlaceRepoError {
     PlaceRepoError::Database(Box::new(error))
 }
@@ -469,18 +455,4 @@ fn database(error: sqlx::Error) -> PlaceRepoError {
 /// changed outside the API; reported as a storage error.
 fn corrupt(error: impl std::error::Error + Send + Sync + 'static) -> PlaceRepoError {
     PlaceRepoError::Database(Box::new(error))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::contains_pattern;
-
-    #[test]
-    fn contains_pattern_escapes_like_wildcards() {
-        assert_eq!(contains_pattern("pho hoa"), "%pho hoa%");
-        assert_eq!(contains_pattern("100%"), "%100\\%%");
-        assert_eq!(contains_pattern("a_b"), "%a\\_b%");
-        assert_eq!(contains_pattern("c:\\x"), "%c:\\\\x%");
-        assert_eq!(contains_pattern(""), "%%");
-    }
 }

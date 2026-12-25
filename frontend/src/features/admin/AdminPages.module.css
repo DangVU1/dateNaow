@@ -185,6 +185,29 @@
   font-size: 0.9375rem;
 }
 
+/* Quick amounts under a price box. */
+.quick {
+  display: flex;
+  gap: 8px;
+}
+
+.quick > button {
+  flex: 1 1 0;
+  padding: 6px 8px;
+}
+
+.quick > button[aria-pressed='true'] {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+/* Checkboxes in one column on a phone, more when there is room. */
+.checks {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  column-gap: 12px;
+}
+
 /* Opening hours: the whole field, then one frame per weekday. */
 .fieldset {
   display: flex;

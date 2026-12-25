@@ -15,6 +15,9 @@ export function AdminHomePage() {
           <li>
             <Link to="/admin/places">Địa điểm</Link>
           </li>
+          <li>
+            <Link to="/admin/gift-ideas">Kho quà</Link>
+          </li>
         </ul>
       </nav>
     </section>

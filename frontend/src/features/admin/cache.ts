@@ -1,5 +1,10 @@
 import type { QueryClient, QueryKey } from '@tanstack/react-query';
-import type { AdminPlaceDto, Paged } from '../../shared/api/types';
+import type {
+  AdminGiftIdeaDto,
+  AdminPlaceDto,
+  Paged,
+} from '../../shared/api/types';
+import { adminGiftIdeaQueryKey, adminGiftIdeasRootKey } from './giftIdeasApi';
 import { adminPlaceQueryKey, adminPlacesRootKey } from './placesApi';
 
 /** Prefix of every keyword list page (any kind, search or page). */
@@ -57,8 +62,8 @@ export async function removeFromPage(
 export const ADMIN_PLACE_LISTS_KEY = [...adminPlacesRootKey, 'list'] as const;
 
 /**
- * After the server returned a changed place: stops running place fetches,
- * writes the place into its detail entry and into every cached list page
+ * After the server returned a changed place: stops running fetches of the
+ * lists and of this place, writes it into its detail entry and every list page
  * that shows it (or drops it from `dropFrom`, a filtered page it no longer
  * matches), then refetches the lists and the detail. The detail is
  * refetched too because two answers can cross: a late PATCH answer must
@@ -69,8 +74,13 @@ export async function storeSavedPlace(
   saved: AdminPlaceDto,
   dropFrom?: QueryKey,
 ) {
-  await queryClient.cancelQueries({ queryKey: adminPlacesRootKey });
   const detailKey = adminPlaceQueryKey(saved.id);
+  // Only what is written and refetched below: the fetch of another place,
+  // whose page may be open by now, must not be stopped for good.
+  await Promise.all([
+    queryClient.cancelQueries({ queryKey: ADMIN_PLACE_LISTS_KEY }),
+    queryClient.cancelQueries({ queryKey: detailKey, exact: true }),
+  ]);
   queryClient.setQueryData(detailKey, saved);
   queryClient.setQueriesData<Paged<AdminPlaceDto>>(
     { queryKey: ADMIN_PLACE_LISTS_KEY },
@@ -84,5 +94,44 @@ export async function storeSavedPlace(
   );
   if (dropFrom !== undefined) dropFromPage(queryClient, dropFrom, saved.id);
   void queryClient.invalidateQueries({ queryKey: ADMIN_PLACE_LISTS_KEY });
+  void queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
+}
+
+/** Prefix of every admin gift idea list page (any filter, search or page). */
+export const ADMIN_GIFT_IDEA_LISTS_KEY = [
+  ...adminGiftIdeasRootKey,
+  'list',
+] as const;
+
+/**
+ * `storeSavedPlace` for a gift idea: stops running fetches of the lists and
+ * of this idea, writes it into its detail entry and every list page showing it
+ * (or drops it from `dropFrom`), then refetches the lists and the detail.
+ */
+export async function storeSavedGiftIdea(
+  queryClient: QueryClient,
+  saved: AdminGiftIdeaDto,
+  dropFrom?: QueryKey,
+) {
+  const detailKey = adminGiftIdeaQueryKey(saved.id);
+  // Only what is written and refetched below: the fetch of another idea,
+  // whose page may be open by now, must not be stopped for good.
+  await Promise.all([
+    queryClient.cancelQueries({ queryKey: ADMIN_GIFT_IDEA_LISTS_KEY }),
+    queryClient.cancelQueries({ queryKey: detailKey, exact: true }),
+  ]);
+  queryClient.setQueryData(detailKey, saved);
+  queryClient.setQueriesData<Paged<AdminGiftIdeaDto>>(
+    { queryKey: ADMIN_GIFT_IDEA_LISTS_KEY },
+    (current) =>
+      current === undefined
+        ? current
+        : {
+            ...current,
+            items: current.items.map((i) => (i.id === saved.id ? saved : i)),
+          },
+  );
+  if (dropFrom !== undefined) dropFromPage(queryClient, dropFrom, saved.id);
+  void queryClient.invalidateQueries({ queryKey: ADMIN_GIFT_IDEA_LISTS_KEY });
   void queryClient.invalidateQueries({ queryKey: detailKey, exact: true });
 }

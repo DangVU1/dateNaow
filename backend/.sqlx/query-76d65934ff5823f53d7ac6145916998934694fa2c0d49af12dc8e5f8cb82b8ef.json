@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gift_occasions SET shown_keys = '{}', current_key = NULL\n               WHERE user_id = $1 AND occasion_key = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "76d65934ff5823f53d7ac6145916998934694fa2c0d49af12dc8e5f8cb82b8ef"
+}

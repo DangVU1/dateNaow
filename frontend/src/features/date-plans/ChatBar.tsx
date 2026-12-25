@@ -9,6 +9,7 @@ import {
 } from 'react';
 import { isNotFound } from '../../shared/api/errors';
 import type { DatePlanDto, UpdateDatePlanInput } from '../../shared/api/types';
+import { formatVnd } from '../../shared/money';
 import { Button } from '../../shared/ui/Button';
 import { TextField } from '../../shared/ui/TextField';
 import {
@@ -19,7 +20,6 @@ import {
   updateDatePlan,
 } from './api';
 import {
-  formatVnd,
   planDateTime,
   planStartBounds,
   planTitle,

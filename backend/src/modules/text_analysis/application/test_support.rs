@@ -67,6 +67,19 @@ impl KeywordRepository for Arc<FakeKeywords> {
     async fn delete(&self, _: Uuid) -> Result<bool, KeywordRepoError> {
         unimplemented!("not used")
     }
+
+    /// Distinct gift names of the gift keywords, sorted by byte order.
+    async fn gift_names(&self) -> Result<Vec<String>, KeywordRepoError> {
+        let mut names: Vec<String> = self
+            .0
+            .iter()
+            .filter(|k| k.kind == KeywordKind::Gift)
+            .filter_map(|k| k.gift_name.clone())
+            .collect();
+        names.sort();
+        names.dedup();
+        Ok(names)
+    }
 }
 
 /// Keeps every `record` call; can be made to fail.
@@ -206,6 +219,11 @@ impl KeywordRepository for Arc<RecordingKeywords> {
     async fn delete(&self, _: Uuid) -> Result<bool, KeywordRepoError> {
         self.call("delete")?;
         Ok(self.delete_result.load(Ordering::SeqCst))
+    }
+
+    async fn gift_names(&self) -> Result<Vec<String>, KeywordRepoError> {
+        self.call("gift_names")?;
+        Ok(Vec::new())
     }
 }
 

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM gift_occasions\n           WHERE (user_id, occasion_key) IN (\n               SELECT g.user_id, g.occasion_key\n               FROM gift_occasions g\n               LEFT JOIN date_plans p ON p.id = g.plan_id\n               WHERE g.occasion_on < $1 OR p.starts_at < $2\n               ORDER BY g.user_id, g.occasion_key\n               FOR UPDATE OF g SKIP LOCKED\n           )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Date",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b28e85406ffb5a1f60f8d15d1fd93eb2b9192d65edf30a827927ea78820a8aa"
+}

@@ -22,7 +22,8 @@ use chrono::{DateTime, SubsecRound, Utc};
 use uuid::Uuid;
 
 use crate::modules::date_plans::domain::{
-    Area, Budget, ChatItem, DatePlan, ItemContent, Mode, Pick, PlanLocation, UserLocation, Viewer,
+    Area, Budget, ChatItem, DatePlan, GiftPlan, ItemContent, Mode, Pick, PlanLocation,
+    UserLocation, Viewer,
 };
 use crate::shared::pagination::Page;
 
@@ -422,6 +423,24 @@ pub trait DatePlanRepository: Send + Sync + 'static {
         &self,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<u64, DatePlanRepoError>> + Send;
+
+    /// For gift suggestions (plan 4): every active plan the user may see
+    /// whose start time is after `now`, soonest first (ties by id), each
+    /// with the user's own gift budget only. One query.
+    fn gift_plans_for_user(
+        &self,
+        user_id: Uuid,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<Vec<GiftPlan>, DatePlanRepoError>> + Send;
+
+    /// For gift suggestions (plan 4): the plan with the user's own gift
+    /// budget, if the user may see it, whatever its status or time. One
+    /// query.
+    fn gift_plan_for_user(
+        &self,
+        plan_id: Uuid,
+        user_id: Uuid,
+    ) -> impl Future<Output = Result<Option<GiftPlan>, DatePlanRepoError>> + Send;
 }
 
 #[cfg(test)]

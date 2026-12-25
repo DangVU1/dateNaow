@@ -16,6 +16,9 @@ use crate::modules::text_analysis::application::delete_keyword::{
 use crate::modules::text_analysis::application::dismiss_unrecognized::{
     DismissUnrecognizedCommand, DismissUnrecognizedHandler,
 };
+use crate::modules::text_analysis::application::list_gift_names::{
+    ListGiftNamesHandler, ListGiftNamesQuery,
+};
 use crate::modules::text_analysis::application::list_keywords::{
     ListKeywordsHandler, ListKeywordsQuery,
 };
@@ -24,12 +27,12 @@ use crate::modules::text_analysis::application::list_unrecognized::{
 };
 use crate::modules::text_analysis::application::services::DictionaryStore;
 use crate::modules::text_analysis::application::test_support::{
-    RecordingKeywords, RecordingUnrecognized,
+    FakeKeywords, RecordingKeywords, RecordingUnrecognized,
 };
 use crate::modules::text_analysis::application::update_keyword::{
     UpdateKeywordCommand, UpdateKeywordHandler,
 };
-use crate::modules::text_analysis::domain::{KeywordKind, KeywordRepoError};
+use crate::modules::text_analysis::domain::{KeywordKind, KeywordRepoError, NewKeyword};
 use crate::shared::actor::{Actor, Role};
 
 type Keywords = Arc<RecordingKeywords>;
@@ -451,4 +454,38 @@ async fn unrecognized_use_cases_list_and_dismiss() {
         .await
         .expect("dismiss");
     assert_eq!(phrases.calls(), ["list_visible", "delete", "delete"]);
+}
+
+/// Plan 4 Task 3: the gift types offered for a gift idea are the distinct
+/// `gift_name`s of the gift keywords, for admins only.
+#[tokio::test]
+async fn list_gift_names_is_admin_only_and_lists_distinct_names() {
+    let recording = RecordingKeywords::new();
+    assert_forbidden(
+        ListGiftNamesHandler::new(recording.clone())
+            .execute(ListGiftNamesQuery {
+                actor: actor(Role::User),
+            })
+            .await,
+        "list_gift_names",
+    );
+    assert!(recording.calls().is_empty(), "{:?}", recording.calls());
+
+    let gift = |phrase: &str, name: &str| {
+        NewKeyword::validate(KeywordKind::Gift, phrase, Some(name), &[], None)
+            .expect("valid keyword")
+    };
+    let keywords = FakeKeywords::with_entries(vec![
+        gift("son", "Son"),
+        gift("son môi", "Son"),
+        gift("bánh kem", "Bánh kem"),
+        NewKeyword::validate(KeywordKind::Stopword, "mua", None, &[], None).expect("valid keyword"),
+    ]);
+    let names = ListGiftNamesHandler::new(keywords)
+        .execute(ListGiftNamesQuery {
+            actor: actor(Role::Admin),
+        })
+        .await
+        .expect("gift names");
+    assert_eq!(names, ["Bánh kem", "Son"]);
 }

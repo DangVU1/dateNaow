@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
@@ -195,6 +197,38 @@ async fn openapi_lists_every_plan_3_path(pool: PgPool) {
     }
 }
 
+/// The gift idea admin routes of plan 4 Task 3, as mounted by
+/// `gifts::presentation::admin_routes` and listed in `ApiDoc`.
+#[sqlx::test(migrations = false)]
+async fn openapi_lists_every_gift_idea_admin_path(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    for (path, method) in [
+        ("/api/v1/admin/gift-ideas", "get"),
+        ("/api/v1/admin/gift-ideas", "post"),
+        ("/api/v1/admin/gift-ideas/{id}", "get"),
+        ("/api/v1/admin/gift-ideas/{id}", "patch"),
+        ("/api/v1/admin/gift-ideas/{id}/hide", "post"),
+        ("/api/v1/admin/gift-ideas/{id}/unhide", "post"),
+        ("/api/v1/admin/gift-types", "get"),
+    ] {
+        assert!(
+            res.body["paths"][path][method].is_object(),
+            "missing {method} {path}"
+        );
+    }
+    // The list documents its query parameters.
+    let params = res.body["paths"]["/api/v1/admin/gift-ideas"]["get"]["parameters"]
+        .as_array()
+        .expect("gift idea list has parameters");
+    for name in ["q", "hidden", "page", "per_page"] {
+        assert!(
+            params.iter().any(|p| p["name"] == name),
+            "no `{name}` parameter: {params:?}"
+        );
+    }
+}
+
 #[sqlx::test(migrations = false)]
 async fn openapi_describes_the_date_plan_socket(pool: PgPool) {
     // Plan 3 Task 9: OpenAPI cannot describe WebSocket messages, so the
@@ -249,4 +283,108 @@ async fn openapi_plan_summary_has_cancel_reason_like_the_detail(pool: PgPool) {
         required.iter().any(|name| name == "cancel_reason"),
         "summary: {summary}"
     );
+}
+
+/// The gift suggestion routes of plan 4 Task 6, as mounted by
+/// `gifts::presentation::routes` and listed in `ApiDoc`. Occasion keys are
+/// never path or query parameters (P59).
+#[sqlx::test(migrations = false)]
+async fn openapi_lists_every_gift_suggestion_path(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    for (path, method) in [
+        ("/api/v1/gifts/occasions", "get"),
+        ("/api/v1/gifts/budget", "put"),
+        ("/api/v1/gifts/suggestion", "post"),
+        ("/api/v1/gifts/answer", "post"),
+    ] {
+        let operation = &res.body["paths"][path][method];
+        assert!(operation.is_object(), "missing {method} {path}");
+        assert!(
+            operation["parameters"].as_array().is_none_or(Vec::is_empty),
+            "{method} {path} has parameters: {operation}"
+        );
+    }
+    let suggestion = &res.body["components"]["schemas"]["GiftSuggestion"];
+    let mut fields: Vec<&str> = suggestion["properties"]
+        .as_object()
+        .unwrap_or_else(|| panic!("no GiftSuggestion schema: {}", res.text))
+        .keys()
+        .map(String::as_str)
+        .collect();
+    fields.sort_unstable();
+    assert_eq!(fields, ["gift_name", "price", "reason"]);
+}
+
+/// `POST /api/v1/cat/next` of plan 4 Task 7: no path or query parameter,
+/// and the bubble's occasion has exactly its five fields.
+#[sqlx::test(migrations = false)]
+async fn openapi_documents_cat_next(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    let operation = &res.body["paths"]["/api/v1/cat/next"]["post"];
+    assert!(operation.is_object(), "missing post /api/v1/cat/next");
+    assert!(
+        operation["parameters"].as_array().is_none_or(Vec::is_empty),
+        "cat/next has parameters: {operation}"
+    );
+    let occasion = &res.body["components"]["schemas"]["CatOccasion"];
+    let mut fields: Vec<&str> = occasion["properties"]
+        .as_object()
+        .unwrap_or_else(|| panic!("no CatOccasion schema: {}", res.text))
+        .keys()
+        .map(String::as_str)
+        .collect();
+    fields.sort_unstable();
+    assert_eq!(fields, ["date", "holiday", "key", "kind", "plan_id"]);
+    for schema in ["CatNextRequest", "CatNextResponse", "CatBubble"] {
+        assert!(
+            res.body["components"]["schemas"][schema].is_object(),
+            "no {schema} schema"
+        );
+    }
+}
+
+/// Every plan 4 route, as mounted by `gifts::presentation::routes` and
+/// `gifts::presentation::admin_routes`, and nothing else under the same
+/// prefixes: a new documented gift or cat route must be added here. (A route
+/// mounted but missing from `ApiDoc` is not seen by this test.)
+#[sqlx::test(migrations = false)]
+async fn openapi_lists_every_plan_4_path(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    let expected: BTreeSet<(&str, &str)> = [
+        ("/api/v1/admin/gift-ideas", "get"),
+        ("/api/v1/admin/gift-ideas", "post"),
+        ("/api/v1/admin/gift-ideas/{id}", "get"),
+        ("/api/v1/admin/gift-ideas/{id}", "patch"),
+        ("/api/v1/admin/gift-ideas/{id}/hide", "post"),
+        ("/api/v1/admin/gift-ideas/{id}/unhide", "post"),
+        ("/api/v1/admin/gift-types", "get"),
+        ("/api/v1/gifts/occasions", "get"),
+        ("/api/v1/gifts/budget", "put"),
+        ("/api/v1/gifts/suggestion", "post"),
+        ("/api/v1/gifts/answer", "post"),
+        ("/api/v1/cat/next", "post"),
+    ]
+    .into_iter()
+    .collect();
+
+    let mut documented = BTreeSet::new();
+    for (path, item) in res.body["paths"].as_object().expect("paths") {
+        if !["/api/v1/gifts/", "/api/v1/cat/", "/api/v1/admin/gift-"]
+            .iter()
+            .any(|prefix| path.starts_with(prefix))
+        {
+            continue;
+        }
+        for method in [
+            "get", "put", "post", "delete", "options", "head", "patch", "trace",
+        ] {
+            if item[method].is_object() {
+                documented.insert((path.as_str(), method));
+            }
+        }
+    }
+    assert_eq!(documented, expected);
 }

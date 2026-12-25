@@ -36,8 +36,10 @@ use crate::modules::date_plans::application::add_item::AddItemHandler;
 use crate::modules::date_plans::application::cancel_plan::CancelPlanHandler;
 use crate::modules::date_plans::application::confirm_surprise::ConfirmSurpriseHandler;
 use crate::modules::date_plans::application::create_plan::CreatePlanHandler;
+use crate::modules::date_plans::application::get_gift_plan::GetGiftPlanHandler;
 use crate::modules::date_plans::application::get_plan::GetPlanHandler;
 use crate::modules::date_plans::application::get_suggestions::GetSuggestionsHandler;
+use crate::modules::date_plans::application::list_gift_plans::ListGiftPlansHandler;
 use crate::modules::date_plans::application::list_plans::ListPlansHandler;
 use crate::modules::date_plans::application::propose_pick::ProposePickHandler;
 use crate::modules::date_plans::application::respond_pick::RespondPickHandler;
@@ -47,9 +49,24 @@ use crate::modules::date_plans::application::update_plan::UpdatePlanHandler;
 use crate::modules::date_plans::application::watch_plan::WatchPlanHandler;
 use crate::modules::date_plans::application::withdraw_pick::WithdrawPickHandler;
 use crate::modules::date_plans::infrastructure::{DatePlanHub, PgDatePlanRepository};
+use crate::modules::gifts::application::answer_gift::AnswerGiftHandler;
+use crate::modules::gifts::application::create_gift_idea::CreateGiftIdeaHandler;
+use crate::modules::gifts::application::get_gift_idea_admin::GetGiftIdeaAdminHandler;
+use crate::modules::gifts::application::list_gift_ideas_admin::ListGiftIdeasAdminHandler;
+use crate::modules::gifts::application::list_gift_types::ListGiftTypesHandler;
+use crate::modules::gifts::application::list_occasions::ListOccasionsHandler;
+use crate::modules::gifts::application::next_cat_bubble::NextCatBubbleHandler;
+use crate::modules::gifts::application::occasion_context::OccasionContextBuilder;
+use crate::modules::gifts::application::set_gift_idea_hidden::SetGiftIdeaHiddenHandler;
+use crate::modules::gifts::application::set_occasion_budget::SetOccasionBudgetHandler;
+use crate::modules::gifts::application::suggest_gift::SuggestGiftHandler;
+use crate::modules::gifts::application::update_gift_idea::UpdateGiftIdeaHandler;
+use crate::modules::gifts::domain::GiftWeights;
+use crate::modules::gifts::infrastructure::{PgGiftIdeaRepository, PgGiftOccasionRepository};
 use crate::modules::partner_notes::application::clear_partner_birthday::ClearPartnerBirthdayHandler;
 use crate::modules::partner_notes::application::create_partner_note::CreatePartnerNoteHandler;
 use crate::modules::partner_notes::application::delete_partner_note::DeletePartnerNoteHandler;
+use crate::modules::partner_notes::application::get_partner_facts::GetPartnerFactsHandler;
 use crate::modules::partner_notes::application::get_partner_tags::GetPartnerTagsHandler;
 use crate::modules::partner_notes::application::list_partner_notes::ListPartnerNotesHandler;
 use crate::modules::partner_notes::application::set_partner_birthday::SetPartnerBirthdayHandler;
@@ -83,7 +100,7 @@ use crate::modules::users::application::update_gender::UpdateGenderHandler;
 use crate::modules::users::infrastructure::PgUserRepository;
 use crate::modules::wishes::application::create_wish::CreateWishHandler;
 use crate::modules::wishes::application::delete_wish::DeleteWishHandler;
-use crate::modules::wishes::application::get_analyzed_wishes::GetAnalyzedWishesHandler;
+use crate::modules::wishes::application::get_wishes_for_giver::GetWishesForGiverHandler;
 use crate::modules::wishes::application::list_wishes::ListWishesHandler;
 use crate::modules::wishes::application::update_wish::UpdateWishHandler;
 use crate::modules::wishes::infrastructure::PgWishRepository;
@@ -127,16 +144,24 @@ pub type ClearPartnerBirthday = ClearPartnerBirthdayHandler<PgPartnerNoteReposit
 /// Internal only (no HTTP route): used by place and gift recommendation.
 pub type GetPartnerTags =
     GetPartnerTagsHandler<PgPartnerNoteRepository, PgKeywordRepository, PgUnrecognizedRepository>;
+/// Internal only (no HTTP route): used by gift reminders. Reads only the
+/// signed-in user's own notes and birthday.
+pub type GetPartnerFacts = GetPartnerFactsHandler<PgPartnerNoteRepository>;
 pub type ListWishes = ListWishesHandler<PgWishRepository>;
 pub type CreateWish =
     CreateWishHandler<PgWishRepository, PgKeywordRepository, PgUnrecognizedRepository>;
 pub type UpdateWish =
     UpdateWishHandler<PgWishRepository, PgKeywordRepository, PgUnrecognizedRepository>;
 pub type DeleteWish = DeleteWishHandler<PgWishRepository>;
-/// Internal only (no HTTP route): used by gift selection. See the caller
-/// obligations on `GetAnalyzedWishesHandler`.
-pub type GetAnalyzedWishes =
-    GetAnalyzedWishesHandler<PgWishRepository, PgKeywordRepository, PgUnrecognizedRepository>;
+/// Internal only (no HTTP route): the only way gift selection reads wishes,
+/// always for the signed-in giver. See the caller duties on
+/// `GetWishesForGiverHandler`.
+pub type GetWishesForGiver = GetWishesForGiverHandler<
+    PgWishRepository,
+    PgKeywordRepository,
+    PgUnrecognizedRepository,
+    PgCoupleRepository,
+>;
 
 pub type GetMyCouple = GetMyCoupleHandler<PgCoupleRepository>;
 pub type CreateInvite = CreateInviteHandler<PgCoupleRepository>;
@@ -194,6 +219,64 @@ pub type ConfirmSurprisePlace = ConfirmSurpriseHandler<
     PgCoupleRepository,
 >;
 pub type WatchDatePlan = WatchPlanHandler<PgDatePlanRepository>;
+/// Internal only (no HTTP route): plans as gift suggestions read them, with
+/// the reader's own gift budget only (plan 4).
+pub type ListGiftPlans = ListGiftPlansHandler<PgDatePlanRepository>;
+pub type GetGiftPlan = GetGiftPlanHandler<PgDatePlanRepository>;
+
+pub type ListGiftIdeasAdmin = ListGiftIdeasAdminHandler<PgGiftIdeaRepository>;
+pub type GetGiftIdeaAdmin = GetGiftIdeaAdminHandler<PgGiftIdeaRepository>;
+pub type CreateGiftIdea = CreateGiftIdeaHandler<PgGiftIdeaRepository>;
+pub type UpdateGiftIdea = UpdateGiftIdeaHandler<PgGiftIdeaRepository>;
+pub type SetGiftIdeaHidden = SetGiftIdeaHiddenHandler<PgGiftIdeaRepository>;
+pub type ListGiftTypes = ListGiftTypesHandler<PgKeywordRepository>;
+pub type GiftOccasionContext = OccasionContextBuilder<
+    PgPartnerNoteRepository,
+    PgCoupleRepository,
+    PgDatePlanRepository,
+    PgGiftOccasionRepository,
+>;
+pub type ListGiftOccasions = ListOccasionsHandler<
+    PgPartnerNoteRepository,
+    PgCoupleRepository,
+    PgDatePlanRepository,
+    PgGiftOccasionRepository,
+>;
+pub type SetOccasionBudget = SetOccasionBudgetHandler<
+    PgPartnerNoteRepository,
+    PgCoupleRepository,
+    PgDatePlanRepository,
+    PgGiftOccasionRepository,
+>;
+pub type SuggestGift = SuggestGiftHandler<
+    PgPartnerNoteRepository,
+    PgCoupleRepository,
+    PgDatePlanRepository,
+    PgGiftOccasionRepository,
+    PgGiftIdeaRepository,
+    PgWishRepository,
+    PgKeywordRepository,
+    PgUnrecognizedRepository,
+    PgAttemptRepository,
+>;
+pub type NextCatBubble = NextCatBubbleHandler<
+    PgPartnerNoteRepository,
+    PgCoupleRepository,
+    PgDatePlanRepository,
+    PgGiftOccasionRepository,
+    PgGiftIdeaRepository,
+    PgWishRepository,
+    PgKeywordRepository,
+    PgUnrecognizedRepository,
+    PgAttemptRepository,
+    PgUserRepository,
+>;
+pub type AnswerGift = AnswerGiftHandler<
+    PgPartnerNoteRepository,
+    PgCoupleRepository,
+    PgDatePlanRepository,
+    PgGiftOccasionRepository,
+>;
 
 /// The auth use cases, each shared behind an `Arc`.
 #[derive(Clone)]
@@ -222,6 +305,7 @@ pub struct PartnerNotesHandlers {
     pub set_birthday: Arc<SetPartnerBirthday>,
     pub clear_birthday: Arc<ClearPartnerBirthday>,
     pub get_tags: Arc<GetPartnerTags>,
+    pub get_facts: Arc<GetPartnerFacts>,
 }
 
 impl PartnerNotesHandlers {
@@ -235,6 +319,7 @@ impl PartnerNotesHandlers {
             set_birthday: Arc::new(SetPartnerBirthdayHandler::new(repo(), clock)),
             clear_birthday: Arc::new(ClearPartnerBirthdayHandler::new(repo())),
             get_tags: Arc::new(GetPartnerTagsHandler::new(repo(), text_analysis.clone())),
+            get_facts: Arc::new(GetPartnerFactsHandler::new(repo())),
         }
     }
 }
@@ -246,7 +331,7 @@ pub struct WishesHandlers {
     pub create: Arc<CreateWish>,
     pub update: Arc<UpdateWish>,
     pub delete: Arc<DeleteWish>,
-    pub get_analyzed: Arc<GetAnalyzedWishes>,
+    pub for_giver: Arc<GetWishesForGiver>,
 }
 
 impl WishesHandlers {
@@ -257,7 +342,11 @@ impl WishesHandlers {
             create: Arc::new(CreateWishHandler::new(repo(), text_analysis.clone())),
             update: Arc::new(UpdateWishHandler::new(repo(), text_analysis.clone())),
             delete: Arc::new(DeleteWishHandler::new(repo())),
-            get_analyzed: Arc::new(GetAnalyzedWishesHandler::new(repo(), text_analysis.clone())),
+            for_giver: Arc::new(GetWishesForGiverHandler::new(
+                repo(),
+                text_analysis.clone(),
+                PgCoupleRepository::new(db.clone()),
+            )),
         }
     }
 }
@@ -335,6 +424,34 @@ impl AdminPlacesHandlers {
     }
 }
 
+/// The gift idea admin use cases (plan 4 Task 3), each shared behind an
+/// `Arc`.
+#[derive(Clone)]
+pub struct AdminGiftsHandlers {
+    pub list: Arc<ListGiftIdeasAdmin>,
+    pub get: Arc<GetGiftIdeaAdmin>,
+    pub create: Arc<CreateGiftIdea>,
+    pub update: Arc<UpdateGiftIdea>,
+    pub set_hidden: Arc<SetGiftIdeaHidden>,
+    pub list_types: Arc<ListGiftTypes>,
+}
+
+impl AdminGiftsHandlers {
+    fn new(db: &PgPool) -> Self {
+        let repo = || PgGiftIdeaRepository::new(db.clone());
+        Self {
+            list: Arc::new(ListGiftIdeasAdminHandler::new(repo())),
+            get: Arc::new(GetGiftIdeaAdminHandler::new(repo())),
+            create: Arc::new(CreateGiftIdeaHandler::new(repo())),
+            update: Arc::new(UpdateGiftIdeaHandler::new(repo())),
+            set_hidden: Arc::new(SetGiftIdeaHiddenHandler::new(repo())),
+            list_types: Arc::new(ListGiftTypesHandler::new(PgKeywordRepository::new(
+                db.clone(),
+            ))),
+        }
+    }
+}
+
 /// The date plan use cases (plan 3 Tasks 5-7, 9), each shared behind an `Arc`.
 #[derive(Clone)]
 pub struct DatePlansHandlers {
@@ -353,6 +470,9 @@ pub struct DatePlansHandlers {
     pub confirm_surprise: Arc<ConfirmSurprisePlace>,
     /// Internal to the WebSocket handler (P42): may this user watch a plan.
     pub watch: Arc<WatchDatePlan>,
+    /// Internal to gift suggestions (plan 4).
+    pub list_gift_plans: Arc<ListGiftPlans>,
+    pub get_gift_plan: Arc<GetGiftPlan>,
 }
 
 impl DatePlansHandlers {
@@ -441,6 +561,79 @@ impl DatePlansHandlers {
                 clock.clone(),
             )),
             watch: Arc::new(WatchPlanHandler::new(repo(), clock.clone())),
+            list_gift_plans: Arc::new(ListGiftPlansHandler::new(repo())),
+            get_gift_plan: Arc::new(GetGiftPlanHandler::new(repo())),
+        }
+    }
+}
+
+/// The gift suggestion use cases of the signed-in user (plan 4 Tasks 6-7),
+/// each shared behind an `Arc`. They read other modules only through these
+/// modules' use cases (P60) and never notify the plan WebSocket (P63).
+#[derive(Clone)]
+pub struct GiftsHandlers {
+    pub list_occasions: Arc<ListGiftOccasions>,
+    pub set_budget: Arc<SetOccasionBudget>,
+    pub suggest: Arc<SuggestGift>,
+    pub answer: Arc<AnswerGift>,
+    /// The cat's next bubble (Task 7): reminders and random suggestions.
+    pub next_cat_bubble: Arc<NextCatBubble>,
+}
+
+/// The other modules' use cases the gift use cases read (P60).
+struct GiftSources<'a> {
+    partner_notes: &'a PartnerNotesHandlers,
+    wishes: &'a WishesHandlers,
+    couples: &'a CouplesHandlers,
+    date_plans: &'a DatePlansHandlers,
+    users: &'a UsersHandlers,
+}
+
+impl GiftsHandlers {
+    fn new(
+        db: &PgPool,
+        clock: &Arc<dyn Clock>,
+        sources: GiftSources<'_>,
+        weights: GiftWeights,
+    ) -> Self {
+        let GiftSources {
+            partner_notes,
+            wishes,
+            couples,
+            date_plans,
+            users,
+        } = sources;
+        let context: GiftOccasionContext = OccasionContextBuilder::new(
+            partner_notes.get_facts.clone(),
+            couples.get_my_couple.clone(),
+            date_plans.list_gift_plans.clone(),
+            date_plans.get_gift_plan.clone(),
+            PgGiftOccasionRepository::new(db.clone()),
+            clock.clone(),
+        );
+        let limiter = || AttemptLimiter::new(PgAttemptRepository::new(db.clone()), clock.clone());
+        let suggest = Arc::new(SuggestGiftHandler::new(
+            context.clone(),
+            PgGiftIdeaRepository::new(db.clone()),
+            wishes.for_giver.clone(),
+            partner_notes.get_tags.clone(),
+            limiter(),
+            weights,
+        ));
+        Self {
+            list_occasions: Arc::new(ListOccasionsHandler::new(context.clone())),
+            set_budget: Arc::new(SetOccasionBudgetHandler::new(
+                context.clone(),
+                date_plans.set_gift_budget.clone(),
+            )),
+            next_cat_bubble: Arc::new(NextCatBubbleHandler::new(
+                context.clone(),
+                suggest.clone(),
+                users.get_current_user.clone(),
+                limiter(),
+            )),
+            suggest,
+            answer: Arc::new(AnswerGiftHandler::new(context)),
         }
     }
 }
@@ -504,7 +697,9 @@ pub struct AppState {
     pub admin_keywords: AdminKeywordsHandlers,
     pub places: PlacesHandlers,
     pub admin_places: AdminPlacesHandlers,
+    pub admin_gifts: AdminGiftsHandlers,
     pub date_plans: DatePlansHandlers,
+    pub gifts: GiftsHandlers,
     /// The live channels of the open date plan WebSockets (P42). The same
     /// hub is the `PlanEvents` of the date plan use cases and the
     /// `DatePlanEvents` of unlinking.
@@ -579,6 +774,7 @@ impl AppState {
         let couples = CouplesHandlers::new(&db, &clock, &date_plan_events);
         let places = PlacesHandlers::new(&db);
         let admin_places = AdminPlacesHandlers::new(&db, &config);
+        let admin_gifts = AdminGiftsHandlers::new(&db);
         let plan_events: Arc<dyn PlanEvents> = date_plan_hub.clone();
         let date_plans = DatePlansHandlers::new(
             &db,
@@ -588,6 +784,22 @@ impl AppState {
             &couples.get_nickname_for_partner,
             &plan_events,
             config.place_weights,
+        );
+        let users = UsersHandlers {
+            get_current_user: Arc::new(GetCurrentUserHandler::new(users_repo.clone())),
+            update_gender: Arc::new(UpdateGenderHandler::new(users_repo.clone())),
+        };
+        let gifts = GiftsHandlers::new(
+            &db,
+            &clock,
+            GiftSources {
+                partner_notes: &partner_notes,
+                wishes: &wishes,
+                couples: &couples,
+                date_plans: &date_plans,
+                users: &users,
+            },
+            config.gift_weights,
         );
         let confirm_reset = Arc::new(ConfirmPasswordResetHandler::new(
             users_repo.clone(),
@@ -609,10 +821,7 @@ impl AppState {
                 request_reset,
                 confirm_reset,
             },
-            users: UsersHandlers {
-                get_current_user: Arc::new(GetCurrentUserHandler::new(users_repo.clone())),
-                update_gender: Arc::new(UpdateGenderHandler::new(users_repo.clone())),
-            },
+            users,
             users_repo,
             text_analysis,
             partner_notes,
@@ -621,7 +830,9 @@ impl AppState {
             admin_keywords,
             places,
             admin_places,
+            admin_gifts,
             date_plans,
+            gifts,
             date_plan_hub,
         })
     }

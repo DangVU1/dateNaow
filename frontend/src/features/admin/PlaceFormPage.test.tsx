@@ -1,4 +1,10 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import userEvent, { type UserEvent } from '@testing-library/user-event';
 import { apiFetch, refreshAccessToken } from '../../shared/api/client';
 import { ApiError } from '../../shared/api/errors';
@@ -245,8 +251,11 @@ test('create then redirects to the edit page with the photo field', async () => 
     'Đã thêm địa điểm. Bạn có thể thêm ảnh ở dưới.',
   );
   expect(notice).toHaveAttribute('role', 'status');
-  // Focus is not left on <body> after the form is replaced.
-  expect(notice).toHaveFocus();
+  // Focus is not left on <body> after the form is replaced. An effect moves
+  // it, which may run just after the heading is found.
+  await waitFor(() => {
+    expect(notice).toHaveFocus();
+  });
   await waitFor(() => {
     expect(currentLocationState()).toBeNull();
   });
@@ -540,4 +549,81 @@ test('when the area list cannot load, a stored district shows as free text', asy
   renderApp('/admin/places/p1');
   const f = await screen.findByRole('form', { name: 'Thông tin địa điểm' });
   expect(await within(f).findByLabelText('Quận khác')).toHaveValue('Quận 3');
+});
+
+test('opening a place again waits for its current values', async () => {
+  // Somebody else changes the price between the two visits: a form filled
+  // from the cached copy would write the old price back (PATCH replaces
+  // every field).
+  let answer: (current: AdminPlaceDto) => void = () => {};
+  vi.mocked(getAdminPlace)
+    .mockResolvedValueOnce(place())
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    );
+  vi.mocked(listAdminPlaces).mockResolvedValue({
+    items: [place()],
+    page: 1,
+    per_page: 50,
+    total: 1,
+  });
+  renderApp('/admin/places/p1');
+  const user = userEvent.setup();
+  await screen.findByRole('form', { name: 'Thông tin địa điểm' });
+  await user.click(screen.getByRole('link', { name: 'Về danh sách địa điểm' }));
+  await user.click(await screen.findByRole('link', { name: 'Sửa' }));
+  expect(
+    screen.getByRole('heading', { level: 1, name: 'Sửa địa điểm' }),
+  ).toBeInTheDocument();
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+
+  answer(place({ price_max_vnd: 350000 }));
+  const f = await screen.findByRole('form', { name: 'Thông tin địa điểm' });
+  expect(within(f).getByLabelText('Giá cao nhất mỗi người (đ)')).toHaveValue(
+    '350000',
+  );
+});
+
+test('opening a place again shows an error, not its cached copy, when the fetch fails', async () => {
+  vi.mocked(getAdminPlace)
+    .mockResolvedValueOnce(place())
+    .mockRejectedValueOnce(new ApiError(403, 'forbidden', 'no'))
+    .mockResolvedValueOnce(place({ price_max_vnd: 350000 }))
+    .mockRejectedValue(new ApiError(403, 'forbidden', 'no'));
+  vi.mocked(listAdminPlaces).mockResolvedValue({
+    items: [place()],
+    page: 1,
+    per_page: 50,
+    total: 1,
+  });
+  renderApp('/admin/places/p1');
+  const user = userEvent.setup();
+  await screen.findByRole('form', { name: 'Thông tin địa điểm' });
+  await user.click(screen.getByRole('link', { name: 'Về danh sách địa điểm' }));
+  await user.click(await screen.findByRole('link', { name: 'Sửa' }));
+  expect(await screen.findByRole('alert')).toBeInTheDocument();
+  expect(screen.queryByRole('form')).not.toBeInTheDocument();
+
+  // Coming back to the tab fetches again: the form opens with the answer.
+  const refocus = () => {
+    act(() => {
+      window.dispatchEvent(new Event('visibilitychange'));
+    });
+  };
+  refocus();
+  const f = await screen.findByRole('form', { name: 'Thông tin địa điểm' });
+  expect(within(f).getByLabelText('Giá cao nhất mỗi người (đ)')).toHaveValue(
+    '350000',
+  );
+
+  // A later fetch that fails does not take away what is being typed.
+  await fill(user, within(f).getByLabelText('Tên'), ' mới');
+  refocus();
+  await waitFor(() => {
+    expect(getAdminPlace).toHaveBeenCalledTimes(4);
+  });
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(within(form()).getByLabelText('Tên')).toHaveValue('Cà phê Mây mới');
 });

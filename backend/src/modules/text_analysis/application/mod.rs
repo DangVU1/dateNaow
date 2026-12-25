@@ -8,6 +8,7 @@ pub mod create_keyword;
 pub mod delete_keyword;
 pub mod dismiss_unrecognized;
 pub mod error;
+pub mod list_gift_names;
 pub mod list_keywords;
 pub mod list_unrecognized;
 pub mod record_unrecognized;

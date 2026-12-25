@@ -9,7 +9,6 @@ import {
   parseCoordinates,
   parseRating,
   parseTags,
-  parseVnd,
   serverFieldErrors,
   toPlaceInput,
   type PlaceDraft,
@@ -73,35 +72,6 @@ test('parses Google Maps "lat, lng" coordinates', () => {
     '1e3, 2',
   ]) {
     expect(parseCoordinates(bad)).toBeNull();
-  }
-});
-
-test('parses money as whole đồng, allowing dots, commas and spaces', () => {
-  expect(parseVnd('150000')).toEqual({ ok: true, value: 150000 });
-  expect(parseVnd('150.000')).toEqual({ ok: true, value: 150000 });
-  expect(parseVnd('150,000')).toEqual({ ok: true, value: 150000 });
-  expect(parseVnd('150 000')).toEqual({ ok: true, value: 150000 });
-  expect(parseVnd(' 1 500 000 ')).toEqual({ ok: true, value: 1500000 });
-  expect(parseVnd('100.000.000')).toEqual({ ok: true, value: 100000000 });
-  expect(parseVnd('0')).toEqual({ ok: true, value: 0 });
-  expect(parseVnd('  ')).toEqual({ ok: true, value: null });
-  // Decimals are never read as whole đồng.
-  for (const bad of [
-    '1.5',
-    '150,5',
-    '150.000,50',
-    '1.50.000',
-    '150.000 000',
-    '1,500.000',
-    '150k',
-    '-5',
-    // Over 9 digits: above the 100 000 000 cap, and a 21-digit number
-    // would not even survive JSON as an integer.
-    '1000000000',
-    '123456789012345678901',
-    '1.000.000.000',
-  ]) {
-    expect(parseVnd(bad)).toEqual({ ok: false });
   }
 });
 

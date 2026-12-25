@@ -58,4 +58,8 @@ pub trait KeywordRepository: Send + Sync + 'static {
 
     /// Returns `false` when no keyword has this id.
     fn delete(&self, id: Uuid) -> impl Future<Output = Result<bool, KeywordRepoError>> + Send;
+
+    /// Every distinct `gift_name` of the gift keywords, sorted (plan 4
+    /// Task 3: the gift types of the gift idea catalogue).
+    fn gift_names(&self) -> impl Future<Output = Result<Vec<String>, KeywordRepoError>> + Send;
 }

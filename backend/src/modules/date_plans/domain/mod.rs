@@ -60,6 +60,7 @@ macro_rules! code_enum {
 pub mod entities {
     pub mod chat_item;
     pub mod date_plan;
+    pub mod gift_plan;
     pub mod pick;
 }
 pub mod enums {
@@ -86,8 +87,9 @@ pub use entities::chat_item::{
 };
 pub use entities::date_plan::{
     CancelReason, DatePlan, MAX_MONTHS_AHEAD, ParseCancelReasonError, ParsePlanStatusError, Phase,
-    PlanStatus, Viewer, start_is_allowed, visibility,
+    PlanStatus, Viewer, phase_at, start_is_allowed, viewer_of, visibility,
 };
+pub use entities::gift_plan::GiftPlan;
 pub use entities::pick::{ParsePickStatusError, Pick, PickStatus};
 pub use enums::mode::{Mode, ParseModeError};
 pub use enums::quick_reply::{ParseQuickReplyError, QuickReply};
