@@ -251,7 +251,7 @@ function DayRow({
  * A labelled checkbox. Checkboxes cannot be `readOnly`, so while saving it
  * is `aria-disabled` and the change is ignored (it stays focusable).
  */
-function Checkbox({
+export function Checkbox({
   label,
   checked,
   readOnly,

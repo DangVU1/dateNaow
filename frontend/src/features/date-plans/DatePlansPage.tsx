@@ -6,11 +6,12 @@ import type {
   DatePlanSummaryDto,
   Paged,
 } from '../../shared/api/types';
+import { formatVnd } from '../../shared/money';
 import { FormMessage } from '../../shared/ui/FormMessage';
 import { LoadingStatus } from '../../shared/ui/LoadingStatus';
 import { Pagination } from '../admin/Pagination';
 import { datePlansQueryKey, listDatePlans } from './api';
-import { formatVnd, planDateTime, planTitle } from './format';
+import { planDateTime, planTitle } from './format';
 import { datePlanErrorMessage } from './messages';
 import { cancelledText } from './planStatus';
 import styles from './DatePlans.module.css';

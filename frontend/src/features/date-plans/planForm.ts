@@ -2,7 +2,7 @@
 // They stop what the server cannot be asked about (empty or malformed boxes)
 // and the P31/P32 ranges, with the server's own texts; the server checks
 // again.
-import { parseVnd } from '../admin/placeForm';
+import { parseVnd } from '../../shared/money';
 import { vnLocalToRfc3339 } from './format';
 import { datePlanFieldMessage } from './messages';
 

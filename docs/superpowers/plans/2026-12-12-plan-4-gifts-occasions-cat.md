@@ -683,7 +683,7 @@ async fn dev_gift_ideas_seed_is_valid(pool: PgPool)
 - `GiftIdeasPage`: ô tìm, lọc "Đang hiện / Đã ẩn / Tất cả", thẻ chồng (#29): tên, loại quà, giá, thẻ, dịp, nhãn "Đã ẩn"; "Sửa", "Ẩn"/"Hiện"; `Pagination`; "Thêm ý tưởng quà".
 - `GiftIdeaFormPage`: tên; "Loại quà" (ô chọn từ `GET /admin/gift-types`, kèm "Không gắn loại"; giá trị cũ không còn trong danh sách → hiện kèm nhãn "Loại quà không còn trong từ điển"); giá min/max (nút nhanh như trang buổi hẹn); thẻ cách nhau bằng dấu phẩy; "Dịp phù hợp" là các ô chọn với tên của P55; lỗi trường như kế hoạch 2.
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi.** (Xong 2026-12-25: đủ bảy tên test dưới đây, thêm test cho API, biểu mẫu, danh sách loại quà không tải được, thẻ rời trang đang lọc.)
 
 ```tsx
 test('money helpers moved to shared keep their output')        // "500k", "1,5tr"
@@ -695,8 +695,8 @@ test('stale gift type is shown with a warning')
 test('hide asks for confirmation and updates the card')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck.
-- [ ] **Step 3: Commit:** `feat(frontend): add gift api client and admin gift idea pages`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck. (Xong. Khác phần Interfaces có chủ ý: API không gửi giờ bắt đầu của buổi hẹn, nên `occasionLabel(dto, planStartsAt?)` nhận thêm giờ này, thiếu thì trả "buổi hẹn"; thêm `capitalizeFirst`, `formatVndRange`; `parseShortVnd` nhận tối đa hai chữ số sau dấu phẩy, từ chối "1,500k" vì có thể là 1 500 đ hoặc 1,5 triệu; loại quà chỉ khác hoa thường với từ điển không bị báo, vì backend so không phân biệt hoa thường. Trang sửa chờ dữ liệu mới của lần mở đó rồi mới điền biểu mẫu; `storeSavedGiftIdea` chỉ hủy lượt tải danh sách và của chính ý tưởng đó.)
+- [x] **Step 3: Commit:** `feat(frontend): add gift api client and admin gift idea pages`
 
 ---
 

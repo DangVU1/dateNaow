@@ -329,6 +329,7 @@ export function SelectField({
   label,
   value,
   error,
+  hint,
   onChange,
   children,
   'aria-disabled': ariaDisabled,
@@ -336,6 +337,8 @@ export function SelectField({
   label: string;
   value: string;
   error?: string;
+  /** Shown under the box and read with it; does not mark it invalid. */
+  hint?: string;
   /** Set while saving: changes are then ignored by the caller. */
   'aria-disabled'?: boolean;
   onChange: (value: string) => void;
@@ -343,7 +346,14 @@ export function SelectField({
 }) {
   const id = useId();
   const errorId = `${id}-error`;
+  const hintId = `${id}-hint`;
   const invalid = error !== undefined;
+  const describedBy = [
+    invalid ? errorId : null,
+    hint !== undefined ? hintId : null,
+  ]
+    .filter((part) => part !== null)
+    .join(' ');
   return (
     <div className={styles.field}>
       <label htmlFor={id} className={styles.label}>
@@ -354,7 +364,7 @@ export function SelectField({
         className={styles.select}
         value={value}
         aria-invalid={invalid}
-        aria-describedby={invalid ? errorId : undefined}
+        aria-describedby={describedBy === '' ? undefined : describedBy}
         aria-disabled={ariaDisabled}
         onChange={(event) => {
           onChange(event.target.value);
@@ -365,6 +375,11 @@ export function SelectField({
       {invalid && (
         <p id={errorId} className={styles.error}>
           {error}
+        </p>
+      )}
+      {hint !== undefined && (
+        <p id={hintId} className={styles.hint}>
+          {hint}
         </p>
       )}
     </div>

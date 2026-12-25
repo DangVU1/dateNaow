@@ -189,7 +189,56 @@ test.each(ADMIN_PLACE_ROUTES)('an admin can open %s', async (path, heading) => {
   expect(currentLocation()).toBe(path);
 });
 
-test('admin home links to places', async () => {
+const ADMIN_GIFT_IDEA_ROUTES: [string, string][] = [
+  ['/admin/gift-ideas', 'Kho quà'],
+  ['/admin/gift-ideas/new', 'Thêm ý tưởng quà'],
+  ['/admin/gift-ideas/01936f3a-1b2c-7d4e-8f00-112233445566', 'Sửa ý tưởng quà'],
+];
+
+test('gift idea routes require admin', async () => {
+  for (const [path] of ADMIN_GIFT_IDEA_ROUTES) {
+    const { unmount } = renderApp(path);
+    expect(
+      await screen.findByRole('heading', { name: 'Đăng nhập' }),
+    ).toBeInTheDocument();
+    expect(currentLocation()).toBe('/sign-in');
+    unmount();
+  }
+
+  vi.mocked(refreshAccessToken).mockResolvedValue(
+    authResponse('an@example.com', 'tok-1', { role: 'user' }),
+  );
+  for (const [path, heading] of ADMIN_GIFT_IDEA_ROUTES) {
+    const { unmount } = renderApp(path);
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Bạn không có quyền vào trang này.',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: heading }),
+    ).not.toBeInTheDocument();
+    expect(currentLocation()).toBe(path);
+    unmount();
+  }
+});
+
+test.each(ADMIN_GIFT_IDEA_ROUTES)(
+  'an admin can open %s',
+  async (path, heading) => {
+    vi.mocked(refreshAccessToken).mockResolvedValue(
+      authResponse('admin@example.com', 'tok-1', { role: 'admin' }),
+    );
+    renderApp(path);
+
+    expect(
+      await screen.findByRole('heading', { level: 1, name: heading }),
+    ).toBeInTheDocument();
+    expect(currentLocation()).toBe(path);
+  },
+);
+
+test('admin home links to places and gift ideas', async () => {
   vi.mocked(refreshAccessToken).mockResolvedValue(
     authResponse('admin@example.com', 'tok-1', { role: 'admin' }),
   );
@@ -198,5 +247,9 @@ test('admin home links to places', async () => {
   expect(await screen.findByRole('link', { name: 'Địa điểm' })).toHaveAttribute(
     'href',
     '/admin/places',
+  );
+  expect(screen.getByRole('link', { name: 'Kho quà' })).toHaveAttribute(
+    'href',
+    '/admin/gift-ideas',
   );
 });

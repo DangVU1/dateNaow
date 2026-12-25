@@ -357,7 +357,10 @@ export interface UpdateDatePlanInput {
   partner_area?: string | null;
 }
 
-/** `PUT /date-plans/{id}/my-gift-budget`: the caller's own amount. */
+/**
+ * `PUT /date-plans/{id}/my-gift-budget` and `PUT /gifts/budget`: the
+ * caller's own amount as stored.
+ */
 export interface GiftBudgetDto {
   /** `null` when not set. */
   amount_vnd: number | null;
@@ -385,4 +388,161 @@ export type ConfirmPlaceInput =
 /** `GET /date-plans/{id}/suggestions`: at most 10, best first. */
 export interface SuggestionsDto {
   items: PlaceCardDto[];
+}
+
+// Plan 4: gifts, occasions and the cat. An occasion `key` may hold the
+// partner's birthday: it goes in request bodies only, never in a URL (P59).
+// No response holds a wish's text or id, an idea's id, or anybody else's
+// budget.
+
+export type HolidayCode =
+  | 'valentine'
+  | 'white_valentine'
+  | 'womens_day'
+  | 'vn_womens_day'
+  | 'mens_day'
+  | 'christmas'
+  | 'qixi';
+
+/** The occasions a gift idea can fit (P56). */
+export type GiftOccasionCode = HolidayCode | 'birthday' | 'anniversary';
+
+/** The occasion of a cat bubble (`CatOccasion`). */
+export interface OccasionDto {
+  /** Sent back as `occasion` to the gift routes, in the body. */
+  key: string;
+  kind: 'holiday' | 'birthday' | 'anniversary' | 'date_plan';
+  /** Set when `kind` is `holiday`. */
+  holiday: HolidayCode | null;
+  /** `YYYY-MM-DD`; `null` for a plan. */
+  date: string | null;
+  /** Set when `kind` is `date_plan`. */
+  plan_id: string | null;
+}
+
+/** One calendar occasion of the signed-in user (`GiftOccasionItemResponse`). */
+export interface GiftOccasionItemDto {
+  /** Sent back as `occasion` to the gift routes, in the body. */
+  key: string;
+  kind: 'holiday' | 'birthday' | 'anniversary';
+  /** Set when `kind` is `holiday`. */
+  holiday: HolidayCode | null;
+  /** `YYYY-MM-DD`. */
+  date: string;
+  /** Days from today in Vietnam time, 0 on the day. */
+  days_left: number;
+  /** The signed-in user's own gift budget for it, `null` when not set. */
+  my_budget_vnd: number | null;
+}
+
+/** `GET /gifts/occasions`: the next 365 days, by date. */
+export interface GiftOccasionsDto {
+  items: GiftOccasionItemDto[];
+}
+
+/** The main reason of a suggestion; the app writes the sentence (P55). */
+export type GiftReasonKind =
+  'very_wanted' | 'liked_tag' | 'occasion' | 'budget_fit';
+
+/** A suggested gift: never where it comes from (P59). */
+export interface GiftSuggestionDto {
+  gift_name: string;
+  /** Both ends are equal for a single price. */
+  price: { min_vnd: number; max_vnd: number };
+  reason: {
+    kind: GiftReasonKind;
+    /** The liked tag for `liked_tag`, else `null`. */
+    tag: string | null;
+  };
+}
+
+/** `POST /gifts/suggestion`. */
+export interface GiftSuggestionResponseDto {
+  /** `null`: nothing fits, or every gift of this round was shown. */
+  suggestion: GiftSuggestionDto | null;
+}
+
+/**
+ * Body field of `POST /gifts/answer`. `dismiss` and `ready` are only for a
+ * holiday, birthday or anniversary.
+ */
+export type GiftAnswer = 'chosen' | 'self' | 'none' | 'dismiss' | 'ready';
+
+/** A reminder before a holiday, birthday or anniversary. */
+export interface CatReminderBubbleDto {
+  kind: 'reminder';
+  /** `early`: 7 to 4 days before; `late`: 3 to 1. */
+  stage: 'early' | 'late';
+  /** A plan on that day or a budget for it. Always `false` for `early`. */
+  prepared: boolean;
+  /**
+   * A plan is on that day; `prepared` without it means a budget only.
+   * Always `false` for `early`.
+   */
+  has_plan: boolean;
+  /** 1-7. */
+  days_left: number;
+  occasion: OccasionDto;
+}
+
+/** A random gift suggestion for an upcoming plan. */
+export interface CatGiftBubbleDto {
+  kind: 'gift';
+  occasion: OccasionDto;
+  /** No gift budget yet: ask for it first; `suggestion` is then `null`. */
+  budget_required: boolean;
+  /** `null` also when nothing fits the budget. */
+  suggestion: GiftSuggestionDto | null;
+}
+
+/** One bubble of the cat (`CatBubble`, tagged by `kind`). */
+export type CatBubbleDto = CatReminderBubbleDto | CatGiftBubbleDto;
+
+/** `POST /cat/next`. */
+export interface CatNextDto {
+  /** `null`: the cat has nothing to say now. */
+  bubble: CatBubbleDto | null;
+}
+
+/** Body of `POST /cat/next`: the page asking. */
+export type CatNextInput =
+  { context: 'home' } | { context: 'date_plan'; plan_id: string };
+
+/** Every field of a gift idea, for admins (`AdminGiftIdeaResponse`). */
+export interface AdminGiftIdeaDto {
+  id: string;
+  name: string;
+  /** A gift name of the dictionary when it was saved, or `null`. */
+  gift_type: string | null;
+  price_min_vnd: number;
+  /** At least `price_min_vnd`. */
+  price_max_vnd: number;
+  tags: string[];
+  occasions: GiftOccasionCode[];
+  /** Hidden ideas are never suggested. */
+  hidden: boolean;
+}
+
+/**
+ * Body of `POST /admin/gift-ideas` and `PATCH /admin/gift-ideas/{id}`
+ * (PATCH replaces every field). A `null` price or an empty name answers 422
+ * `required` for that field.
+ */
+export interface GiftIdeaInput {
+  /** 1-60 characters. */
+  name: string;
+  /** One of `GET /admin/gift-types`, or `null` for none. */
+  gift_type: string | null;
+  /** 0 - 100 000 000. */
+  price_min_vnd: number | null;
+  /** At least `price_min_vnd` (else `min_above_max` on this field). */
+  price_max_vnd: number | null;
+  /** At most 10. */
+  tags: string[];
+  occasions: GiftOccasionCode[];
+}
+
+/** `GET /admin/gift-types`: the dictionary's gift names, sorted. */
+export interface GiftTypesDto {
+  items: string[];
 }
