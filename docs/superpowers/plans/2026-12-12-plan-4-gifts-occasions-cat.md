@@ -654,7 +654,7 @@ async fn cat_next_never_notifies_the_plan_socket(pool: PgPool)      // client We
 - `openapi_lists_every_plan_4_path`.
 - `dev_gift_ideas_seed_is_valid`: nạp tệp seed vào DB test rồi `GET /admin/gift-ideas` → đủ 15.
 
-- [ ] **Step 1: Viết test.**
+- [x] **Step 1: Viết test.**
 
 ```rust
 async fn giver_never_receives_wish_text_through_any_endpoint(pool: PgPool)
@@ -664,9 +664,9 @@ async fn openapi_lists_every_plan_4_path(pool: PgPool)
 async fn dev_gift_ideas_seed_is_valid(pool: PgPool)
 ```
 
-- [ ] **Step 2:** `cargo test`: PASS ngay. Nếu FAIL, đó là lỗ hổng thật: sửa ở use case, không sửa test.
-- [ ] **Step 3:** `docker compose build backend && docker compose up -d`; gọi `GET /api/v1/health`, `POST /api/v1/cat/next` không token (401). `cargo sqlx prepare --check -- --all-targets`.
-- [ ] **Step 4: Commit:** `test: extend the privacy sweep to gift suggestions and occasion budgets`
+- [x] **Step 2:** `cargo test`: PASS ngay. Nếu FAIL, đó là lỗ hổng thật: sửa ở use case, không sửa test.
+- [x] **Step 3:** `docker compose build backend && docker compose up -d`; gọi `GET /api/v1/health`, `POST /api/v1/cat/next` không token (401). `cargo sqlx prepare --check -- --all-targets`.
+- [x] **Step 4: Commit:** `test: extend the privacy sweep to gift suggestions and occasion budgets`
 
 ---
 

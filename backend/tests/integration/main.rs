@@ -17,6 +17,7 @@ mod date_plan_suggestions;
 mod date_plan_ws;
 mod date_plans;
 mod date_plans_unlink;
+mod dev_gift_ideas_seed;
 mod dev_places_seed;
 mod errors;
 mod gift_ideas_admin;

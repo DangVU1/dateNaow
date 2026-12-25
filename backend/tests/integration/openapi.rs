@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use axum::http::StatusCode;
 use serde_json::json;
 use sqlx::PgPool;
@@ -341,4 +343,48 @@ async fn openapi_documents_cat_next(pool: PgPool) {
             "no {schema} schema"
         );
     }
+}
+
+/// Every plan 4 route, as mounted by `gifts::presentation::routes` and
+/// `gifts::presentation::admin_routes`, and nothing else under the same
+/// prefixes: a new documented gift or cat route must be added here. (A route
+/// mounted but missing from `ApiDoc` is not seen by this test.)
+#[sqlx::test(migrations = false)]
+async fn openapi_lists_every_plan_4_path(pool: PgPool) {
+    let res = TestApp::new(pool).get("/api/v1/openapi.json").send().await;
+    assert_eq!(res.status, StatusCode::OK);
+    let expected: BTreeSet<(&str, &str)> = [
+        ("/api/v1/admin/gift-ideas", "get"),
+        ("/api/v1/admin/gift-ideas", "post"),
+        ("/api/v1/admin/gift-ideas/{id}", "get"),
+        ("/api/v1/admin/gift-ideas/{id}", "patch"),
+        ("/api/v1/admin/gift-ideas/{id}/hide", "post"),
+        ("/api/v1/admin/gift-ideas/{id}/unhide", "post"),
+        ("/api/v1/admin/gift-types", "get"),
+        ("/api/v1/gifts/occasions", "get"),
+        ("/api/v1/gifts/budget", "put"),
+        ("/api/v1/gifts/suggestion", "post"),
+        ("/api/v1/gifts/answer", "post"),
+        ("/api/v1/cat/next", "post"),
+    ]
+    .into_iter()
+    .collect();
+
+    let mut documented = BTreeSet::new();
+    for (path, item) in res.body["paths"].as_object().expect("paths") {
+        if !["/api/v1/gifts/", "/api/v1/cat/", "/api/v1/admin/gift-"]
+            .iter()
+            .any(|prefix| path.starts_with(prefix))
+        {
+            continue;
+        }
+        for method in [
+            "get", "put", "post", "delete", "options", "head", "patch", "trace",
+        ] {
+            if item[method].is_object() {
+                documented.insert((path.as_str(), method));
+            }
+        }
+    }
+    assert_eq!(documented, expected);
 }

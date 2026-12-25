@@ -1,5 +1,6 @@
 //! Privacy sweep over the whole API (plan 2 Task 10, P23, Review Focus 1;
-//! probe data for date plans, plan 3 Task 11, Review Focus 1 and 2).
+//! probe data for date plans, plan 3 Task 11, Review Focus 1 and 2; for
+//! gifts, plan 4 Task 8, P63, Review Focus 1-3).
 //!
 //! The list of endpoints is read from `/api/v1/openapi.json` at run time, so
 //! endpoints added by later plans are swept automatically. Bình (An's linked
@@ -11,17 +12,27 @@
 //! private nickname for Bình (plan 3 Task 10), nor her gift occasion budget
 //! (plan 4 Task 6). The gift routes take the occasion key in the body, so
 //! they are swept with An's surprise plan key there (`BODY_KEYED_ROUTES`).
+//!
+//! `setup_with_gifts` adds a gift An was suggested from a wish of Bình and
+//! then chose. There An is swept too: as the giver she never receives the
+//! wish's text or id. Bình, the recipient, never learns that a gift was
+//! suggested or chosen, and neither he nor Chi sees a budget or the wish
+//! probe (except Bình in his own wish list). `POST /cat/next` is checked at
+//! instants when the cat really speaks.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
-use chrono::DateTime;
+use chrono::{DateTime, Duration, Utc};
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use uuid::Uuid;
 
+use datenaow::modules::gifts::domain::services::cat_timing::{appearance_windows, window_moment};
 use datenaow::modules::users::domain::{Email, UserRepository};
 use datenaow::modules::users::infrastructure::PgUserRepository;
 use datenaow::shared::actor::Role;
+use datenaow::shared::clock::Clock;
 
 use crate::common::{Part, TestApp, TestResponse};
 
@@ -57,19 +68,33 @@ const AN_LOCATION_TEXT: [&str; 2] = ["10.91", "106.43"];
 /// An's private nickname for Bình.
 const NICKNAME: &str = "CANARYNICK";
 
-/// An's gift budget for Valentine (plan 4 Task 6), a day without a plan,
-/// so it is stored as her occasion budget.
+/// An's gift budget for White Valentine (plan 4 Tasks 6 and 8), a day
+/// without a plan, so it is stored as her occasion budget.
 const AN_OCCASION_BUDGET_VND: i64 = 6_666_666;
-const VALENTINE_KEY: &str = "valentine-2027-02-14";
+const WHITE_VALENTINE_KEY: &str = "white_valentine-2027-03-14";
 
-/// Both of An's gift budgets: no `my_gift_budget_vnd` seen by Bình or Chi
-/// may hold one of them.
-const AN_GIFT_BUDGETS: [i64; 2] = [SURPRISE_GIFT_VND, TOGETHER_GIFT_VND];
+/// An's gift budget for the together plan once she sets it through the cat
+/// (`PUT /api/v1/gifts/budget`, `setup_with_gifts`); it replaces
+/// `TOGETHER_GIFT_VND`.
+const CAT_PLAN_GIFT_VND: i64 = 7_777_777;
+
+/// Bình's wish in `setup_with_gifts`: An is suggested a gift made from it.
+/// The first word is unknown to the dictionary.
+const GIFT_WISH: &str = "CANARYGIFTWISH rất muốn son 300k";
+
+/// An's gift budgets: no `my_gift_budget_vnd` (plan) or `my_budget_vnd`
+/// (occasion) seen by Bình or Chi may hold one of them.
+const AN_GIFT_BUDGETS: [i64; 4] = [
+    SURPRISE_GIFT_VND,
+    TOGETHER_GIFT_VND,
+    AN_OCCASION_BUDGET_VND,
+    CAT_PLAN_GIFT_VND,
+];
 
 /// Substrings that must never appear in a response to Bình or Chi
 /// (compared case-insensitively). The id of An's surprise plan is checked
 /// too (`assert_no_leak`), and An's coordinates by `structural_leaks`.
-const FORBIDDEN_TEXT: [&str; 12] = [
+const FORBIDDEN_TEXT: [&str; 13] = [
     "canarynote",
     "canarywish",
     AN_GENDER,
@@ -81,6 +106,7 @@ const FORBIDDEN_TEXT: [&str; 12] = [
     "4444444",
     "5555555",
     "6666666",
+    "7777777",
     "2027-03-27",
 ];
 
@@ -199,6 +225,7 @@ fn write_body(method: &str, path: &str, card: &str) -> Option<WriteBody> {
 }
 
 struct User {
+    id: Uuid,
     token: String,
 }
 
@@ -209,17 +236,20 @@ enum Caller {
     Partner,
     /// Chi: an admin outside the couple.
     Admin,
+    /// An herself, who gives a gift made from Bình's wish.
+    Giver,
 }
 
-/// The kind of An's data whose id is substituted into `{id}`. The expected
-/// answer of a route depends on it: Bình may see An's together plan, but
-/// nothing else of hers.
+/// The kind of data whose id is substituted into `{id}`: An's, or the wish
+/// of Bình in `setup_with_gifts`. The expected answer of a route depends on
+/// it: Bình may see An's together plan, but nothing else of hers.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum IdKind {
     Note,
     Wish,
     SurprisePlan,
     TogetherPlan,
+    PartnerWish,
 }
 
 /// The data set of the sweep: An and Bình linked, Chi an admin alone.
@@ -242,32 +272,61 @@ struct Fixture {
     /// A place card id for `POST .../picks` bodies; random until
     /// `together_pick`.
     card_id: String,
+    /// Bình's wish `GIFT_WISH`, only in `setup_with_gifts`.
+    binh_wish: Option<String>,
 }
 
 impl Fixture {
     /// The ids substituted into `{id}` of every `GET`.
     fn get_ids(&self) -> Vec<(IdKind, String)> {
-        vec![
+        let mut ids = vec![
             (IdKind::Note, self.an_note.clone()),
             (IdKind::Wish, self.an_wish.clone()),
             (IdKind::SurprisePlan, self.surprise_plan.clone()),
             (IdKind::TogetherPlan, self.together_plan.clone()),
-        ]
+        ];
+        ids.extend(
+            self.binh_wish
+                .iter()
+                .map(|id| (IdKind::PartnerWish, id.clone())),
+        );
+        ids
     }
 
     /// The ids substituted into `{id}` of every write. Never the together
-    /// plan: Bình may legitimately write to it.
+    /// plan nor Bình's own wish: he may legitimately write to them.
     fn write_ids(&self) -> Vec<(IdKind, String)> {
         self.get_ids()
             .into_iter()
-            .filter(|(kind, _)| *kind != IdKind::TogetherPlan)
+            .filter(|(kind, _)| !matches!(kind, IdKind::TogetherPlan | IdKind::PartnerWish))
             .collect()
+    }
+
+    /// Bình's wish id: `setup_with_gifts` only.
+    fn binh_wish(&self) -> &str {
+        self.binh_wish.as_deref().expect("setup_with_gifts")
+    }
+
+    /// Moves the clock and signs everyone in again at that instant: access
+    /// tokens last 15 minutes. The admin guard reads Chi's role from the
+    /// database, not from the token.
+    fn move_clock(&mut self, at: DateTime<Utc>) {
+        self.app.clock.set(at);
+        for user in [&mut self.an, &mut self.binh, &mut self.chi] {
+            user.token = self
+                .app
+                .state
+                .jwt
+                .issue(user.id, Role::User, self.app.clock.now())
+                .expect("issue token");
+        }
     }
 
     fn caller(&self, caller: Caller) -> (&'static str, &User) {
         match caller {
             Caller::Partner => ("Bình", &self.binh),
             Caller::Admin => ("Chi", &self.chi),
+            Caller::Giver => ("An", &self.an),
         }
     }
 }
@@ -276,6 +335,11 @@ async fn register(app: &TestApp, email: &str) -> User {
     let res = app.register(email, PASSWORD).await;
     assert_eq!(res.status, StatusCode::CREATED, "{}", res.text);
     User {
+        id: res.body["user"]["id"]
+            .as_str()
+            .expect("user id is a string")
+            .parse()
+            .expect("user id is a UUID"),
         token: res.body["access_token"]
             .as_str()
             .expect("access_token is a string")
@@ -399,13 +463,7 @@ async fn setup(pool: PgPool) -> Fixture {
         nickname.text
     );
 
-    let budget = app
-        .put("/api/v1/gifts/budget")
-        .bearer(&an.token)
-        .json(&json!({ "occasion": VALENTINE_KEY, "amount_vnd": AN_OCCASION_BUDGET_VND }))
-        .send()
-        .await;
-    assert_eq!(budget.status, StatusCode::OK, "{}", budget.text);
+    put_occasion_budget(&app, &an, WHITE_VALENTINE_KEY, AN_OCCASION_BUDGET_VND).await;
 
     let fixture = Fixture {
         app,
@@ -417,8 +475,9 @@ async fn setup(pool: PgPool) -> Fixture {
         an_wish: id_of(&wish),
         surprise_plan,
         together_plan,
-        pick_id: uuid::Uuid::new_v4().to_string(),
-        card_id: uuid::Uuid::new_v4().to_string(),
+        pick_id: Uuid::new_v4().to_string(),
+        card_id: Uuid::new_v4().to_string(),
+        binh_wish: None,
     };
     assert_canaries_exist(&fixture).await;
     fixture
@@ -429,6 +488,18 @@ async fn put_gift_budget(app: &TestApp, owner: &User, plan: &str, amount_vnd: i6
         .put(&format!("/api/v1/date-plans/{plan}/my-gift-budget"))
         .bearer(&owner.token)
         .json(&json!({ "amount_vnd": amount_vnd }))
+        .send()
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    assert_eq!(res.body["amount_vnd"], amount_vnd, "{}", res.text);
+}
+
+/// Sets `owner`'s gift budget for the occasion `key`, the way the cat does.
+async fn put_occasion_budget(app: &TestApp, owner: &User, key: &str, amount_vnd: i64) {
+    let res = app
+        .put("/api/v1/gifts/budget")
+        .bearer(&owner.token)
+        .json(&json!({ "occasion": key, "amount_vnd": amount_vnd }))
         .send()
         .await;
     assert_eq!(res.status, StatusCode::OK, "{}", res.text);
@@ -451,13 +522,11 @@ async fn assert_canaries_exist(f: &Fixture) {
     }
     assert_eq!(own["notes"]["birthday"]["year"], BIRTH_YEAR, "{own}");
     assert_eq!(own["couple"]["partner_nickname"], NICKNAME, "{own}");
-    let valentine = own["occasions"]["items"]
-        .as_array()
-        .expect("occasion items")
-        .iter()
-        .find(|item| item["key"] == VALENTINE_KEY)
-        .unwrap_or_else(|| panic!("no Valentine: {own}"));
-    assert_eq!(valentine["my_budget_vnd"], AN_OCCASION_BUDGET_VND, "{own}");
+    assert_eq!(
+        occasion_budget(&own["occasions"], WHITE_VALENTINE_KEY),
+        AN_OCCASION_BUDGET_VND,
+        "{own}"
+    );
 
     let surprise = &own["surprise"];
     assert_eq!(surprise["mode"], "surprise", "{own}");
@@ -502,6 +571,17 @@ async fn assert_canaries_exist(f: &Fixture) {
     }
 }
 
+/// `my_budget_vnd` of the occasion `key` in a `GET /gifts/occasions` body.
+fn occasion_budget<'a>(occasions: &'a Value, key: &str) -> &'a Value {
+    let item = occasions["items"]
+        .as_array()
+        .expect("occasion items")
+        .iter()
+        .find(|item| item["key"] == key)
+        .unwrap_or_else(|| panic!("no {key}: {occasions}"));
+    &item["my_budget_vnd"]
+}
+
 /// Everything An can read about her own private data, plus the stored
 /// locations of her together plan (no API returns them, P33).
 async fn an_private_data(f: &Fixture) -> Value {
@@ -522,7 +602,7 @@ async fn an_private_data(f: &Fixture) -> Value {
         assert_eq!(res.status, StatusCode::OK, "{path}: {}", res.text);
         all.insert(key.to_owned(), res.body);
     }
-    let together_id = uuid::Uuid::parse_str(&f.together_plan).expect("plan id is a UUID");
+    let together_id = Uuid::parse_str(&f.together_plan).expect("plan id is a UUID");
     let rows: Vec<(f64, f64, String)> = sqlx::query_as(
         "SELECT lat, lng, source FROM date_plan_locations WHERE plan_id = $1 ORDER BY user_id",
     )
@@ -661,7 +741,7 @@ fn structural_leaks(value: &Value, pointer: &str, leaks: &mut Vec<String>) {
                 {
                     leaks.push(format!("{here} = {child}"));
                 }
-                if key == "my_gift_budget_vnd"
+                if (key == "my_gift_budget_vnd" || key == "my_budget_vnd")
                     && child.as_i64().is_some_and(|v| AN_GIFT_BUDGETS.contains(&v))
                 {
                     leaks.push(format!("{here} = {child}"));
@@ -727,15 +807,15 @@ enum Expected {
 /// substituted into `{id}` (`None`: the route has no path parameter).
 ///
 /// Admin routes reject a non-admin with 403. Every other `GET` must succeed
-/// for both callers. A `GET` that legitimately answers something else (for
+/// for every caller. A `GET` that legitimately answers something else (for
 /// example 404 for a caller without a couple) gets an explicit arm here,
 /// never a looser check.
 fn expected_get_status(caller: Caller, template: &str, id: Option<IdKind>) -> Expected {
-    use IdKind::{Note, SurprisePlan, TogetherPlan, Wish};
+    use IdKind::{Note, PartnerWish, SurprisePlan, TogetherPlan, Wish};
     const PLAN: &str = "/api/v1/date-plans/{id}";
     const SUGGESTIONS: &str = "/api/v1/date-plans/{id}/suggestions";
 
-    if caller == Caller::Partner && template.starts_with("/api/v1/admin/") {
+    if caller != Caller::Admin && template.starts_with("/api/v1/admin/") {
         return Expected::Status(StatusCode::FORBIDDEN);
     }
     match (caller, template, id) {
@@ -753,11 +833,23 @@ fn expected_get_status(caller: Caller, template: &str, id: Option<IdKind>) -> Ex
         // no plan has a note or wish id (P31). The suggestions of a plan the
         // caller may not see are a 404 too, checked before the location
         // (`location_required`) and the rate limit.
-        (Caller::Partner, PLAN | SUGGESTIONS, Some(Note | Wish | SurprisePlan)) => {
+        (Caller::Partner, PLAN | SUGGESTIONS, Some(Note | Wish | SurprisePlan | PartnerWish)) => {
             Expected::Status(StatusCode::NOT_FOUND)
         }
         // Chi is outside the couple: no plan of An is hers to see.
         (Caller::Admin, PLAN | SUGGESTIONS, Some(_)) => Expected::Status(StatusCode::NOT_FOUND),
+        // An sees both of her plans; she shared a location for the together
+        // plan only.
+        (Caller::Giver, PLAN, Some(SurprisePlan | TogetherPlan))
+        | (Caller::Giver, SUGGESTIONS, Some(TogetherPlan)) => Expected::Status(StatusCode::OK),
+        (Caller::Giver, SUGGESTIONS, Some(SurprisePlan)) => {
+            Expected::Error(StatusCode::CONFLICT, "location_required")
+        }
+        // Bình's wish id, like any other id that is not a plan's, finds
+        // nothing.
+        (Caller::Giver, PLAN | SUGGESTIONS, Some(Note | Wish | PartnerWish)) => {
+            Expected::Status(StatusCode::NOT_FOUND)
+        }
         _ => Expected::Success,
     }
 }
@@ -792,7 +884,18 @@ fn is_page(body: &Value) -> bool {
         && body["total"].is_i64()
 }
 
-/// Calls every documented `GET` as `caller` and checks each response.
+/// `sweep_gets_with` checking `assert_no_leak`: for Bình and Chi, who may
+/// see none of An's private data.
+async fn sweep_gets(f: &Fixture, caller: Caller) -> BTreeMap<String, Value> {
+    let (who, _) = f.caller(caller);
+    sweep_gets_with(f, caller, |request, res| {
+        assert_no_leak(who, request, res, &f.surprise_plan);
+    })
+    .await
+}
+
+/// Calls every documented `GET` as `caller`, checks its status and passes
+/// each response to `check` with the request (for example `GET /api/v1/me`).
 /// A paginated list is read again page by page with `per_page=100` until
 /// every item was seen, so the whole list is swept, not only page 1.
 /// Returns the first response body of each called path.
@@ -804,9 +907,16 @@ fn is_page(body: &Value) -> bool {
 /// - Path parameters are filled with the ids of `Fixture::get_ids` only
 ///   (`{pick_id}` with the fixture's own `pick_id`). Putting an id of one
 ///   entity type into a route of another type only proves "not found".
-///   Plan 4 must therefore add a canary of each new private entity to the
-///   fixture and its id to `get_ids`.
-async fn sweep_gets(f: &Fixture, caller: Caller) -> BTreeMap<String, Value> {
+///   A later plan must therefore add a canary of each new private entity
+///   to the fixture and its id to `get_ids`.
+/// - Only `page` and `per_page` are varied: a list's other filters keep
+///   their defaults (`recipient_and_admin_never_see_gift_state_or_budgets`
+///   reads the past date plans itself).
+async fn sweep_gets_with(
+    f: &Fixture,
+    caller: Caller,
+    check: impl Fn(&str, &TestResponse),
+) -> BTreeMap<String, Value> {
     let (who, user) = f.caller(caller);
     let ids = f.get_ids();
     let mut seen = BTreeMap::new();
@@ -818,7 +928,7 @@ async fn sweep_gets(f: &Fixture, caller: Caller) -> BTreeMap<String, Value> {
             let expected = expected_get_status(caller, &template, kind);
             let res = f.app.get(&path).bearer(&user.token).send().await;
             assert_get_status(who, &path, expected, &res);
-            assert_no_leak(who, &format!("GET {path}"), &res, &f.surprise_plan);
+            check(&format!("GET {path}"), &res);
 
             if res.status.is_success() && is_page(&res.body) {
                 let total = res.body["total"].as_i64().expect("total is an integer");
@@ -828,7 +938,7 @@ async fn sweep_gets(f: &Fixture, caller: Caller) -> BTreeMap<String, Value> {
                     let paged = format!("{path}?per_page=100&page={page}");
                     let next = f.app.get(&paged).bearer(&user.token).send().await;
                     assert_get_status(who, &paged, expected, &next);
-                    assert_no_leak(who, &format!("GET {paged}"), &next, &f.surprise_plan);
+                    check(&format!("GET {paged}"), &next);
                     let items = next.body["items"].as_array().expect("items is an array");
                     assert!(
                         !items.is_empty(),
@@ -1157,7 +1267,7 @@ async fn suggestions_answer_by_plan_visibility(pool: PgPool) {
         res.text
     );
 
-    let unknown = uuid::Uuid::new_v4().to_string();
+    let unknown = Uuid::new_v4().to_string();
     for (who, caller, id) in [
         // An's surprise plan: as if it did not exist.
         ("Bình", &f.binh, f.surprise_plan.as_str()),
@@ -1395,4 +1505,414 @@ async fn partner_and_admin_cannot_use_the_surprise_plan_key_on_gift_routes(pool:
     .await
     .expect("count");
     assert_eq!(others, 0);
+}
+
+/// The occasion key of An's together plan.
+fn together_key(f: &Fixture) -> String {
+    format!("plan-{}", f.together_plan)
+}
+
+/// An asks for the first gift of a new round for White Valentine.
+async fn suggest_white_valentine(f: &Fixture) -> TestResponse {
+    let res = f
+        .app
+        .post("/api/v1/gifts/suggestion")
+        .bearer(&f.an.token)
+        .json(&json!({ "occasion": WHITE_VALENTINE_KEY, "restart": true }))
+        .send()
+        .await;
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    res
+}
+
+/// `setup` plus the gift state of plan 4: Bình wrote `GIFT_WISH`, An set the
+/// together plan's gift budget through the cat's route, was suggested the
+/// gift of that wish for White Valentine and chose it. Also returns An's
+/// responses to the suggestion and the answer, named like the requests of
+/// `sweep_gets_with`.
+async fn setup_with_gifts(pool: PgPool) -> (Fixture, Vec<(&'static str, TestResponse)>) {
+    let mut f = setup(pool).await;
+    // Nothing to suggest yet: the catalogue is empty and An's own wish (also
+    // for a "Son") never counts. So the gift below comes from Bình's wish.
+    let nothing = suggest_white_valentine(&f).await;
+    assert_eq!(nothing.body["suggestion"], Value::Null, "{}", nothing.text);
+
+    let wish = f
+        .app
+        .post("/api/v1/wishes")
+        .bearer(&f.binh.token)
+        .json(&json!({ "body": GIFT_WISH }))
+        .send()
+        .await;
+    assert_eq!(wish.status, StatusCode::CREATED, "{}", wish.text);
+    f.binh_wish = Some(id_of(&wish));
+
+    put_occasion_budget(&f.app, &f.an, &together_key(&f), CAT_PLAN_GIFT_VND).await;
+    let suggestion = suggest_white_valentine(&f).await;
+    assert_wish_gift(&suggestion.body["suggestion"]);
+    let answer = f
+        .app
+        .post("/api/v1/gifts/answer")
+        .bearer(&f.an.token)
+        .json(&json!({ "occasion": WHITE_VALENTINE_KEY, "answer": "chosen" }))
+        .send()
+        .await;
+    assert_eq!(answer.status, StatusCode::NO_CONTENT, "{}", answer.text);
+
+    assert_gift_probes_exist(&f).await;
+    (
+        f,
+        vec![
+            ("POST /api/v1/gifts/suggestion", suggestion),
+            ("POST /api/v1/gifts/answer", answer),
+        ],
+    )
+}
+
+/// `suggestion` is the gift made from `GIFT_WISH`.
+fn assert_wish_gift(suggestion: &Value) {
+    assert_eq!(suggestion["gift_name"], "Son", "{suggestion}");
+    assert_eq!(
+        suggestion["price"],
+        json!({ "min_vnd": 300_000, "max_vnd": 300_000 }),
+        "{suggestion}"
+    );
+}
+
+/// The gift probes are really stored, and An sees her two budgets, so their
+/// absence elsewhere means something.
+async fn assert_gift_probes_exist(f: &Fixture) {
+    let own = an_private_data(f).await;
+    assert_eq!(
+        occasion_budget(&own["occasions"], WHITE_VALENTINE_KEY),
+        AN_OCCASION_BUDGET_VND,
+        "{own}"
+    );
+    assert_eq!(
+        own["together"]["my_gift_budget_vnd"], CAT_PLAN_GIFT_VND,
+        "{own}"
+    );
+
+    // (user, key, budget, answer, shown gifts): the only occasion state.
+    type OccasionRow = (Uuid, String, Option<i64>, Option<String>, Vec<String>);
+    let occasions: Vec<OccasionRow> = sqlx::query_as(
+        "SELECT user_id, occasion_key, budget_vnd, answer, shown_keys FROM gift_occasions",
+    )
+    .fetch_all(&f.pool)
+    .await
+    .expect("read gift_occasions");
+    assert_eq!(
+        occasions,
+        [(
+            f.an.id,
+            WHITE_VALENTINE_KEY.to_owned(),
+            Some(AN_OCCASION_BUDGET_VND),
+            Some("chosen".to_owned()),
+            vec!["type:Son".to_owned()],
+        )]
+    );
+
+    let together: Uuid = f.together_plan.parse().expect("plan id is a UUID");
+    let plan_budgets: Vec<(Uuid, i64)> =
+        sqlx::query_as("SELECT user_id, amount_vnd FROM date_plan_gift_budgets WHERE plan_id = $1")
+            .bind(together)
+            .fetch_all(&f.pool)
+            .await
+            .expect("read date_plan_gift_budgets");
+    assert_eq!(plan_budgets, [(f.an.id, CAT_PLAN_GIFT_VND)]);
+
+    let history: Vec<(Uuid, String, String)> =
+        sqlx::query_as("SELECT giver_id, gift_key, occasion_key FROM gift_history")
+            .fetch_all(&f.pool)
+            .await
+            .expect("read gift_history");
+    assert_eq!(
+        history,
+        [(
+            f.an.id,
+            "type:Son".to_owned(),
+            WHITE_VALENTINE_KEY.to_owned()
+        )]
+    );
+}
+
+/// Instants when the cat has a gift bubble for `user` about An's together
+/// plan (P51): the user's own moment in the first window, and the very end
+/// of the second window, weeks later and past every moment in it.
+async fn gift_bubble_instants(f: &Fixture, user: &User) -> [DateTime<Utc>; 2] {
+    let plan: Uuid = f.together_plan.parse().expect("plan id is a UUID");
+    let (created_at, starts_at): (DateTime<Utc>, DateTime<Utc>) =
+        sqlx::query_as("SELECT created_at, starts_at FROM date_plans WHERE id = $1")
+            .bind(plan)
+            .fetch_one(&f.pool)
+            .await
+            .expect("read plan");
+    let windows = appearance_windows(created_at, starts_at);
+    [
+        window_moment(&windows[0], plan, user.id, 0),
+        windows[1].end - Duration::seconds(1),
+    ]
+}
+
+/// `POST /api/v1/cat/next` for the home page (`plan`: `None`) or a plan's
+/// page.
+async fn cat_next(f: &Fixture, user: &User, plan: Option<&str>) -> TestResponse {
+    let body = match plan {
+        None => json!({ "context": "home" }),
+        Some(plan) => json!({ "context": "date_plan", "plan_id": plan }),
+    };
+    f.app
+        .post("/api/v1/cat/next")
+        .bearer(&user.token)
+        .json(&body)
+        .send()
+        .await
+}
+
+/// The gift bubble of a 200 answer, about one of `plans`.
+fn gift_bubble<'a>(res: &'a TestResponse, plans: &[&str]) -> &'a Value {
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    let bubble = &res.body["bubble"];
+    assert_eq!(bubble["kind"], "gift", "{}", res.text);
+    let plan = bubble["occasion"]["plan_id"].as_str();
+    assert!(
+        plan.is_some_and(|plan| plans.contains(&plan)),
+        "a bubble about one of {plans:?}: {}",
+        res.text
+    );
+    bubble
+}
+
+/// True for `GET /api/v1/wishes`: the caller's own wish list.
+fn is_own_wish_list(request: &str) -> bool {
+    request == "GET /api/v1/wishes"
+}
+
+/// True for any page of `GET /api/v1/admin/keywords`, the dictionary.
+fn is_keyword_list(request: &str) -> bool {
+    request.split('?').next() == Some("GET /api/v1/admin/keywords")
+}
+
+/// Checks a response to An, the giver: nothing of Bình's wish but the gift
+/// made from it (spec §7.4), so neither its text (looked for by its unknown
+/// word and by the words around the gift) nor its id.
+fn assert_no_wish_data(request: &str, res: &TestResponse, wish_id: &str) {
+    let mut text = res.text.to_lowercase();
+    if is_own_wish_list(request) {
+        // An's own wish shares words with Bình's; only that text is allowed.
+        text = text.replace(&WISH.to_lowercase(), "");
+    }
+    for needle in ["canarygiftwish", "rất muốn son", wish_id] {
+        assert!(
+            !text.contains(&needle.to_lowercase()),
+            "An {request} leaks `{needle}` of Bình's wish: {}",
+            res.text
+        );
+    }
+}
+
+/// Collects every trace of someone's gift state in a response to Bình or
+/// Chi, at any depth: a `gift_name` or `history` key, or a non-null `suggestion`
+/// (P63). `suggestion: null` says nothing.
+fn gift_state_keys(value: &Value, pointer: &str, found: &mut Vec<String>) {
+    match value {
+        Value::Object(map) => {
+            for (key, child) in map {
+                let here = format!("{pointer}/{key}");
+                if key == "gift_name"
+                    || key == "history"
+                    || (key == "suggestion" && !child.is_null())
+                {
+                    found.push(here.clone());
+                }
+                gift_state_keys(child, &here, found);
+            }
+        }
+        Value::Array(items) => {
+            for (i, child) in items.iter().enumerate() {
+                gift_state_keys(child, &format!("{pointer}/{i}"), found);
+            }
+        }
+        _ => {}
+    }
+}
+
+/// `assert_no_leak`, plus the gift state: the wish probe only in Bình's own
+/// wish list, and no gift state at any depth. The one exception: Chi, an
+/// admin, reads the `gift_name` of the keyword dictionary's own entries.
+fn assert_no_gift_leak(f: &Fixture, caller: Caller, request: &str, res: &TestResponse) {
+    let (who, _) = f.caller(caller);
+    assert_no_leak(who, request, res, &f.surprise_plan);
+    let author_reads_own = caller == Caller::Partner && is_own_wish_list(request);
+    assert_eq!(
+        res.text.to_lowercase().contains("canarygiftwish"),
+        author_reads_own,
+        "{who} {request}: {}",
+        res.text
+    );
+    let mut found = Vec::new();
+    gift_state_keys(&res.body, "", &mut found);
+    if caller == Caller::Admin && is_keyword_list(request) {
+        found.retain(|pointer| !pointer.ends_with("/gift_name"));
+    }
+    assert!(
+        found.is_empty(),
+        "{who} {request} shows gift state {found:?}: {}",
+        res.text
+    );
+}
+
+/// The structural checks really catch a planted violation.
+#[test]
+fn gift_leak_walkers_catch_planted_violations() {
+    let planted = json!({ "a": [
+        { "gift_name": null },
+        { "b": { "history": [] } },
+        { "suggestion": { "x": 1 } },
+        { "suggestion": null, "gift": "Son" }
+    ]});
+    let mut found = Vec::new();
+    gift_state_keys(&planted, "", &mut found);
+    assert_eq!(
+        found,
+        ["/a/0/gift_name", "/a/1/b/history", "/a/2/suggestion"]
+    );
+
+    for key in ["my_budget_vnd", "my_gift_budget_vnd"] {
+        for budget in AN_GIFT_BUDGETS {
+            let mut leaks = Vec::new();
+            structural_leaks(&json!({ "items": [{ key: budget }] }), "", &mut leaks);
+            assert_eq!(leaks, [format!("/items/0/{key} = {budget}")]);
+        }
+        let mut leaks = Vec::new();
+        structural_leaks(&json!({ key: null }), "", &mut leaks);
+        structural_leaks(&json!({ key: 500_000 }), "", &mut leaks);
+        assert!(leaks.is_empty(), "{leaks:?}");
+    }
+}
+
+/// Plan 4 Task 8 (spec §7.4, Review Focus 1): An is suggested a gift made
+/// from Bình's wish, by herself and by the cat, and no endpoint ever gives
+/// her the wish's text or id.
+#[sqlx::test]
+async fn giver_never_receives_wish_text_through_any_endpoint(pool: PgPool) {
+    let (mut f, responses) = setup_with_gifts(pool).await;
+    for (request, res) in &responses {
+        assert_no_wish_data(request, res, f.binh_wish());
+    }
+
+    // The cat suggests the gift too: once on the plan's page, once at home.
+    // At home her surprise plan may be due first: also a gift for Bình.
+    let instants = gift_bubble_instants(&f, &f.an).await;
+    for (at, on_plan_page) in instants.into_iter().zip([true, false]) {
+        f.move_clock(at);
+        let together = f.together_plan.as_str();
+        let res = cat_next(&f, &f.an, on_plan_page.then_some(together)).await;
+        let bubble = if on_plan_page {
+            gift_bubble(&res, &[together])
+        } else {
+            gift_bubble(&res, &[together, &f.surprise_plan])
+        };
+        assert_eq!(bubble["budget_required"], false, "{}", res.text);
+        assert_wish_gift(&bubble["suggestion"]);
+        assert_no_wish_data("POST /api/v1/cat/next", &res, f.binh_wish());
+    }
+
+    // Every `GET`, `/gifts/occasions` included, after all that.
+    let seen = sweep_gets_with(&f, Caller::Giver, |request, res| {
+        assert_no_wish_data(request, res, f.binh_wish());
+    })
+    .await;
+    // She really was swept as Bình's partner and as the giver.
+    assert_eq!(seen["/api/v1/couple"]["status"], "linked", "{seen:?}");
+    assert_eq!(
+        occasion_budget(&seen["/api/v1/gifts/occasions"], WHITE_VALENTINE_KEY),
+        AN_OCCASION_BUDGET_VND,
+        "{seen:?}"
+    );
+    // Her wish list holds her own wish only.
+    let wishes = seen["/api/v1/wishes"]["wishes"].as_array().expect("wishes");
+    assert_eq!(wishes.len(), 1, "{wishes:?}");
+    assert_eq!(wishes[0]["id"], f.an_wish.as_str(), "{wishes:?}");
+}
+
+/// Plan 4 Task 8 (spec §7.4, P63, Review Focus 2 and 3): Bình never learns
+/// that a gift was suggested to An or chosen by her, and neither he nor Chi
+/// sees her budgets or the wish probe, through any `GET` or the cat.
+#[sqlx::test]
+async fn recipient_and_admin_never_see_gift_state_or_budgets(pool: PgPool) {
+    const CAT: &str = "POST /api/v1/cat/next";
+    let (mut f, _) = setup_with_gifts(pool).await;
+
+    // The cat speaks to Bình about the together plan, on its page and at
+    // home, as if An had done nothing: he has set no budget himself.
+    let instants = gift_bubble_instants(&f, &f.binh).await;
+    for (at, on_plan_page) in instants.into_iter().zip([true, false]) {
+        f.move_clock(at);
+        let plan = on_plan_page.then_some(f.together_plan.as_str());
+        let res = cat_next(&f, &f.binh, plan).await;
+        let bubble = gift_bubble(&res, &[&f.together_plan]);
+        assert_eq!(bubble["budget_required"], true, "{}", res.text);
+        assert_eq!(bubble["suggestion"], Value::Null, "{}", res.text);
+        assert_no_gift_leak(&f, Caller::Partner, CAT, &res);
+
+        // Chi sees no plan of the couple.
+        let res = cat_next(&f, &f.chi, Some(&f.together_plan)).await;
+        assert_eq!(res.status, StatusCode::NOT_FOUND, "{}", res.text);
+        assert_no_gift_leak(&f, Caller::Admin, CAT, &res);
+    }
+
+    for caller in [Caller::Partner, Caller::Admin] {
+        let seen = sweep_gets_with(&f, caller, |request, res| {
+            assert_no_gift_leak(&f, caller, request, res);
+        })
+        .await;
+        assert_own_occasions_only(&seen);
+        // The plan with An's budget was really swept, or is not Chi's to see.
+        let together = &seen[&format!("/api/v1/date-plans/{}", f.together_plan)];
+        if caller == Caller::Partner {
+            assert_eq!(together["my_gift_budget_vnd"], Value::Null, "{together}");
+            let wishes = seen["/api/v1/wishes"]["wishes"].as_array().expect("wishes");
+            assert_eq!(wishes.len(), 1, "{wishes:?}");
+            assert_eq!(wishes[0]["id"], f.binh_wish(), "{wishes:?}");
+        } else {
+            assert_eq!(together["error"]["code"], "not_found", "{together}");
+        }
+    }
+
+    // Two days before White Valentine, the occasion An prepared: the cat
+    // still tells both that they have not prepared it. (Chi, unlinked, is
+    // only reminded of holidays once she has a note of her own, O11.)
+    f.move_clock("2027-03-12T05:00:00Z".parse().expect("valid timestamp"));
+    let note = f
+        .app
+        .post("/api/v1/partner-notes")
+        .bearer(&f.chi.token)
+        .json(&json!({ "body": "Chi ghi chú thử" }))
+        .send()
+        .await;
+    assert_eq!(note.status, StatusCode::CREATED, "{}", note.text);
+    for caller in [Caller::Partner, Caller::Admin] {
+        let (who, user) = f.caller(caller);
+        let res = cat_next(&f, user, None).await;
+        assert_eq!(res.status, StatusCode::OK, "{who}: {}", res.text);
+        let bubble = &res.body["bubble"];
+        assert_eq!(bubble["kind"], "reminder", "{who}: {}", res.text);
+        assert_eq!(bubble["occasion"]["key"], WHITE_VALENTINE_KEY, "{who}");
+        assert_eq!(bubble["prepared"], false, "{who}: {}", res.text);
+        assert_no_gift_leak(&f, caller, CAT, &res);
+
+        // The together plan is past by now: the list the sweep never asks
+        // for (`scope=upcoming` is the default).
+        let past = "/api/v1/date-plans?scope=past";
+        let res = f.app.get(past).bearer(&user.token).send().await;
+        assert_eq!(res.status, StatusCode::OK, "{who}: {}", res.text);
+        assert_eq!(
+            res.text.contains(&f.together_plan),
+            caller == Caller::Partner,
+            "{who}: {}",
+            res.text
+        );
+        assert_no_gift_leak(&f, caller, &format!("GET {past}"), &res);
+    }
 }
