@@ -464,7 +464,9 @@ function ChatLines({
 
   return (
     <>
-      {lines.length === 0 && <p className={styles.muted}>{EMPTY_CHAT}</p>}
+      {lines.length === 0 && (
+        <p className={`${styles.muted} ${styles.besideCat}`}>{EMPTY_CHAT}</p>
+      )}
       <ol ref={listRef} aria-label="Khung chat" className={styles.chat}>
         {lines.map(({ item, line }) => {
           if (item.kind === 'system') {

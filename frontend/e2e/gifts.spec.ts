@@ -131,6 +131,32 @@ async function openPlan(page: Page, planId: string): Promise<DatePlanDto> {
   return (await response.json()) as DatePlanDto;
 }
 
+/**
+ * The collapsed cat stays over the left edge of the page: every control
+ * starts right of it (#62), and a button is big enough to tap.
+ */
+async function expectClearOfCat(
+  page: Page,
+  controls: { buttons: readonly Locator[]; links: readonly Locator[] },
+): Promise<void> {
+  const boxOf = async (what: Locator) => {
+    const box = await what.boundingBox();
+    if (box === null) throw new Error(`Not on the page: ${String(what)}`);
+    return box;
+  };
+  const cat = await boxOf(
+    page.getByRole('button', { name: 'Nhờ mèo gợi ý quà' }),
+  );
+  for (const control of [...controls.buttons, ...controls.links]) {
+    const { x } = await boxOf(control);
+    expect(x, String(control)).toBeGreaterThanOrEqual(cat.x + cat.width);
+  }
+  for (const button of controls.buttons) {
+    const { height } = await boxOf(button);
+    expect(Math.round(height), String(button)).toBeGreaterThanOrEqual(44);
+  }
+}
+
 /** What Bình gets from `GET {path}`, word for word. */
 async function answerForBinh(path: string): Promise<string> {
   const api = await apiAs(BINH);
@@ -276,6 +302,14 @@ test('a gift budget set on the plan page stays with its owner', async ({
   await expect(
     an.page.getByText('Ngân sách quà của bạn: 400k (chỉ mình bạn thấy)'),
   ).toBeVisible();
+  await expectClearOfCat(an.page, {
+    buttons: [
+      an.page.getByRole('button', { name: 'Sửa giờ và ngân sách đi chơi' }),
+      an.page.getByRole('button', { name: 'Sửa ngân sách quà' }),
+      an.page.getByRole('button', { name: 'Hủy buổi hẹn' }),
+    ],
+    links: [an.page.getByRole('link', { name: 'Về danh sách buổi hẹn' })],
+  });
 
   const binhAnswers = recordApi(binh.page);
   expect((await openPlan(binh.page, planId)).my_gift_budget_vnd).toBeNull();
