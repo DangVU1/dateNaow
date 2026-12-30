@@ -1060,3 +1060,86 @@ async fn a_plan_and_the_holiday_on_its_day_are_one_occasion_for_history(pool: Pg
     set_budget(&app, &an, TODAY, 500_000).await;
     assert_eq!(gift_name(&suggestion(&app, &an, TODAY, true).await), "Son");
 }
+
+/// Two tabs ask for one more gift at the same moment, after nine were shown,
+/// and the ranking changed in between: the other tab's gift is the tenth, so
+/// this request finds the round full once it holds the row. It answers like
+/// any finished round, never with an error.
+#[sqlx::test]
+async fn a_round_filled_by_another_tab_ends_instead_of_failing(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let an = register(&app, "an@example.com").await;
+    for n in 0..10 {
+        idea(
+            &pool,
+            &format!("Món {n}"),
+            None,
+            (100_000, 200_000),
+            &[],
+            &[],
+        )
+        .await;
+    }
+    set_budget(&app, &an, TODAY, 500_000).await;
+    for n in 0..9 {
+        let shown = suggestion(&app, &an, TODAY, n == 0).await;
+        assert!(shown.is_object(), "gift {n}: {shown}");
+    }
+
+    let mut other_tab = pool.begin().await.expect("begin");
+    sqlx::query("SELECT 1 FROM gift_occasions WHERE user_id = $1 FOR UPDATE")
+        .bind(an.id)
+        .execute(&mut *other_tab)
+        .await
+        .expect("lock the occasion");
+    let (res, ()) = tokio::join!(suggest(&app, &an, TODAY, false), async {
+        wait_for_lock_waiter(&pool).await;
+        sqlx::query(
+            r#"UPDATE gift_occasions
+               SET shown_keys = array_append(shown_keys, 'type:Nến thơm'),
+                   current_key = 'type:Nến thơm'
+               WHERE user_id = $1"#,
+        )
+        .bind(an.id)
+        .execute(&mut *other_tab)
+        .await
+        .expect("show the tenth gift");
+        other_tab.commit().await.expect("commit");
+    });
+    assert_eq!(res.status, StatusCode::OK, "{}", res.text);
+    assert_eq!(res.body["suggestion"], Value::Null, "{}", res.text);
+
+    // The gift the other tab shows stays the current one.
+    let (shown, current): (Vec<String>, Option<String>) =
+        sqlx::query_as("SELECT shown_keys, current_key FROM gift_occasions WHERE user_id = $1")
+            .bind(an.id)
+            .fetch_one(&pool)
+            .await
+            .expect("read the occasion");
+    assert_eq!(shown.len(), 10, "{shown:?}");
+    assert_eq!(current.as_deref(), Some("type:Nến thơm"));
+}
+
+/// Waits until another backend of this test database waits on a lock.
+async fn wait_for_lock_waiter(pool: &PgPool) {
+    let deadline = tokio::time::Instant::now() + StdDuration::from_secs(10);
+    loop {
+        let waiting = sqlx::query_scalar::<_, i64>(
+            r#"SELECT count(*) FROM pg_stat_activity
+               WHERE datname = current_database()
+                 AND pid <> pg_backend_pid()
+                 AND wait_event_type = 'Lock'"#,
+        )
+        .fetch_one(pool)
+        .await
+        .expect("read pg_stat_activity");
+        if waiting >= 1 {
+            return;
+        }
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "no backend waits on a lock"
+        );
+        tokio::time::sleep(StdDuration::from_millis(10)).await;
+    }
+}

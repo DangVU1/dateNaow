@@ -167,7 +167,7 @@ where
             }
             return Ok(None);
         };
-        occasions
+        let is_shown = occasions
             .show(
                 giver_id,
                 context.couple_id,
@@ -176,6 +176,10 @@ where
                 restart,
             )
             .await?;
+        if !is_shown {
+            // Another tab showed the last gift of this round meanwhile.
+            return Ok(None);
+        }
         Ok(Some(GiftSuggestion {
             gift_name: gift.gift_name.clone(),
             price_min_vnd: gift.price_min_vnd,

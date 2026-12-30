@@ -119,7 +119,8 @@ pub trait GiftOccasionRepository: Send + Sync + 'static {
     /// keys unless already there (compared as [`GiftKey`], so case does not
     /// matter). `restart` empties the shown keys first. At most
     /// [`MAX_SHOWN`](crate::modules::gifts::domain::MAX_SHOWN) keys are kept:
-    /// one more is a storage error (`selection::next` stops there).
+    /// one more changes nothing and answers `false`. `selection::next` stops
+    /// there too, but another tab may have filled the round since it read.
     fn show(
         &self,
         user_id: Uuid,
@@ -127,7 +128,7 @@ pub trait GiftOccasionRepository: Send + Sync + 'static {
         key: &OccasionKey,
         gift_key: &GiftKey,
         restart: bool,
-    ) -> impl Future<Output = Result<(), GiftOccasionRepoError>> + Send;
+    ) -> impl Future<Output = Result<bool, GiftOccasionRepoError>> + Send;
 
     /// Ends the round of suggestions: no gift is being shown and none
     /// counts as shown. For a new round ("Gợi ý quà") in which nothing fits,

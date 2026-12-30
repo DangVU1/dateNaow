@@ -882,15 +882,16 @@ async fn show_keeps_at_most_ten_gift_keys(pool: PgPool) {
         .expect("show");
     }
     // Showing a shown gift again is fine; an eleventh gift is refused.
-    repo.show(an.id, None, &key, &GiftKey::of_type("món 3"), false)
-        .await
-        .expect("show again");
-    let eleventh = repo
-        .show(an.id, None, &key, &GiftKey::of_type("Món 10"), false)
-        .await;
     assert!(
-        matches!(eleventh, Err(GiftOccasionRepoError::Database(_))),
-        "{eleventh:?}"
+        repo.show(an.id, None, &key, &GiftKey::of_type("món 3"), false)
+            .await
+            .expect("show again")
+    );
+    assert!(
+        !repo
+            .show(an.id, None, &key, &GiftKey::of_type("Món 10"), false)
+            .await
+            .expect("show an eleventh")
     );
     let state = repo.state(an.id, &[key]).await.expect("state");
     assert_eq!(state[0].shown_keys.len(), 10);

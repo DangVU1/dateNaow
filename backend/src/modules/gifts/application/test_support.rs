@@ -10,8 +10,8 @@ use uuid::Uuid;
 
 use crate::modules::gifts::domain::{
     GiftAnswer, GiftIdea, GiftIdeaFields, GiftIdeaRepoError, GiftIdeaRepository, GiftKey,
-    GiftOccasionRepoError, GiftOccasionRepository, OccasionKey, OccasionKind, OccasionState,
-    ReminderStage,
+    GiftOccasionRepoError, GiftOccasionRepository, MAX_SHOWN, OccasionKey, OccasionKind,
+    OccasionState, ReminderStage,
 };
 use crate::shared::pagination::Page;
 
@@ -301,18 +301,23 @@ impl GiftOccasionRepository for Arc<FakeGiftOccasions> {
         key: &OccasionKey,
         gift_key: &GiftKey,
         restart: bool,
-    ) -> Result<(), GiftOccasionRepoError> {
+    ) -> Result<bool, GiftOccasionRepoError> {
         self.write("show", user_id, couple_id, key)?;
+        let mut is_shown = true;
         self.update(user_id, key, |state| {
             if restart {
                 state.shown_keys.clear();
             }
             if !state.shown_keys.contains(gift_key) {
+                if state.shown_keys.len() >= MAX_SHOWN {
+                    is_shown = false;
+                    return;
+                }
                 state.shown_keys.push(gift_key.clone());
             }
             state.current_key = Some(gift_key.clone());
         });
-        Ok(())
+        Ok(is_shown)
     }
 
     async fn clear_round(

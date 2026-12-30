@@ -360,7 +360,7 @@ impl GiftOccasionRepository for PgGiftOccasionRepository {
         key: &OccasionKey,
         gift_key: &GiftKey,
         restart: bool,
-    ) -> Result<(), GiftOccasionRepoError> {
+    ) -> Result<bool, GiftOccasionRepoError> {
         let mut tx = self.pool.begin().await.map_err(database)?;
         let locked = insert_and_lock(&mut tx, user_id, couple_id, key).await?;
         // A stored string that cannot be read is dropped, as `state()`
@@ -381,8 +381,9 @@ impl GiftOccasionRepository for PgGiftOccasionRepository {
             .any(|stored| GiftKey::from_stored(stored).as_ref() == Some(gift_key));
         if !already_shown {
             if shown.len() >= MAX_SHOWN {
-                // `selection::next` stops at `MAX_SHOWN`: a caller bug.
-                return Err(storage_msg("more gifts shown than an occasion keeps"));
+                // Another tab filled the round after the caller read it.
+                // Dropping `tx` rolls back.
+                return Ok(false);
             }
             shown.push(gift_key.as_stored());
         }
@@ -397,7 +398,8 @@ impl GiftOccasionRepository for PgGiftOccasionRepository {
         .execute(&mut *tx)
         .await
         .map_err(database)?;
-        tx.commit().await.map_err(database)
+        tx.commit().await.map_err(database)?;
+        Ok(true)
     }
 
     async fn clear_round(
