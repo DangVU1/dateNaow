@@ -12,6 +12,9 @@ import type {
 
 export const notePromptsQueryKey = ['note-prompts'] as const;
 
+/** Mutation key of an answer being sent, so the page can tell. */
+export const NOTE_ANSWER_KEY = ['note-prompt-answer'] as const;
+
 /** `GET /note-prompts`: the signed-in user's pending questions. */
 export function getNotePrompts(): Promise<NotePromptsDto> {
   return apiFetch<NotePromptsDto>('/note-prompts');

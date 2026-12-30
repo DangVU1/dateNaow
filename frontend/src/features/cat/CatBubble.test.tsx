@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode } from 'react';
+import { StrictMode, useRef, useState } from 'react';
 import { CatBubble, type CatBubbleProps } from './CatBubble';
 import styles from './CatBubble.module.css';
 import { applyStyles, keyframes, removeStyles } from '../../test/moduleStyles';
@@ -236,4 +236,110 @@ test('reduced motion turns off the growing bubble', async () => {
   await applyStyles(FILE, styles, { reducedMotion: true });
   render(bubble());
   expect(getComputedStyle(dialog()).animationName).toBe('none');
+});
+
+/** A caller that opens and closes the bubble itself. */
+function Controlled({ onOpen }: { onOpen?: () => void }) {
+  const [open, setOpen] = useState(false);
+  const focusRequest = useRef(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          focusRequest.current = true;
+          setOpen(true);
+        }}
+      >
+        Hỏi mèo
+      </button>
+      <button
+        type="button"
+        onClick={() => {
+          setOpen(true);
+        }}
+      >
+        Mèo tự đến
+      </button>
+      <CatBubble
+        open={open}
+        openLabel="Nhờ mèo"
+        focusRequestRef={focusRequest}
+        onOpen={() => {
+          onOpen?.();
+          setOpen(true);
+        }}
+        onCollapse={() => {
+          setOpen(false);
+        }}
+        actions={
+          <button
+            type="button"
+            onClick={() => {
+              focusRequest.current = true;
+              setOpen(false);
+            }}
+          >
+            Xong
+          </button>
+        }
+      >
+        <p>{TEXT}</p>
+      </CatBubble>
+    </>
+  );
+}
+
+test('a caller opens and closes the bubble, and asks for focus', async () => {
+  const user = userEvent.setup();
+  render(<Controlled />);
+  const cat = screen.getByRole('button', { name: 'Nhờ mèo' });
+  expect(document.body).toHaveFocus();
+
+  await user.click(screen.getByRole('button', { name: 'Hỏi mèo' }));
+  expect(cat).not.toBeInTheDocument();
+  expect(screen.getByText(TEXT).parentElement).toHaveFocus();
+
+  await user.click(screen.getByRole('button', { name: 'Xong' }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Nhờ mèo' })).toHaveFocus();
+});
+
+test('a bubble opened by its caller alone leaves focus where it is', async () => {
+  const user = userEvent.setup();
+  render(<Controlled />);
+  const other = screen.getByRole('button', { name: 'Mèo tự đến' });
+  await user.click(other);
+  expect(dialog()).toBeVisible();
+  expect(other).toHaveFocus();
+});
+
+test('a controlled bubble still opens on a tap and collapses on Escape', async () => {
+  const onOpen = vi.fn();
+  const user = userEvent.setup();
+  render(<Controlled onOpen={onOpen} />);
+  await user.click(screen.getByRole('button', { name: 'Nhờ mèo' }));
+  expect(onOpen).toHaveBeenCalledTimes(1);
+  expect(dialog()).toContainElement(document.activeElement as HTMLElement);
+  await user.keyboard('{Escape}');
+  expect(screen.getByRole('button', { name: 'Nhờ mèo' })).toHaveFocus();
+});
+
+test('a bubble that first shows on request takes focus, once', () => {
+  const focusRequest = { current: true };
+  const { rerender } = render(
+    <StrictMode>
+      {bubble({ open: true, focusRequestRef: focusRequest })}
+    </StrictMode>,
+  );
+  expect(screen.getByText(TEXT).parentElement).toHaveFocus();
+  expect(focusRequest.current).toBe(false);
+
+  screen.getByRole('button', { name: 'Có' }).focus();
+  rerender(
+    <StrictMode>
+      {bubble({ open: true, focusRequestRef: focusRequest })}
+    </StrictMode>,
+  );
+  expect(screen.getByRole('button', { name: 'Có' })).toHaveFocus();
 });

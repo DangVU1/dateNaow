@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { refreshAccessToken } from '../../shared/api/client';
 import { setAccessToken } from '../../shared/api/tokenStore';
 import { authResponse } from '../../test/fixtures';
@@ -80,4 +81,15 @@ test('home links to date plans', async () => {
     'href',
     '/date-plans',
   );
+});
+
+test('home has a gift button that asks the cat', async () => {
+  vi.mocked(refreshAccessToken).mockResolvedValue(
+    authResponse('an@example.com', 'tok-1', { role: 'user' }),
+  );
+  const user = userEvent.setup();
+  renderApp('/');
+
+  await user.click(await screen.findByRole('button', { name: 'Gợi ý quà' }));
+  expect(await screen.findByRole('dialog', { name: 'Mèo hỏi' })).toBeVisible();
 });

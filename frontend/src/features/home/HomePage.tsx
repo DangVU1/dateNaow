@@ -3,7 +3,7 @@ import { Link } from 'react-router';
 import { SIGN_OUT_NOT_REACHED_MESSAGE } from '../auth/messages';
 import { useAuth } from '../auth/useAuth';
 import { Button } from '../../shared/ui/Button';
-import { NotePromptCat } from '../cat/NotePromptCat';
+import { CatHost, type CatHandle } from '../cat/CatHost';
 import { FormMessage } from '../../shared/ui/FormMessage';
 import styles from './HomePage.module.css';
 
@@ -13,6 +13,7 @@ export function HomePage() {
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const catRef = useRef<CatHandle>(null);
   const focusHeading = useCallback(() => {
     headingRef.current?.focus();
   }, []);
@@ -48,6 +49,14 @@ export function HomePage() {
         <Link to="/date-plans" className={styles.link}>
           Buổi hẹn
         </Link>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            catRef.current?.ask();
+          }}
+        >
+          Gợi ý quà
+        </Button>
         <Link to="/settings" className={styles.link}>
           Cài đặt
         </Link>
@@ -69,7 +78,7 @@ export function HomePage() {
         <FormMessage message={error} />
       </nav>
       {/* Only here: the cat asks about notes from the home page (P26). */}
-      <NotePromptCat onGone={focusHeading} />
+      <CatHost context="home" onNotesGone={focusHeading} ref={catRef} />
     </section>
   );
 }

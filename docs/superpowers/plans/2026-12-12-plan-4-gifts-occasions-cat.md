@@ -738,7 +738,7 @@ test('bubble can start collapsed with initiallyOpen false')
 - `GiftCat`: bong bóng của `CatBubble`; nút theo P50/P53; "Tạo buổi hẹn" → `navigate('/date-plans/new', { state: { date } })`; "Gợi ý quà" từ lời nhắc → luồng gợi ý của dịp đó; ô ngân sách nhập "500k", "1tr", "1,5tr" hoặc số (`parseShortVnd` của `shared/money.ts`, viết ở Task 9), `readOnly` khi đang gửi, dòng "Chỉ mình bạn thấy"; vùng `aria-live="polite"` đọc câu thoại mới. Thao tác thành công không động tới query của buổi hẹn (trừ khi đặt ngân sách buổi hẹn: làm mới `['date-plan', id]` để ô "Ngân sách quà của bạn" cập nhật).
 - Lỗi: `budget_required` → chuyển sang hỏi ngân sách; `no_suggestion` → tải lại gợi ý; `plan_closed`/404 → "Buổi hẹn này đã qua hoặc đã hủy." rồi đóng; 429 → "Mèo hơi mệt, bạn thử lại sau ít phút nhé."
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:** (Xong: 66 trên 71 test mới đỏ khi code còn là khung rỗng; 5 test còn lại giữ hành vi đã có. Thêm test cho focus, câu trả lời đến muộn, tab ẩn, từng loại lỗi, bấm đúp, mã dịp không vào URL hay console.)
 
 ```tsx
 test('note prompts win over gift bubbles on the home page')
@@ -758,8 +758,8 @@ test('new plan page prefills the date from router state and never puts it in the
 test('reducer: every transition of the gift flow')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck, build.
-- [ ] **Step 3: Commit:** `feat(frontend): let the cat remind occasions and suggest gifts`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck, build. (Xong. Lựa chọn có chủ ý: `CatBubble.tsx` thêm `open`, `onOpen`, `openLabel`, `focusRequestRef` để bên gọi mở/đóng mà không mất focus; các nút nằm trong `GiftActions.tsx`; `done` của luồng là quay về `idle`, thu gọn; thêm trạng thái `thinking` và `notice`. Chọn dịp xong luôn hỏi server, `budget_required` thì mới hỏi ngân sách. `/cat/next` gọi bằng promise thường, không `useMutation` (P65), vì phải bỏ câu trả lời đến muộn. Lượt nào đã có câu hỏi ghi chú thì không gọi `/cat/next` nữa. Buổi hẹn đã qua hoặc đã hủy: mèo vẫn hiện, nút "Gợi ý quà" thì không. Trang chủ lùi các liên kết sang phải 76 px ở màn hình dưới 640 px để mèo không che. Danh sách dịp cuộn trong bong bóng (tối đa 40vh). Giới hạn đã biết: câu trả lời của `/cat/next` đến sau khi người dùng đã tự hỏi thì bị bỏ, dù server đã tính là đã hiện; không biết số ngân sách thì mèo nói "vừa ngân sách của bạn"; "Date thường" chỉ liệt kê 20 buổi hẹn đầu.)
+- [x] **Step 3: Commit:** `feat(frontend): let the cat remind occasions and suggest gifts`
 
 ---
 

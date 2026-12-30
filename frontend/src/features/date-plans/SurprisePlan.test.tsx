@@ -9,6 +9,7 @@ import type {
   DatePlanDto,
   UpdateDatePlanInput,
 } from '../../shared/api/types';
+import { expectOnlyTheCatButton } from '../../test/cat';
 import {
   callsTo,
   chatItem,
@@ -524,7 +525,7 @@ test('cancelling a surprise plan does not mention the partner', async () => {
   );
   expect(await screen.findByText('Đã hủy')).toHaveFocus();
   expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
-  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  expectOnlyTheCatButton();
 });
 
 test('a past surprise plan shows the chosen place and no action', async () => {
@@ -542,7 +543,7 @@ test('a past surprise plan shows the chosen place and no action', async () => {
   expect(await screen.findByText('Buổi hẹn này đã qua.')).toBeInTheDocument();
   const card = screen.getByRole('article', { name: 'Bún chả Hà Nội' });
   expect(within(card).getByText('Đã chốt')).toBeInTheDocument();
-  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  expectOnlyTheCatButton();
   expect(screen.queryByRole('tablist')).not.toBeInTheDocument();
   expect(screen.queryByLabelText(AREA_LABEL)).not.toBeInTheDocument();
   expect(
@@ -557,7 +558,7 @@ test('a cancelled surprise plan without a place has no action', async () => {
 
   expect(await screen.findByText('Đã hủy')).toBeInTheDocument();
   expect(screen.getByText(PRIVATE_LINE)).toBeInTheDocument();
-  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  expectOnlyTheCatButton();
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
 });
 

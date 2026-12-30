@@ -2,6 +2,7 @@ import { act, screen, within } from '@testing-library/react';
 import { refreshAccessToken } from '../../shared/api/client';
 import { ApiError } from '../../shared/api/errors';
 import { setAccessToken } from '../../shared/api/tokenStore';
+import { expectOnlyTheCatButton } from '../../test/cat';
 import {
   callsTo,
   datePlan,
@@ -98,8 +99,8 @@ test('past plan is read-only', async () => {
     ),
   ).toBeInTheDocument();
   // No edit, gift budget, cancel, pick, quick reply, add place or
-  // location button: nothing on the page can be pressed.
-  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  // location button: nothing but the cat can be pressed (P52).
+  expectOnlyTheCatButton();
   expect(
     screen.queryByText(/Cho mèo biết bạn đang ở đâu/),
   ).not.toBeInTheDocument();
@@ -116,7 +117,7 @@ test('cancelled plan says so and is read-only', async () => {
   });
   renderApp(PLAN_PATH);
   expect(await screen.findByText('Đã hủy')).toBeInTheDocument();
-  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  expectOnlyTheCatButton();
 });
 
 test('cancelled by unlinking says so', async () => {
@@ -186,5 +187,5 @@ test('an open plan turns read-only at its start time', async () => {
     vi.advanceTimersByTime(61_000);
   });
   expect(screen.getByText('Buổi hẹn này đã qua.')).toBeInTheDocument();
-  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  expectOnlyTheCatButton();
 });

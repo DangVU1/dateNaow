@@ -11,7 +11,12 @@ import type { NotePromptKind, NotePromptsDto } from '../../shared/api/types';
 import { Button } from '../../shared/ui/Button';
 import { partnerNotesQueryKey } from '../partner-notes/api';
 import { wishesQueryKey } from '../wishes/api';
-import { answerNotePrompt, getNotePrompts, notePromptsQueryKey } from './api';
+import {
+  answerNotePrompt,
+  getNotePrompts,
+  NOTE_ANSWER_KEY,
+  notePromptsQueryKey,
+} from './api';
 import { CatBubble } from './CatBubble';
 import styles from './CatBubble.module.css';
 
@@ -64,24 +69,30 @@ async function removeCachedPrompt(
  */
 export function NotePromptCat({
   onGone,
+  onHidden,
 }: {
   /**
    * Called when the cat disappears while focus was inside it, so the page
    * can take focus instead of leaving it on `body`.
    */
   onGone?: () => void;
+  /** Called every time the cat has nothing left to ask, wherever focus is. */
+  onHidden?: () => void;
 }) {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const query = useQuery({
     queryKey: notePromptsQueryKey,
     queryFn: getNotePrompts,
+    // `CatHost` has just asked for them.
+    refetchOnMount: false,
   });
   const [confirming, setConfirming] = useState(false);
   // Kept after the prompts refetch to empty, until the user dismisses it.
   const [done, setDone] = useState(false);
 
   const answer = useMutation({
+    mutationKey: NOTE_ANSWER_KEY,
     mutationFn: async ({ kind, accept }: Answer): Promise<Outcome> => {
       try {
         await answerNotePrompt(kind, accept);
@@ -125,15 +136,12 @@ export function NotePromptCat({
   // refetch never steals focus from elsewhere, as focus is not on `body`.
   const wasVisible = useRef(visible);
   useEffect(() => {
-    if (
-      wasVisible.current &&
-      !visible &&
-      document.activeElement === document.body
-    ) {
-      onGone?.();
+    if (wasVisible.current && !visible) {
+      if (document.activeElement === document.body) onGone?.();
+      onHidden?.();
     }
     wasVisible.current = visible;
-  }, [visible, onGone]);
+  }, [visible, onGone, onHidden]);
 
   if (!visible) return null;
 

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 import styles from './CatBubble.module.css';
 import { CatSprite, type CatPose } from './CatSprite';
 
@@ -25,6 +31,22 @@ export interface CatBubbleProps {
    */
   initiallyOpen?: boolean;
   /**
+   * When given, the caller decides whether the bubble shows: it changes this
+   * in `onOpen` and `onCollapse`.
+   */
+  open?: boolean;
+  /** Called when the user taps the cat. */
+  onOpen?: () => void;
+  /** Name of the collapsed cat's button. */
+  openLabel?: string;
+  /**
+   * Set to `true` by the caller together with a change the user asked for:
+   * once that change shows, focus moves to the text, or to the cat when the
+   * bubble closed. Without it a bubble that arrives by itself never takes
+   * focus.
+   */
+  focusRequestRef?: RefObject<boolean>;
+  /**
    * Changes when the bubble moves to a new step; focus then moves to the
    * new text so it is read out and keyboard focus is not lost.
    */
@@ -47,13 +69,16 @@ export function CatBubble({
   children,
   actions,
   initiallyOpen = true,
+  open: controlledOpen,
+  onOpen,
+  openLabel = OPEN_LABEL,
+  focusRequestRef,
   focusKey,
   onCollapse,
 }: CatBubbleProps) {
-  const [open, setOpen] = useState(initiallyOpen);
-  const [peeking, setPeeking] = useState(
-    () => initiallyOpen && !prefersReducedMotion(),
-  );
+  const [ownOpen, setOwnOpen] = useState(initiallyOpen);
+  const open = controlledOpen ?? ownOpen;
+  const [peeking, setPeeking] = useState(() => open && !prefersReducedMotion());
   const textRef = useRef<HTMLDivElement>(null);
   const catButtonRef = useRef<HTMLButtonElement>(null);
   // Where focus goes after the next render, set by the user's own actions so
@@ -66,11 +91,16 @@ export function CatBubble({
       lastFocusKey.current = focusKey;
       if (open) pendingFocus.current = 'text';
     }
+    if (focusRequestRef?.current === true) {
+      focusRequestRef.current = false;
+      pendingFocus.current = open ? 'text' : 'cat';
+    }
     const target = pendingFocus.current;
     pendingFocus.current = null;
     if (target === 'text') textRef.current?.focus();
     else if (target === 'cat') catButtonRef.current?.focus();
-  }, [open, focusKey]);
+    // After every render: a focus request is a ref, which no dependency sees.
+  });
 
   // A timer, not `animationend`: that never fires when the stylesheet turns
   // the slide off.
@@ -88,7 +118,7 @@ export function CatBubble({
 
   const collapse = () => {
     pendingFocus.current = 'cat';
-    setOpen(false);
+    setOwnOpen(false);
     setPeeking(false);
     onCollapse?.();
   };
@@ -98,11 +128,12 @@ export function CatBubble({
       <button
         ref={catButtonRef}
         type="button"
-        aria-label={OPEN_LABEL}
+        aria-label={openLabel}
         className={`${styles.peek} ${styles.catButton}`}
         onClick={() => {
           pendingFocus.current = 'text';
-          setOpen(true);
+          setOwnOpen(true);
+          onOpen?.();
         }}
       >
         <CatSprite pose={pose} animate />

@@ -4,6 +4,7 @@ import { refreshAccessToken } from '../../shared/api/client';
 import { ApiError } from '../../shared/api/errors';
 import { setAccessToken } from '../../shared/api/tokenStore';
 import type { DatePlanDto } from '../../shared/api/types';
+import { expectOnlyTheCatButton } from '../../test/cat';
 import {
   callsTo,
   datePlan,
@@ -282,7 +283,7 @@ test('cancelling makes the plan read-only', async () => {
   );
   const status = await screen.findByText('Đã hủy');
   expect(status).toHaveFocus();
-  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  expectOnlyTheCatButton();
 });
 
 test('a 404 on cancel counts as cancelled', async () => {
@@ -351,7 +352,7 @@ test('an open gift budget form closes when the plan turns read-only', async () =
   await user.click(screen.getByRole('button', { name: 'Lưu' }));
   expect(await screen.findByText('Đã hủy')).toBeInTheDocument();
   expect(screen.queryByLabelText(GIFT_LABEL)).not.toBeInTheDocument();
-  expect(screen.queryAllByRole('button')).toHaveLength(0);
+  expectOnlyTheCatButton();
   expect(
     screen.getByText('Ngân sách quà của bạn: chưa đặt (chỉ mình bạn thấy)'),
   ).toBeInTheDocument();

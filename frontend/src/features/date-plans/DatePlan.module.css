@@ -123,6 +123,11 @@
   background: var(--color-danger-bg);
 }
 
+/* "Gợi ý quà": on the right, clear of the cat. */
+.giftAsk {
+  align-self: flex-end;
+}
+
 /* Surprise plan: the partner's area, the location and the three ways to
    choose a place. */
 .chooser {
