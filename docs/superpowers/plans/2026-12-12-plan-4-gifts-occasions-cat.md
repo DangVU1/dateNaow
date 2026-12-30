@@ -773,9 +773,10 @@ test('reducer: every transition of the gift flow')
 - Kịch bản (P66): An và Bình liên kết; Bình ghi mong muốn "rất muốn nến thơm tầm 300k"; An mở trang chủ → "Gợi ý quà" → "Date thường" → "Không gắn với buổi hẹn nào" → 500k → bong bóng có "Nến thơm" và "tầm 300k", không có "rất muốn nến thơm tầm 300k" nguyên văn → "Chốt món này" → bong bóng đóng. Bình tải lại `/wishes`, `/`, `/date-plans`: trang không chứa "Nến thơm" ngoài chính dòng mong muốn của Bình, danh sách mong muốn giữ nguyên số dòng. Thêm: An tạo buổi hẹn cùng chọn, mở trang buổi hẹn, "Gợi ý quà" → hỏi ngân sách (vì chưa có) → nhập 400k → gợi ý; Bình mở cùng buổi hẹn: ô ngân sách quà của Bình vẫn trống.
 - Lời nhắc (chạy được với đồng hồ thật): An ghi ngày sinh Bình là hôm nay + 5 ngày (giờ VN) → trang chủ hiện "Còn 5 ngày nữa là sinh nhật người ấy…" → "Không" → tải lại, không nhắc nữa. Lần chạy sau vẫn chạy được vì bước chuẩn bị hủy liên kết, mà hủy liên kết xóa trạng thái dịp của cả hai (P62). Gợi ý ngẫu nhiên và các mốc ngày khác cần đồng hồ giả: đã có ở Task 7.
 
-- [ ] **Step 1:** Viết kịch bản. Chạy `npm run e2e` với backend đang chạy. Kết quả mong đợi: 4 file PASS (3 cũ + `gifts.spec.ts`). Không thêm `waitForTimeout` cố định.
-- [ ] **Step 2:** Lint, format:check, typecheck, `npm test`.
-- [ ] **Step 3: Commit:** `test(e2e): add gift suggestion privacy scenario`
+- [x] **Step 1:** Viết kịch bản. Chạy `npm run e2e` với backend đang chạy. Kết quả mong đợi: 4 file PASS (3 cũ + `gifts.spec.ts`). Không thêm `waitForTimeout` cố định.
+  - Ghi chú khi làm: mèo chỉ hỏi "Quà cho buổi hẹn nào?" khi có buổi hẹn sắp tới (P52), nên kịch bản đầu tạo một buổi hẹn trước (Bình tạo). Bước chuẩn bị xóa mong muốn và ngày sinh người ấy của cả An, Bình, Chi, trả lời các câu hỏi ghi chú đang chờ. WebSocket không phát `changed` khi thao tác quà: giữ ở test backend (Task 6), không lặp lại ở e2e. Chạy cả bộ quá khoảng 4 lần trong 10 phút sẽ chạm giới hạn `cat_next` (429).
+- [x] **Step 2:** Lint, format:check, typecheck, `npm test`.
+- [x] **Step 3: Commit:** `test(e2e): add gift suggestion privacy scenario`
 
 ---
 

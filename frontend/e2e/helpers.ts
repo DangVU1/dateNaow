@@ -6,6 +6,7 @@ import {
   type Browser,
   type BrowserContext,
   type Page,
+  type Request,
   type Response,
 } from '@playwright/test';
 import type { Account } from './accounts';
@@ -122,15 +123,19 @@ export async function ensureLinked(
   await linkCouple(pageA, accountA, pageB, accountB);
 }
 
+/** The day `daysAhead` from today in Vietnam time (UTC+7, no DST). */
+export function vnDay(daysAhead: number): string {
+  const vn = new Date(Date.now() + 7 * 3_600_000 + daysAhead * 86_400_000);
+  return vn.toISOString().slice(0, 'YYYY-MM-DD'.length);
+}
+
 /**
- * `YYYY-MM-DDT19:00` two days from now in Vietnam time (UTC+7, no DST),
- * the value format of the plan form's `datetime-local` box: in the future
- * and well within the 12 months allowed (P31).
+ * `YYYY-MM-DDT19:00` two days from now in Vietnam time, the value format of
+ * the plan form's `datetime-local` box: in the future and well within the
+ * 12 months allowed (P31).
  */
 export function planStartLocal(daysAhead = 2): string {
-  const vn = new Date(Date.now() + 7 * 3_600_000 + daysAhead * 86_400_000);
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return `${String(vn.getUTCFullYear())}-${pad(vn.getUTCMonth() + 1)}-${pad(vn.getUTCDate())}T19:00`;
+  return `${vnDay(daysAhead)}T19:00`;
 }
 
 /**
@@ -197,4 +202,102 @@ export async function apiAs(account: Account): Promise<APIRequestContext> {
   } finally {
     await anonymous.dispose();
   }
+}
+
+/** For calls made to prepare a test: an error names the step that failed. */
+export function expectOk(
+  what: string,
+  response: { ok(): boolean; status(): number },
+): void {
+  if (!response.ok()) {
+    throw new Error(`${what}: HTTP ${String(response.status())}`);
+  }
+}
+
+/**
+ * Answers "Không" to the note questions waiting for the signed-in user.
+ * Linking and unlinking ask new ones, and while one waits the cat of the
+ * home page says nothing about gifts.
+ */
+export async function settleNotePrompts(api: APIRequestContext): Promise<void> {
+  const waiting = await api.get('note-prompts');
+  expectOk('GET /note-prompts', waiting);
+  const { prompts } = (await waiting.json()) as { prompts: string[] };
+  for (const kind of prompts) {
+    expectOk(
+      `answer the note question "${kind}"`,
+      await api.post(`note-prompts/${kind}/answer`, {
+        data: { accept: false },
+      }),
+    );
+  }
+}
+
+/** One answer of the API, as the browser received it. */
+export interface ApiAnswer {
+  method: string;
+  /** Without `/api/v1` and the query. */
+  path: string;
+  body: string;
+}
+
+/**
+ * Records the answer to every API request `page` makes from now on. The
+ * returned function waits until none is on its way and gives them all. Call it
+ * before leaving a page: the browser drops the body of an answer cut off by a
+ * navigation, and a body that could not be read fails the test instead of
+ * going unchecked.
+ */
+export function recordApi(page: Page): () => Promise<ApiAnswer[]> {
+  const answers: ApiAnswer[] = [];
+  const unread: string[] = [];
+  const running = new Set<Request>();
+
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname.startsWith('/api/')) {
+      running.add(request);
+    }
+  });
+  page.on('response', (response) => {
+    const request = response.request();
+    if (!running.has(request)) return;
+    const method = request.method();
+    const path = new URL(response.url()).pathname.replace(/^\/api\/v1/, '');
+    void response
+      .text()
+      .then(
+        (body) => {
+          // Chromium may give a dropped body as an empty one. Only a 204 has
+          // none, and an empty text would pass every "does not contain".
+          if (body === '' && response.status() !== 204) {
+            unread.push(`${method} ${path}`);
+          } else {
+            answers.push({ method, path, body });
+          }
+        },
+        () => unread.push(`${method} ${path}`),
+      )
+      .finally(() => running.delete(request));
+  });
+  page.on('requestfailed', (request) => {
+    if (!running.has(request)) return;
+    const path = new URL(request.url()).pathname.replace(/^\/api\/v1/, '');
+    void request.response().then(
+      (response) => {
+        // Cut off after it started: what was read of it may be a part only.
+        if (response !== null) unread.push(`${request.method()} ${path}`);
+        running.delete(request);
+      },
+      // The page is gone, so nobody asks for the answers any more.
+      () => running.delete(request),
+    );
+  });
+
+  return async () => {
+    await expect
+      .poll(() => running.size, { message: 'API requests still running' })
+      .toBe(0);
+    expect(unread, 'API answers that could not be read').toEqual([]);
+    return [...answers];
+  };
 }
