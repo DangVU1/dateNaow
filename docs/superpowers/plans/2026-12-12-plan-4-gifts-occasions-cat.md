@@ -785,17 +785,21 @@ test('reducer: every transition of the gift flow')
 **Files:**
 - Modify: `README.md` (nạp `dev_gift_ideas.sql`, cách thay sprite mèo, mèo chỉ hiện khi có dịp: cách thử bằng tay — tạo ghi chú sinh nhật 5 ngày tới, hoặc tạo buổi hẹn rồi chờ đoạn đầu), `.claude/CLAUDE.md` (§0.2 trạng thái), `docs/DECISIONS.md` (quyết định phát sinh), lộ trình (kế hoạch 4 đã viết chi tiết và đã làm)
 
-- [ ] **Step 1:** Chạy đủ kiểm tra backend (`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo check`, `cargo test`, `cargo build`, `cargo sqlx prepare --check -- --all-targets`) và frontend (`npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`, `npm run e2e`). `cargo tree -d` và `npm ls`: không có gì mới so với `main`. Ghi output; lệnh nào lỗi thì báo nguyên văn.
-- [ ] **Step 2: Kiểm tra tay** ở khung 375×812 với hai trình duyệt (An và Bình), sau khi nạp `dev_gift_ideas.sql`:
+- [x] **Step 1:** Chạy đủ kiểm tra backend (`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo check`, `cargo test`, `cargo build`, `cargo sqlx prepare --check -- --all-targets`) và frontend (`npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`, `npm run e2e`). `cargo tree -d` và `npm ls`: không có gì mới so với `main`. Ghi output; lệnh nào lỗi thì báo nguyên văn.
+  - Kết quả (2026-12-30, chạy lại sau bản sửa ở Step 3): mọi lệnh backend đạt, 692 test unit và 494 test tích hợp. Frontend: lint, format:check, typecheck, build đạt; 666/666 test, chạy dạng `npm test -- --shard=N/3 --maxWorkers=3` (không chạy `npm test` thường); `npm run e2e` 6/6. `cargo tree -d` giống `main`; `Cargo.lock` và `package-lock.json` không đổi.
+- [x] **Step 2: Kiểm tra tay** ở khung 375×812 với hai trình duyệt (An và Bình), sau khi nạp `dev_gift_ideas.sql`:
   1. Admin thêm một ý tưởng quà, gắn loại "Nến thơm", dịp Valentine; ẩn rồi hiện lại.
   2. An ghi ngày sinh Bình là 5 ngày sau hôm nay → mở trang chủ → mèo ló ra, giơ tay, nhắc "Còn 5 ngày nữa là sinh nhật người ấy…"; tải lại → không nhắc lại.
   3. "Gợi ý quà" → nhập 500k → gợi ý theo mong muốn của Bình; "Gợi ý khác" vài lần tới khi hết; "Chốt món này".
   4. Bình mở mọi trang: không thấy dấu vết; trang buổi hẹn chung không đổi, không tự tải lại.
   5. Thu gọn bong bóng, chạm mèo mở lại; bật "giảm chuyển động": mèo không trượt, không chớp.
   6. Mèo thu gọn chiếm một góc nhỏ ở mép trái; chạm vào thì mở luồng "Gợi ý quà". (Việc làm mới ghi chú xóa lịch sử được chứng minh bằng test tích hợp ở Task 5, không kiểm tra tay được vì sau hủy liên kết −3 vốn đã không áp dụng cho cặp mới.)
-- [ ] **Step 3:** Nhờ subagent `code-reviewer` review toàn bộ nhánh, chú trọng: câu gốc mong muốn không lộ cho người tặng; người nhận không biết gì về gợi ý; ngân sách không lộ; `GetWishesForGiverHandler` và mã dịp `plan-{id}` kiểm tra quyền đúng; thứ tự khóa và transaction của làm mới ghi chú/hủy liên kết; `record_appearance` chịu được hai tab; lịch dịp và Thất tịch đúng; không có sự kiện WebSocket. Sửa lỗi tìm được, kèm test.
-- [ ] **Step 4: Commit** (khi được đồng ý): `docs: record plan 4 state and run instructions`
-- [ ] **Step 5:** Báo cáo chủ dự án theo mẫu global CLAUDE.md §14. Hỏi có push hoặc mở PR không.
+  - Kết quả (2026-12-30): cả 6 điểm đạt, bằng Chromium do kịch bản Playwright điều khiển, hai phiên riêng, xem lại bằng ảnh chụp. Không thử trên điện thoại thật, Safari hay Firefox. Đã xóa dữ liệu thử.
+- [x] **Step 3:** Nhờ subagent `code-reviewer` review toàn bộ nhánh, chú trọng: câu gốc mong muốn không lộ cho người tặng; người nhận không biết gì về gợi ý; ngân sách không lộ; `GetWishesForGiverHandler` và mã dịp `plan-{id}` kiểm tra quyền đúng; thứ tự khóa và transaction của làm mới ghi chú/hủy liên kết; `record_appearance` chịu được hai tab; lịch dịp và Thất tịch đúng; không có sự kiện WebSocket. Sửa lỗi tìm được, kèm test.
+  - Kết quả (2026-12-30): 0 lỗi chặn, 1 quan trọng, 4 nhỏ; không thấy đường lộ câu gốc, ngân sách hay gợi ý. Đã sửa: hai tab cùng hỏi món thứ 10 thì trả 500 (giờ là "hết ý", test đỏ trước). Đã thêm: test so nguyên văn mọi câu trả lời GET của người nhận và admin trước và sau khi "Chốt món này" (điểm M2 của Task 8). Chưa sửa, chờ chủ dự án quyết: mở hai tab thì "Chốt món này" có thể ghi món tab kia đang hiện (hệ quả của P59); mã dịp sinh nhật còn lại sau "Làm mới ghi chú" nếu được tạo giữa lúc hủy liên kết và lúc trả lời (P62).
+  - Thêm theo ý chủ dự án (#62): ở màn hình dưới 640 px, các nút và form của trang buổi hẹn lùi sang phải để mèo không che; `gifts.spec.ts` kiểm tra vị trí và chiều cao nút (đỏ trước khi sửa).
+- [x] **Step 4: Commit** (khi được đồng ý): `docs: record plan 4 state and run instructions`
+- [x] **Step 5:** Báo cáo chủ dự án theo mẫu global CLAUDE.md §14. Hỏi có push hoặc mở PR không.
 
 ---
 

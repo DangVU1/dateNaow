@@ -36,6 +36,12 @@ npm run dev                                 # http://localhost:5173, proxies /ap
 
   In Docker the photos live in the `uploads` volume, so they survive `docker compose down`
   (`docker compose down -v` deletes them together with the database).
+- Plan 4 adds five optional variables, the weights of the gift score, each 0-100:
+  `GIFT_WEIGHT_VERY_WANTED`, `_TAG`, `_OCCASION`, `_PRICE_FIT`, `_REPEAT`
+  (defaults 3, 2, 1, 1, 3; `_REPEAT` is subtracted).
+- Running from a git worktree? Use `docker compose -p datenaow …`. Without `-p`, Compose
+  names the project after the folder and starts a second stack with empty volumes that
+  clashes on the ports.
 - Password-reset emails arrive in Mailpit: http://localhost:8025
 - API description: http://127.0.0.1:8080/api/v1/openapi.json
 - Make a user an admin (PostgreSQL must be up; run from `backend/`):
@@ -56,9 +62,13 @@ Pages (open http://localhost:5173 and sign in):
 | `/admin/unrecognized-keywords` | Admin only: phrases written by at least 3 users that the dictionary does not know |
 | `/admin/places` | Admin only: place catalogue (search, hide, unhide; places are never deleted) |
 | `/admin/places/new`, `/admin/places/:id` | Admin only: add or edit a place, its opening hours and photo |
+| `/admin/gift-ideas` | Admin only: gift idea catalogue (search, hide, unhide; ideas are never deleted) |
+| `/admin/gift-ideas/new`, `/admin/gift-ideas/:id` | Admin only: add or edit a gift idea, its price range, tags and occasions |
 
-The placeholder cat on the home page asks about refreshing or updating notes after an
-unlink or a new link.
+The pixel cat sits collapsed on the left edge of the home page and of every date plan page.
+On the home page it asks about refreshing or updating notes after an unlink or a new link,
+and reminds of occasions; on both it suggests gifts. Tapping it, or "Gợi ý quà", asks for a
+gift at any time before the plan starts.
 
 ### Sample places
 
@@ -80,6 +90,55 @@ docker compose exec -T postgres psql -U datenaow -d datenaow -v ON_ERROR_STOP=1 
 
 Loading it again changes nothing: existing places, and an admin's edits to them, are kept.
 Hide a sample place in `/admin/places` to take it out of suggestions.
+
+### Sample gift ideas
+
+The gift idea catalogue starts empty too. Without ideas the cat can only suggest what the
+linked partner wished for. Load 15 made-up ideas (marked "(mẫu)") the same way, dev databases
+only:
+
+```sh
+# bash, zsh, cmd
+docker compose exec -T postgres psql -U datenaow -d datenaow -v ON_ERROR_STOP=1 < backend/seeds/dev_gift_ideas.sql
+
+# PowerShell or cmd (see the note on Git Bash above)
+docker compose cp backend/seeds/dev_gift_ideas.sql postgres:/tmp/dev_gift_ideas.sql
+docker compose exec -T postgres psql -U datenaow -d datenaow -v ON_ERROR_STOP=1 -f /tmp/dev_gift_ideas.sql
+```
+
+Loading it again changes nothing. Hide a sample idea in `/admin/gift-ideas` to take it out of
+suggestions.
+
+### Trying the cat by hand
+
+The cat speaks by itself only when there is something to say, so give it a reason:
+
+- **Reminder:** on `/partner-notes` set the partner's birthday to 5 days from now, then open
+  the home page: "Còn 5 ngày nữa là sinh nhật người ấy…". Early reminders come 7 to 4 days
+  before an occasion, late ones 3 to 1 days before.
+- **Random suggestion for a date plan:** the time from creating a plan to its start is split
+  into three equal windows, and the cat speaks at the first visit after a random moment in
+  each, at most once a day per plan. With a plan that starts in 30 minutes the first window
+  lasts 10 minutes: open the plan's page about 9 minutes after creating it (9 times in 10
+  the moment has passed by then). Without a gift budget on the plan, the cat asks for one
+  instead of suggesting.
+- **Suggestion from a wish:** link two accounts, add a wish such as "rất muốn nến thơm tầm
+  300k" with one, press "Gợi ý quà" with the other and give a budget of 300k or more.
+
+Each reminder shows once, even if you only collapse it or reload. To see one again, set the
+birthday to another day (that is a new occasion), or unlink and link again (that forgets what
+was shown).
+A waiting note question comes first on the home page: the cat says nothing about gifts by
+itself until it is answered and the page is opened again ("Gợi ý quà" still works). The server answers at most 60 visits (`/cat/next`) and 30 gift
+suggestions per user in 10 minutes; past the first limit the cat stays silent.
+
+### Replacing the cat sprite
+
+`frontend/src/features/cat/cat-sprite.svg` is a placeholder. The artist's sprite must be one
+row of four 32×32 frames (128×32 in all), in this order: idle, blink, index finger up,
+peeking. An SVG replaces that file and needs no code change. A PNG goes next to it and needs
+one changed line, the `import` at the top of `CatSprite.tsx`. The browser shows it at 96×96
+with `image-rendering: pixelated`.
 
 ### Testing on a phone
 
@@ -127,6 +186,10 @@ npm test
 npm run build
 ```
 
+On a busy machine plain `npm test` can fail with 5-second timeouts (also with a Vite dev
+server running: stop it first). Three shards with fewer workers run the same tests:
+`npm test -- --shard=1/3 --maxWorkers=3`, then `2/3` and `3/3`.
+
 End-to-end tests (Playwright, Chromium with a Pixel 7 viewport) run against the Docker dev
 stack and its database:
 
@@ -144,14 +207,20 @@ npm run e2e                                   # starts `npm run dev` if nothing 
   from. Stop other dev servers and rebuild the stack from the checkout under test. The port
   cannot move: `http://localhost:5173` is the WebSocket origin in `APP_BASE_URL`.
 - The tests use fixed accounts `e2e-*@example.test` that stay in the dev database (the
-  setup signs them in, or signs them up on the first run, and unlinks them).
+  setup signs them in, or signs them up on the first run, and unlinks them). For all but the
+  admin account it also cancels upcoming date plans, deletes wishes and the partner's birthday,
+  and answers waiting note questions with "no": do not keep anything in these accounts.
 - Each run links two of them once, and redeeming an invite is limited to 10 per user per
   hour: the 11th run within an hour fails with "hit the invite redeem limit (10 per hour)".
   Wait and run again.
+- The cat answers 60 visits per user in 10 minutes, so more than about 4 runs in 10 minutes
+  fail in `gifts.spec.ts` with "The cat was asked too often".
+- `gifts.spec.ts` counts days in Vietnam time: do not run the suite across midnight there.
 - The setup creates (or unhides) three places, `E2E Cà phê`, `E2E Quán ăn` and
   `E2E Rooftop`, next to the Quận 3 centre. They stay in the dev catalogue and top the
   suggestions there; hide them in `/admin/places` for manual testing (the next e2e run
-  unhides them).
+  unhides them). It keeps two gift ideas the same way, `E2E Khung ảnh` and `E2E Hộp nhạc`
+  (hide them in `/admin/gift-ideas`).
 
 ## Third-party data
 

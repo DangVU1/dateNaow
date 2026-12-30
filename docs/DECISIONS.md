@@ -572,3 +572,18 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** delete on linking too (chosen); keep the rows until the occasion is 30 days past (the sweep of #56).
 - **Rationale:** occasion states written while single (reminders shown, "Không", a holiday budget, gift keys already shown, a birthday taken from notes about someone else) belong to that time. Kept, they would carry over to the new couple: for example the new couple's Valentine would count as already dismissed or prepared, and no reminder would show. Found in the review of plan 4 Task 5.
 - **Source:** owner's choice in the plan 4 coordinator chat on 2026-12-18 ("Xóa, làm trong Task 6"), following Claude's recommendation; built in plan 4 Task 6.
+
+## #61 — Extra lines of the gift cat
+
+- **Date:** 2026-12-30
+- **Decision:** the lines and labels that plan 4 Task 11 needed beyond P50-P55 stay as built: "Dịp nào vậy bạn?", "Quà cho buổi hẹn nào?", "Mèo đang nghĩ…", "Dịp này không còn nữa, bạn chọn lại nhé.", "Bạn nhập từ 0 đến 100tr, ví dụ 500k hoặc 1,5tr nhé.", "Mèo chưa tìm được món nào vừa ngân sách của bạn. Bạn thử đổi ngân sách nhé." (P53's line when the app does not know the amount), "date thường" as an occasion name ("quà date thường này"), and the short labels "Số khác", "Gửi", "Thử lại", "Đóng".
+- **Rationale:** P53 and P55 gave no text for these steps (picking an occasion or plan, waiting, a wrong amount, an occasion that is gone). Like the other lines they use occasion names and amounts only, never the partner's text.
+- **Source:** written by Claude in plan 4 Task 11 (`a8d0749`), approved by the owner in that session's chat on 2026-12-30. The code is in `frontend/src/features/cat/{catLines.ts,giftFlow.ts,GiftActions.tsx}`.
+
+## #62 — The plan page controls start right of the cat
+
+- **Date:** 2026-12-30
+- **Decision:** below 640 px the controls of `/date-plans/:id` (status, "Sửa" and its form, the gift budget line and its form, "Hủy buổi hẹn" and its question) start right of the collapsed cat, in the together and surprise views, like the home page links. The empty chat text and "Về danh sách buổi hẹn" do too, because a closed plan is too short to scroll and the cat would cover them for good. The cat keeps its size and place (P57); the title, the cards below and the chat keep the full width. The small buttons among the controls and "Gợi ý quà" grow from 40 to 44 px.
+- **Options considered:** move the content (chosen); leave the cat over the left edge of the buttons, which could still be tapped on their right part.
+- **Rationale:** the cat has been on this page all the time since plan 4 Task 11 and covered the start of the buttons, of the gift budget line and of the boxes in the edit form. Known limits: chat lines and place cards may still pass under the cat, and on a short closed plan the first of them stays partly under it; on a short phone (640 px high) it covers the start of a line of the surprise view's "Chỉ mình bạn thấy…" note.
+- **Source:** owner's answer in the plan 4 coordinator chat on 2026-12-30 ("Lùi sang phải"); built in plan 4 Task 13.
