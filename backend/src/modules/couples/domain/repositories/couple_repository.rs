@@ -193,8 +193,9 @@ pub trait CoupleRepository: Send + Sync + 'static {
 
     /// "Yes" to the "refresh" prompt (P25, P29): in one transaction, deletes
     /// the prompt and, only when it was pending, the user's own partner
-    /// notes, partner birthday and wishes, and the chosen-gift history of
-    /// the couples the user left and of the user's unlinked time (P62).
+    /// notes, partner birthday and wishes, the user's birthday occasion
+    /// states (DECISIONS #63), and the chosen-gift history of the couples
+    /// the user left and of the user's unlinked time (P62).
     /// `false` when no "refresh" prompt was pending; nothing is deleted
     /// then. Of two concurrent calls only one deletes the prompt, so only
     /// one wipes.

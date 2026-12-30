@@ -1,6 +1,7 @@
 //! Occasion state and "already chosen" history (plan 4 Task 5, P58, P62):
 //! "refresh notes" deletes the history of the couples the user left and of
-//! the user's unlinked time, never the active couple's; unlinking deletes
+//! the user's unlinked time, never the active couple's, and the user's
+//! birthday occasion states; unlinking deletes
 //! both members' occasion states but keeps the history; the hourly sweep
 //! deletes occasion states over 30 days old; and the repository's writes
 //! run one after the other for one user and occasion (Review Focus 5, 7).
@@ -139,6 +140,14 @@ async fn occasion_rows(pool: &PgPool, user: &User) -> i64 {
         .fetch_one(pool)
         .await
         .expect("count occasion rows")
+}
+
+async fn own_occasion_keys(pool: &PgPool, user: &User) -> Vec<String> {
+    sqlx::query_scalar("SELECT occasion_key FROM gift_occasions WHERE user_id = $1 ORDER BY 1")
+        .bind(user.id)
+        .fetch_all(pool)
+        .await
+        .expect("own occasion keys")
 }
 
 async fn occasion_keys(pool: &PgPool) -> BTreeSet<String> {
@@ -298,6 +307,55 @@ async fn refresh_deletes_own_unlinked_era_history(pool: PgPool) {
     assert_eq!(history_of(&pool, &binh, None).await, 2);
 }
 
+/// A birthday occasion's key holds the date of the birthday note, so the
+/// refresh that deletes the note "forever" deletes the state too (#63): the
+/// one made after unlinking, before the question was answered, and one made
+/// in a new couple while it was still pending. Nothing else of
+/// `gift_occasions`, and nobody else's.
+#[sqlx::test]
+async fn refresh_deletes_own_birthday_occasion_states(pool: PgPool) {
+    let app = TestApp::new(pool.clone());
+    let repo = PgGiftOccasionRepository::new(pool.clone());
+    let an = register(&app, &pool, "an@example.com").await;
+    let binh = register(&app, &pool, "binh@example.com").await;
+    let chi = register(&app, &pool, "chi@example.com").await;
+    let birthday = OccasionKey::birthday(date(2027, 5, 3));
+    let valentine = OccasionKey::parse("valentine-2027-02-14").expect("valid key");
+    app.link(&an.token, &binh.token).await;
+    unlink(&app, &an).await;
+    for user in [&an, &binh] {
+        for key in [&birthday, &valentine] {
+            repo.set_budget(user.id, None, key, Some(500_000))
+                .await
+                .expect("set budget");
+        }
+    }
+
+    refresh(&app, &an).await;
+
+    assert_eq!(own_occasion_keys(&pool, &an).await, [valentine.to_string()]);
+    assert_eq!(occasion_rows(&pool, &binh).await, 2);
+
+    // Bình's question is still pending after linking with Chi.
+    app.link(&binh.token, &chi.token).await;
+    let current = couple_of(&pool, &binh).await;
+    for user in [&binh, &chi] {
+        for key in [&birthday, &valentine] {
+            repo.set_budget(user.id, Some(current), key, Some(500_000))
+                .await
+                .expect("set budget");
+        }
+    }
+
+    refresh(&app, &binh).await;
+
+    assert_eq!(
+        own_occasion_keys(&pool, &binh).await,
+        [valentine.to_string()]
+    );
+    assert_eq!(occasion_rows(&pool, &chi).await, 2);
+}
+
 #[sqlx::test]
 async fn refresh_without_pending_prompt_deletes_nothing(pool: PgPool) {
     let app = TestApp::new(pool.clone());
@@ -312,6 +370,12 @@ async fn refresh_without_pending_prompt_deletes_nothing(pool: PgPool) {
     choose(&repo, &binh, Some(couple), &casual(2), "Sách", now).await;
     let before = history(&pool).await;
     assert_eq!(before.len(), 3);
+    let birthday = OccasionKey::birthday(date(2027, 5, 3));
+    repo.set_budget(an.id, Some(couple), &birthday, Some(500_000))
+        .await
+        .expect("set budget");
+    let states_before = own_occasion_keys(&pool, &an).await;
+    assert!(states_before.contains(&birthday.to_string()));
 
     // Never unlinked: no prompt, so nothing is deleted.
     let res = answer_refresh(&app, &an).await;
@@ -323,6 +387,7 @@ async fn refresh_without_pending_prompt_deletes_nothing(pool: PgPool) {
     tx.commit().await.expect("commit");
     assert!(!refreshed);
     assert_eq!(history(&pool).await, before);
+    assert_eq!(own_occasion_keys(&pool, &an).await, states_before);
 
     // After one refresh, a second "yes" finds no prompt and keeps the
     // unlinked-time rows written since.

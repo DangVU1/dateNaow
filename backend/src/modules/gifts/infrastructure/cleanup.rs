@@ -31,9 +31,13 @@ const KEEP_DAYS: u64 = 30;
 /// couple the user has left (every giver of those couples: spec §6.2 "the
 /// old couple's history") and the user's own history from unlinked time.
 /// Never the active couple's history: the prompt can still be pending after
-/// the user linked again. Keeps `gift_occasions`: unlinking already deleted
-/// the user's states, so every remaining row is from after that. Returns
-/// the number of rows deleted.
+/// the user linked again. Of the user's `gift_occasions`, deletes the
+/// birthday ones only: their key holds the date of the birthday note that
+/// was just deleted "forever" (DECISIONS #63). The other states stay:
+/// unlinking already deleted the older ones. A gift request that read the
+/// birthday before this transaction can still write its state after it; the
+/// hourly sweep deletes that row 30 days past the day. Returns the number
+/// of rows deleted.
 pub async fn delete_for_refresh_in_tx(
     conn: &mut PgConnection,
     user_id: Uuid,
@@ -41,8 +45,16 @@ pub async fn delete_for_refresh_in_tx(
     // Lock order: users → couples/couple_members → date_plans → date_plan_*
     // → gift_* (P62). Runs last in the refresh transaction, after its
     // `note_prompts`, `partner_notes` and `wishes` deletes; only reads
-    // `couple_members` and locks only `gift_history` rows.
-    let deleted = sqlx::query!(
+    // `couple_members`. Occasion rows before history rows, as a gift answer
+    // locks them.
+    let birthdays = sqlx::query!(
+        "DELETE FROM gift_occasions WHERE user_id = $1 AND occasion_key LIKE 'birthday-%'",
+        user_id,
+    )
+    .execute(&mut *conn)
+    .await
+    .map_err(database)?;
+    let history = sqlx::query!(
         r#"DELETE FROM gift_history
            WHERE couple_id IN (
                    SELECT couple_id FROM couple_members
@@ -53,7 +65,7 @@ pub async fn delete_for_refresh_in_tx(
     .execute(&mut *conn)
     .await
     .map_err(database)?;
-    Ok(deleted.rows_affected())
+    Ok(birthdays.rows_affected() + history.rows_affected())
 }
 
 /// The unlink step (P62) and the link step (DECISIONS #60) of `gifts`:
