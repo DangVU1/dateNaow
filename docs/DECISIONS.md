@@ -587,3 +587,12 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** move the content (chosen); leave the cat over the left edge of the buttons, which could still be tapped on their right part.
 - **Rationale:** the cat has been on this page all the time since plan 4 Task 11 and covered the start of the buttons, of the gift budget line and of the boxes in the edit form. Known limits: chat lines and place cards may still pass under the cat, and on a short closed plan the first of them stays partly under it; on a short phone (640 px high) it covers the start of a line of the surprise view's "Chỉ mình bạn thấy…" note.
 - **Source:** owner's answer in the plan 4 coordinator chat on 2026-12-30 ("Lùi sang phải"); built in plan 4 Task 13.
+
+## #63 — Refreshing notes also deletes the user's birthday occasion states (amends P62, #57)
+
+- **Date:** 2026-12-31
+- **Decision:** when a user answers "Có" to "Làm mới ghi chú", the user's own `gift_occasions` rows with a birthday key are deleted in the same transaction. The other occasion states and the active couple's `gift_history` stay, as in P62.
+- **Options considered:** delete them (chosen); keep them until the hourly sweep, 30 days past the birthday.
+- **Rationale:** the key holds the partner's birthday (`birthday-YYYY-MM-DD`), and the app promises to delete the notes forever. P62 kept the rows because unlinking had already deleted the older ones, but a user can ask for a birthday gift after unlinking and before answering, and the date then stayed for up to about 13 months. Only that user could read it. Found in the whole-branch review of plan 4 Task 13.
+- **Known limits:** a gift chosen for a birthday in a new couple, while the old question is still pending, keeps its key in that couple's `gift_history`, which P62 protects. A gift request running at the same moment as the refresh can still write one birthday state after it; the hourly sweep deletes it later.
+- **Source:** owner's choice in the plan 4 Task 13 chat on 2026-12-31 ("Sửa đi"), following Claude's recommendation.

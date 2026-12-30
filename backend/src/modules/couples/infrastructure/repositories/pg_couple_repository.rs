@@ -2,8 +2,9 @@
 //! `couples`, `couple_members`, `couple_invites` and `note_prompts` tables
 //! lives here. Every write runs in one transaction. "Refresh notes" also
 //! deletes rows of `partner_notes` and `wishes` through those modules'
-//! `*_in_tx` functions (P29) and the user's chosen-gift history through
-//! `gifts::infrastructure::delete_for_refresh_in_tx` (P62). Unlinking
+//! `*_in_tx` functions (P29), and the user's birthday occasion states and
+//! chosen-gift history through `gifts::infrastructure::
+//! delete_for_refresh_in_tx` (P62, DECISIONS #63). Unlinking
 //! cancels the couple's upcoming date plans through `date_plans::
 //! infrastructure::cancel_upcoming_for_couple_in_tx` (P41) and deletes both
 //! members' gift occasion states through `gifts::infrastructure::
@@ -158,11 +159,12 @@ async fn lock_users(conn: &mut PgConnection, a: Uuid, b: Uuid) -> Result<(), Cou
 
 /// The "refresh notes" step on a transaction the caller controls (P25, P29):
 /// deletes the user's "refresh" prompt and, only if it was pending, the
-/// user's partner notes, partner birthday and wishes, and the chosen-gift
-/// history of the couples the user left and of the user's unlinked time
-/// (P62; never the active couple's). Returns whether the
-/// prompt was pending. Run it inside a transaction: if any delete fails, the
-/// caller's rollback restores everything, prompt included.
+/// user's partner notes, partner birthday and wishes, the user's birthday
+/// occasion states (DECISIONS #63), and the chosen-gift history of the
+/// couples the user left and of the user's unlinked time (P62; never the
+/// active couple's). Returns whether the prompt was pending. Run it inside
+/// a transaction: if any delete fails, the caller's rollback restores
+/// everything, prompt included.
 ///
 /// The prompt is deleted first and gates the wipe: a concurrent call for the
 /// same user waits on the prompt row and then deletes nothing, so a double
@@ -197,7 +199,7 @@ pub async fn refresh_notes_in_tx(
         .await
         .map_err(|error| CoupleRepoError::Database(Box::new(error)))?;
     // Lock order: users → couples/couple_members → date_plans →
-    // date_plan_* → gift_* (P62): the history goes last.
+    // date_plan_* → gift_* (P62): the gift rows go last.
     gifts::infrastructure::delete_for_refresh_in_tx(conn, user_id)
         .await
         .map_err(|error| CoupleRepoError::Database(Box::new(error)))?;

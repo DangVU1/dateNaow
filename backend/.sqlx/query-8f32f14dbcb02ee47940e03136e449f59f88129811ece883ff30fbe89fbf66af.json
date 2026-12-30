@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM gift_occasions WHERE user_id = $1 AND occasion_key LIKE 'birthday-%'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8f32f14dbcb02ee47940e03136e449f59f88129811ece883ff30fbe89fbf66af"
+}
