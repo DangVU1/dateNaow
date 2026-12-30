@@ -596,3 +596,11 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Rationale:** the key holds the partner's birthday (`birthday-YYYY-MM-DD`), and the app promises to delete the notes forever. P62 kept the rows because unlinking had already deleted the older ones, but a user can ask for a birthday gift after unlinking and before answering, and the date then stayed for up to about 13 months. Only that user could read it. Found in the whole-branch review of plan 4 Task 13.
 - **Known limits:** a gift chosen for a birthday in a new couple, while the old question is still pending, keeps its key in that couple's `gift_history`, which P62 protects. A gift request running at the same moment as the refresh can still write one birthday state after it; the hourly sweep deletes it later.
 - **Source:** owner's choice in the plan 4 Task 13 chat on 2026-12-31 ("Sửa đi"), following Claude's recommendation.
+
+## #64 — Residual limit: "Chốt món này" with two tabs or devices (P59)
+
+- **Date:** 2026-12-31
+- **Decision:** accepted for v1. "Chốt món này" stores the gift the server showed last for that occasion. When the same user has the cat open in two tabs or on two devices, that may be the gift the other tab shows, not the one the user is looking at.
+- **Options considered:** accept (chosen); send an opaque token with each suggestion and compare it when the user chooses, which changes the API contract of P59.
+- **Rationale:** the stored choice is never shown to anyone. It only lowers the score of that gift at later occasions, so at worst a wrong gift gets the −3. Nothing private leaks. Read from the code in the whole-branch review of plan 4 Task 13, not reproduced.
+- **Source:** owner's explicit acceptance in the plan 4 Task 13 chat on 2026-12-31 ("Chấp nhận giới hạn hai tab, ghi vào DECISIONS"), following Claude's recommendation.
