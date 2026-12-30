@@ -8,6 +8,7 @@ import type {
 } from '../../shared/api/types';
 import { isNotFound } from '../../shared/api/errors';
 import { Button } from '../../shared/ui/Button';
+import { CatHost, type CatHandle } from '../cat/CatHost';
 import { AddPlaceSheet } from './AddPlaceSheet';
 import {
   addChatItem,
@@ -31,6 +32,7 @@ const ADD_PLACE = '+ Thêm chỗ';
 const EMPTY_CHAT = 'Chưa có chỗ nào trong khung chat.';
 const WITHDRAW = 'Rút lại';
 const REVIEW = 'Xem lại';
+const SUGGEST_GIFT = 'Gợi ý quà';
 
 /** The pick buttons' text while a pick waits for an answer. */
 function waitingText(pending: PendingPickDto): string {
@@ -81,6 +83,7 @@ export function TogetherPlan({
   const addArea = useRef<HTMLDivElement>(null);
   const chatRef = useRef<HTMLOListElement>(null);
   const returnFocus = useRef(false);
+  const catRef = useRef<CatHandle>(null);
   // The partner's pick whose dialog was closed with Escape (still pending).
   // An id, so a newer pick opens the dialog again.
   const [dismissedPickId, setDismissedPickId] = useState<string | null>(null);
@@ -288,6 +291,19 @@ export function TogetherPlan({
     <>
       <ChatBar plan={plan} closed={closed} />
       {!readOnly && (
+        <div className={styles.giftAsk}>
+          <Button
+            variant="secondary"
+            className={styles.smallButton}
+            onClick={() => {
+              catRef.current?.ask();
+            }}
+          >
+            {SUGGEST_GIFT}
+          </Button>
+        </div>
+      )}
+      {!readOnly && (
         <LocationPrompt
           planId={plan.id}
           myLocationSet={plan.my_location_set}
@@ -360,6 +376,13 @@ export function TogetherPlan({
         />
       )}
       <MatchCelebration plan={plan} />
+      {/* One thing over the page at a time (P57). */}
+      <CatHost
+        context="date_plan"
+        plan={plan}
+        hidden={overlayOpen || (sheetOpen && !readOnly)}
+        ref={catRef}
+      />
     </>
   );
 }
@@ -441,7 +464,9 @@ function ChatLines({
 
   return (
     <>
-      {lines.length === 0 && <p className={styles.muted}>{EMPTY_CHAT}</p>}
+      {lines.length === 0 && (
+        <p className={`${styles.muted} ${styles.besideCat}`}>{EMPTY_CHAT}</p>
+      )}
       <ol ref={listRef} aria-label="Khung chat" className={styles.chat}>
         {lines.map(({ item, line }) => {
           if (item.kind === 'system') {

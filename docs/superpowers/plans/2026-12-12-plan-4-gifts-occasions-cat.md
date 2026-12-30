@@ -711,7 +711,7 @@ test('hide asks for confirmation and updates the card')
 - `CatSprite({ pose: 'idle' | 'peek' | 'point', animate: boolean })`: hiển thị 96×96 (`background-size: 384px 96px`, `image-rendering: pixelated`); `peek` chạy hiệu ứng trượt vào 400 ms; `idle` chớp mắt mỗi 4 s; `prefers-reduced-motion` → không trượt, không chớp. `alt`/`aria-hidden` như kế hoạch 2 (hình trang trí).
 - `CatBubble` thêm prop `initiallyOpen` (mặc định `true`, giữ hành vi kế hoạch 2; `false` để mèo hiện thu gọn khi không có gì để nói, P52) và `pose` theo trạng thái (mở → `point`, thu gọn → `idle`, lần đầu hiện → `peek` rồi `point`).
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:**
 
 ```tsx
 test('sprite shows the frame for each pose at 96px with pixelated rendering')
@@ -720,8 +720,8 @@ test('bubble still collapses on text tap and Escape and reopens from the cat')  
 test('bubble can start collapsed with initiallyOpen false')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck. Xem tay ở khung 375×812 (sáng/tối, giảm chuyển động): mèo thu gọn chiếm khoảng 84 px của mép trái như P26, bong bóng không che quá nửa màn hình (jsdom không đo được bố cục nên kiểm tra này làm bằng tay).
-- [ ] **Step 3: Commit:** `feat(frontend): animate the pixel cat with a sprite sheet`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck. Xem tay ở khung 375×812 (sáng/tối, giảm chuyển động): mèo thu gọn chiếm khoảng 84 px của mép trái như P26, bong bóng không che quá nửa màn hình (jsdom không đo được bố cục nên kiểm tra này làm bằng tay). (Xong. Đo bằng trình duyệt: mèo thu gọn 84 px, bong bóng câu hỏi ghi chú khoảng 18% màn hình. Ứng dụng chưa có giao diện tối nên sáng và tối giống nhau. Thêm ngoài plan: `src/test/moduleStyles.ts` để test đọc được CSS thật; góc trong suốt của mèo thu gọn không nhận chạm. Bong bóng mới muốn trượt vào lại thì bên gọi đổi `key`.)
+- [x] **Step 3: Commit:** `feat(frontend): animate the pixel cat with a sprite sheet`
 
 ---
 
@@ -738,7 +738,7 @@ test('bubble can start collapsed with initiallyOpen false')
 - `GiftCat`: bong bóng của `CatBubble`; nút theo P50/P53; "Tạo buổi hẹn" → `navigate('/date-plans/new', { state: { date } })`; "Gợi ý quà" từ lời nhắc → luồng gợi ý của dịp đó; ô ngân sách nhập "500k", "1tr", "1,5tr" hoặc số (`parseShortVnd` của `shared/money.ts`, viết ở Task 9), `readOnly` khi đang gửi, dòng "Chỉ mình bạn thấy"; vùng `aria-live="polite"` đọc câu thoại mới. Thao tác thành công không động tới query của buổi hẹn (trừ khi đặt ngân sách buổi hẹn: làm mới `['date-plan', id]` để ô "Ngân sách quà của bạn" cập nhật).
 - Lỗi: `budget_required` → chuyển sang hỏi ngân sách; `no_suggestion` → tải lại gợi ý; `plan_closed`/404 → "Buổi hẹn này đã qua hoặc đã hủy." rồi đóng; 429 → "Mèo hơi mệt, bạn thử lại sau ít phút nhé."
 
-- [ ] **Step 1: Viết test chạy trước, cho thấy lỗi:**
+- [x] **Step 1: Viết test chạy trước, cho thấy lỗi:** (Xong: 66 trên 71 test mới đỏ khi code còn là khung rỗng; 5 test còn lại giữ hành vi đã có. Thêm test cho focus, câu trả lời đến muộn, tab ẩn, từng loại lỗi, bấm đúp, mã dịp không vào URL hay console.)
 
 ```tsx
 test('note prompts win over gift bubbles on the home page')
@@ -758,8 +758,8 @@ test('new plan page prefills the date from router state and never puts it in the
 test('reducer: every transition of the gift flow')
 ```
 
-- [ ] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck, build.
-- [ ] **Step 3: Commit:** `feat(frontend): let the cat remind occasions and suggest gifts`
+- [x] **Step 2:** `npm test`: FAIL → viết code → PASS. Lint, format:check, typecheck, build. (Xong. Lựa chọn có chủ ý: `CatBubble.tsx` thêm `open`, `onOpen`, `openLabel`, `focusRequestRef` để bên gọi mở/đóng mà không mất focus; các nút nằm trong `GiftActions.tsx`; `done` của luồng là quay về `idle`, thu gọn; thêm trạng thái `thinking` và `notice`. Chọn dịp xong luôn hỏi server, `budget_required` thì mới hỏi ngân sách. `/cat/next` gọi bằng promise thường, không `useMutation` (P65), vì phải bỏ câu trả lời đến muộn. Lượt nào đã có câu hỏi ghi chú thì không gọi `/cat/next` nữa. Buổi hẹn đã qua hoặc đã hủy: mèo vẫn hiện, nút "Gợi ý quà" thì không. Trang chủ lùi các liên kết sang phải 76 px ở màn hình dưới 640 px để mèo không che. Danh sách dịp cuộn trong bong bóng (tối đa 40vh). Giới hạn đã biết: câu trả lời của `/cat/next` đến sau khi người dùng đã tự hỏi thì bị bỏ, dù server đã tính là đã hiện; không biết số ngân sách thì mèo nói "vừa ngân sách của bạn"; "Date thường" chỉ liệt kê 20 buổi hẹn đầu.)
+- [x] **Step 3: Commit:** `feat(frontend): let the cat remind occasions and suggest gifts`
 
 ---
 
@@ -773,9 +773,10 @@ test('reducer: every transition of the gift flow')
 - Kịch bản (P66): An và Bình liên kết; Bình ghi mong muốn "rất muốn nến thơm tầm 300k"; An mở trang chủ → "Gợi ý quà" → "Date thường" → "Không gắn với buổi hẹn nào" → 500k → bong bóng có "Nến thơm" và "tầm 300k", không có "rất muốn nến thơm tầm 300k" nguyên văn → "Chốt món này" → bong bóng đóng. Bình tải lại `/wishes`, `/`, `/date-plans`: trang không chứa "Nến thơm" ngoài chính dòng mong muốn của Bình, danh sách mong muốn giữ nguyên số dòng. Thêm: An tạo buổi hẹn cùng chọn, mở trang buổi hẹn, "Gợi ý quà" → hỏi ngân sách (vì chưa có) → nhập 400k → gợi ý; Bình mở cùng buổi hẹn: ô ngân sách quà của Bình vẫn trống.
 - Lời nhắc (chạy được với đồng hồ thật): An ghi ngày sinh Bình là hôm nay + 5 ngày (giờ VN) → trang chủ hiện "Còn 5 ngày nữa là sinh nhật người ấy…" → "Không" → tải lại, không nhắc nữa. Lần chạy sau vẫn chạy được vì bước chuẩn bị hủy liên kết, mà hủy liên kết xóa trạng thái dịp của cả hai (P62). Gợi ý ngẫu nhiên và các mốc ngày khác cần đồng hồ giả: đã có ở Task 7.
 
-- [ ] **Step 1:** Viết kịch bản. Chạy `npm run e2e` với backend đang chạy. Kết quả mong đợi: 4 file PASS (3 cũ + `gifts.spec.ts`). Không thêm `waitForTimeout` cố định.
-- [ ] **Step 2:** Lint, format:check, typecheck, `npm test`.
-- [ ] **Step 3: Commit:** `test(e2e): add gift suggestion privacy scenario`
+- [x] **Step 1:** Viết kịch bản. Chạy `npm run e2e` với backend đang chạy. Kết quả mong đợi: 4 file PASS (3 cũ + `gifts.spec.ts`). Không thêm `waitForTimeout` cố định.
+  - Ghi chú khi làm: mèo chỉ hỏi "Quà cho buổi hẹn nào?" khi có buổi hẹn sắp tới (P52), nên kịch bản đầu tạo một buổi hẹn trước (Bình tạo). Bước chuẩn bị xóa mong muốn và ngày sinh người ấy của cả An, Bình, Chi, trả lời các câu hỏi ghi chú đang chờ. WebSocket không phát `changed` khi thao tác quà: giữ ở test backend (Task 6), không lặp lại ở e2e. Chạy cả bộ quá khoảng 4 lần trong 10 phút sẽ chạm giới hạn `cat_next` (429).
+- [x] **Step 2:** Lint, format:check, typecheck, `npm test`.
+- [x] **Step 3: Commit:** `test(e2e): add gift suggestion privacy scenario`
 
 ---
 
@@ -784,17 +785,21 @@ test('reducer: every transition of the gift flow')
 **Files:**
 - Modify: `README.md` (nạp `dev_gift_ideas.sql`, cách thay sprite mèo, mèo chỉ hiện khi có dịp: cách thử bằng tay — tạo ghi chú sinh nhật 5 ngày tới, hoặc tạo buổi hẹn rồi chờ đoạn đầu), `.claude/CLAUDE.md` (§0.2 trạng thái), `docs/DECISIONS.md` (quyết định phát sinh), lộ trình (kế hoạch 4 đã viết chi tiết và đã làm)
 
-- [ ] **Step 1:** Chạy đủ kiểm tra backend (`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo check`, `cargo test`, `cargo build`, `cargo sqlx prepare --check -- --all-targets`) và frontend (`npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`, `npm run e2e`). `cargo tree -d` và `npm ls`: không có gì mới so với `main`. Ghi output; lệnh nào lỗi thì báo nguyên văn.
-- [ ] **Step 2: Kiểm tra tay** ở khung 375×812 với hai trình duyệt (An và Bình), sau khi nạp `dev_gift_ideas.sql`:
+- [x] **Step 1:** Chạy đủ kiểm tra backend (`cargo fmt --check`, `cargo clippy --all-targets --all-features -- -D warnings`, `cargo check`, `cargo test`, `cargo build`, `cargo sqlx prepare --check -- --all-targets`) và frontend (`npm run lint`, `npm run format:check`, `npm run typecheck`, `npm test`, `npm run build`, `npm run e2e`). `cargo tree -d` và `npm ls`: không có gì mới so với `main`. Ghi output; lệnh nào lỗi thì báo nguyên văn.
+  - Kết quả (2026-12-30, chạy lại sau bản sửa ở Step 3): mọi lệnh backend đạt, 692 test unit và 494 test tích hợp. Frontend: lint, format:check, typecheck, build đạt; 666/666 test, chạy dạng `npm test -- --shard=N/3 --maxWorkers=3` (không chạy `npm test` thường); `npm run e2e` 6/6. `cargo tree -d` giống `main`; `Cargo.lock` và `package-lock.json` không đổi.
+- [x] **Step 2: Kiểm tra tay** ở khung 375×812 với hai trình duyệt (An và Bình), sau khi nạp `dev_gift_ideas.sql`:
   1. Admin thêm một ý tưởng quà, gắn loại "Nến thơm", dịp Valentine; ẩn rồi hiện lại.
   2. An ghi ngày sinh Bình là 5 ngày sau hôm nay → mở trang chủ → mèo ló ra, giơ tay, nhắc "Còn 5 ngày nữa là sinh nhật người ấy…"; tải lại → không nhắc lại.
   3. "Gợi ý quà" → nhập 500k → gợi ý theo mong muốn của Bình; "Gợi ý khác" vài lần tới khi hết; "Chốt món này".
   4. Bình mở mọi trang: không thấy dấu vết; trang buổi hẹn chung không đổi, không tự tải lại.
   5. Thu gọn bong bóng, chạm mèo mở lại; bật "giảm chuyển động": mèo không trượt, không chớp.
   6. Mèo thu gọn chiếm một góc nhỏ ở mép trái; chạm vào thì mở luồng "Gợi ý quà". (Việc làm mới ghi chú xóa lịch sử được chứng minh bằng test tích hợp ở Task 5, không kiểm tra tay được vì sau hủy liên kết −3 vốn đã không áp dụng cho cặp mới.)
-- [ ] **Step 3:** Nhờ subagent `code-reviewer` review toàn bộ nhánh, chú trọng: câu gốc mong muốn không lộ cho người tặng; người nhận không biết gì về gợi ý; ngân sách không lộ; `GetWishesForGiverHandler` và mã dịp `plan-{id}` kiểm tra quyền đúng; thứ tự khóa và transaction của làm mới ghi chú/hủy liên kết; `record_appearance` chịu được hai tab; lịch dịp và Thất tịch đúng; không có sự kiện WebSocket. Sửa lỗi tìm được, kèm test.
-- [ ] **Step 4: Commit** (khi được đồng ý): `docs: record plan 4 state and run instructions`
-- [ ] **Step 5:** Báo cáo chủ dự án theo mẫu global CLAUDE.md §14. Hỏi có push hoặc mở PR không.
+  - Kết quả (2026-12-30): cả 6 điểm đạt, bằng Chromium do kịch bản Playwright điều khiển, hai phiên riêng, xem lại bằng ảnh chụp. Không thử trên điện thoại thật, Safari hay Firefox. Đã xóa dữ liệu thử.
+- [x] **Step 3:** Nhờ subagent `code-reviewer` review toàn bộ nhánh, chú trọng: câu gốc mong muốn không lộ cho người tặng; người nhận không biết gì về gợi ý; ngân sách không lộ; `GetWishesForGiverHandler` và mã dịp `plan-{id}` kiểm tra quyền đúng; thứ tự khóa và transaction của làm mới ghi chú/hủy liên kết; `record_appearance` chịu được hai tab; lịch dịp và Thất tịch đúng; không có sự kiện WebSocket. Sửa lỗi tìm được, kèm test.
+  - Kết quả (2026-12-30): 0 lỗi chặn, 1 quan trọng, 4 nhỏ; không thấy đường lộ câu gốc, ngân sách hay gợi ý. Đã sửa: hai tab cùng hỏi món thứ 10 thì trả 500 (giờ là "hết ý", test đỏ trước). Đã thêm: test so nguyên văn mọi câu trả lời GET của người nhận và admin trước và sau khi "Chốt món này" (điểm M2 của Task 8). Chưa sửa, chờ chủ dự án quyết: mở hai tab thì "Chốt món này" có thể ghi món tab kia đang hiện (hệ quả của P59); mã dịp sinh nhật còn lại sau "Làm mới ghi chú" nếu được tạo giữa lúc hủy liên kết và lúc trả lời (P62).
+  - Thêm theo ý chủ dự án (#62): ở màn hình dưới 640 px, các nút và form của trang buổi hẹn lùi sang phải để mèo không che; `gifts.spec.ts` kiểm tra vị trí và chiều cao nút (đỏ trước khi sửa).
+- [x] **Step 4: Commit** (khi được đồng ý): `docs: record plan 4 state and run instructions`
+- [x] **Step 5:** Báo cáo chủ dự án theo mẫu global CLAUDE.md §14. Hỏi có push hoặc mở PR không.
 
 ---
 

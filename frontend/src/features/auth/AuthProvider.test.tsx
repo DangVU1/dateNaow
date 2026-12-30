@@ -23,6 +23,7 @@ vi.mock('../cat/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../cat/api')>()),
   getNotePrompts: vi.fn(() => Promise.resolve({ prompts: [] })),
   answerNotePrompt: vi.fn(),
+  getNextCatBubble: vi.fn(() => Promise.resolve({ bubble: null })),
 }));
 
 const fetchMock = vi.fn<typeof fetch>();

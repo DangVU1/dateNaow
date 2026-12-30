@@ -1,5 +1,5 @@
 /* The cat peeks in from the left edge, about a quarter of the way down
-   (spec §6.7, P26). Part of the sprite sits off screen, so collapsed it
+   (spec §6.7, P57). Part of the sprite sits off screen, so collapsed it
    takes about 84px of a 375px phone (the rotated box is ~128px wide). */
 .peek {
   position: fixed;
@@ -11,15 +11,8 @@
   transform: rotate(25deg);
 }
 
-.sprite {
-  display: block;
-  width: 96px;
-  height: 96px;
-  image-rendering: pixelated;
-}
-
-/* While the bubble is open the sprite is decoration only. */
-img.peek {
+/* While the bubble is open the cat is decoration only. */
+.decoration {
   pointer-events: none;
 }
 
@@ -31,9 +24,9 @@ img.peek {
   cursor: pointer;
 }
 
-.catButton .sprite {
-  width: 100%;
-  height: 100%;
+/* Taps on the see-through corners go to the page, not to the cat. */
+.catButton > * {
+  pointer-events: none;
 }
 
 .bubble {
@@ -54,6 +47,21 @@ img.peek {
   background: var(--color-surface);
   box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
   font-size: 0.95rem;
+  transform-origin: left top;
+  animation: grow 150ms ease-out;
+}
+
+/* From the corner next to the cat. */
+@keyframes grow {
+  from {
+    transform: scale(0.9);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bubble {
+    animation: none;
+  }
 }
 
 .text {

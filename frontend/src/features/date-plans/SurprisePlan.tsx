@@ -9,6 +9,7 @@ import { Button } from '../../shared/ui/Button';
 import { LoadingStatus } from '../../shared/ui/LoadingStatus';
 import { SelectField } from '../admin/KeywordForm';
 import { retryUnlessClientError } from '../admin/retry';
+import { CatHost, type CatHandle } from '../cat/CatHost';
 import { PlaceChooser, type PlaceTab } from './AddPlaceSheet';
 import {
   areasQueryOptions,
@@ -41,6 +42,7 @@ const AREA_LABEL = 'Người ấy ở khu nào?';
 const SAVE_AREA = 'Lưu khu của người ấy';
 const NO_LOCATION = 'Cho mèo biết bạn đang ở đâu trước nhé.';
 const SAVED = 'Đã lưu.';
+const SUGGEST_GIFT = 'Gợi ý quà';
 
 /** The plan's chosen place line, if it can be shown as a card. */
 function chosenItem(plan: DatePlanDto): ChatItemDto | undefined {
@@ -79,6 +81,7 @@ export function SurprisePlan({
   // Set when a place was just chosen: the chooser that had focus is gone,
   // so focus moves to "Đổi chỗ".
   const focusChange = useRef(false);
+  const catRef = useRef<CatHandle>(null);
 
   const chosen = chosenItem(plan);
   const chooserOpen = !readOnly && (chosen === undefined || changing);
@@ -133,6 +136,19 @@ export function SurprisePlan({
           cancelQuestion={CANCEL_QUESTION}
         />
       </header>
+      {!readOnly && (
+        <div className={styles.giftAsk}>
+          <Button
+            variant="secondary"
+            className={styles.smallButton}
+            onClick={() => {
+              catRef.current?.ask();
+            }}
+          >
+            {SUGGEST_GIFT}
+          </Button>
+        </div>
+      )}
       {chosen !== undefined && (
         <PlaceCard
           place={chosen.place}
@@ -176,6 +192,7 @@ export function SurprisePlan({
           }}
         />
       )}
+      <CatHost context="date_plan" plan={plan} ref={catRef} />
     </>
   );
 }

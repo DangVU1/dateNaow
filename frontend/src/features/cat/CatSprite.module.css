@@ -1,0 +1,53 @@
+/* One frame of the sprite sheet (P57): four 32px frames in a row, shown
+   three times as large. The sheet itself is set in CatSprite.tsx. */
+.sprite {
+  display: block;
+  width: 96px;
+  height: 96px;
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: 384px 96px;
+  image-rendering: pixelated;
+}
+
+.sprite[data-pose='point'] {
+  background-position: -192px 0;
+}
+
+.sprite[data-pose='peek'] {
+  background-position: -288px 0;
+}
+
+.sprite[data-pose='idle'][data-motion='full'] {
+  animation: blink 4s step-end infinite;
+}
+
+/* As long as `PEEK_MS` in CatBubble.tsx. */
+.sprite[data-pose='peek'][data-motion='full'] {
+  animation: slide-in 400ms ease-out;
+}
+
+/* Each step holds until the next: the eyes are shut for the last 150ms. */
+@keyframes blink {
+  0% {
+    background-position: 0 0;
+  }
+
+  96.25% {
+    background-position: -96px 0;
+  }
+}
+
+/* `translate`, not `transform`, and along the cat's own tilt: its full width
+   is enough to start off screen. */
+@keyframes slide-in {
+  from {
+    translate: -100% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sprite[data-pose][data-motion='full'] {
+    animation: none;
+  }
+}

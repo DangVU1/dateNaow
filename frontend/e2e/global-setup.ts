@@ -1,12 +1,20 @@
 // Runs once before the end-to-end suite, against the shared Docker dev stack
-// (`docker compose up -d`): makes sure the fixed accounts and catalogue
-// places exist and that nobody is linked, so every spec starts the same way.
+// (`docker compose up -d`): makes sure the fixed accounts, catalogue places
+// and gift ideas exist, that nobody is linked and that no wish, partner
+// birthday or note question is left, so every run starts the same way.
 import { request, type APIRequestContext } from '@playwright/test';
 import { execFile } from 'node:child_process';
 import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { ADMIN, ALL_ACCOUNTS, AN, BINH, CHI, type Account } from './accounts';
-import { API_URL, apiAs, DISTRICT_3, E2E_PLACES } from './helpers';
+import {
+  API_URL,
+  apiAs,
+  DISTRICT_3,
+  E2E_PLACES,
+  expectOk,
+  settleNotePrompts,
+} from './helpers';
 
 const BACKEND_DOWN =
   'Backend không chạy ở http://localhost:8080. Chạy `docker compose up -d` trước.';
@@ -69,7 +77,42 @@ const PLACES: readonly PlaceInput[] = [
   },
 ];
 
-interface AdminPlace {
+/** What `POST /admin/gift-ideas` takes. */
+interface GiftIdeaInput {
+  name: string;
+  gift_type: string | null;
+  price_min_vnd: number;
+  price_max_vnd: number;
+  tags: string[];
+  occasions: string[];
+}
+
+/**
+ * Both fit the 400k gift budget of `gifts.spec.ts`, so a suggestion exists
+ * even in a database without the sample ideas. Nothing here may be about
+ * "nến thơm": that spec looks for traces of a wish for it.
+ */
+const GIFT_IDEAS: readonly GiftIdeaInput[] = [
+  {
+    name: 'E2E Khung ảnh',
+    gift_type: null,
+    price_min_vnd: 150_000,
+    price_max_vnd: 350_000,
+    tags: [],
+    occasions: [],
+  },
+  {
+    name: 'E2E Hộp nhạc',
+    gift_type: null,
+    price_min_vnd: 200_000,
+    price_max_vnd: 400_000,
+    tags: [],
+    occasions: [],
+  },
+];
+
+/** The fields read from a row of either admin catalogue. */
+interface CatalogueRow {
   id: string;
   name: string;
   hidden: boolean;
@@ -160,16 +203,10 @@ function withoutDatabaseUrl(): Record<string, string | undefined> {
   );
 }
 
-function expectOk(
-  what: string,
-  response: { ok(): boolean; status(): number },
-): void {
-  if (!response.ok()) {
-    throw new Error(`${what}: HTTP ${String(response.status())}`);
-  }
-}
-
-/** Ends the account's couple, if any, and cancels its upcoming plans. */
+/**
+ * Ends the account's couple, if any, cancels its upcoming plans, and removes
+ * what a gift suggestion or a reminder of an earlier run was made from.
+ */
 async function resetAccount(account: Account): Promise<void> {
   const api = await apiAs(account);
   try {
@@ -191,31 +228,51 @@ async function resetAccount(account: Account): Promise<void> {
         await api.delete(`date-plans/${plan.id}`),
       );
     }
+    const wishes = await api.get('wishes');
+    expectOk(`GET /wishes as ${account.email}`, wishes);
+    for (const wish of ((await wishes.json()) as { wishes: { id: string }[] })
+      .wishes) {
+      expectOk(
+        `delete a wish of ${account.email}`,
+        await api.delete(`wishes/${wish.id}`),
+      );
+    }
+    expectOk(
+      `clear the partner birthday of ${account.email}`,
+      await api.delete('partner-notes/birthday'),
+    );
+    // Last: the unlinking above asks one.
+    await settleNotePrompts(api);
   } finally {
     await api.dispose();
   }
 }
 
-/** Finds each e2e place by name; creates or unhides it when needed. */
-async function ensurePlaces(admin: APIRequestContext): Promise<string[]> {
-  const found = await admin.get('admin/places', {
-    params: { q: 'E2E', per_page: 100 },
-  });
-  expectOk('GET /admin/places', found);
-  const { items } = (await found.json()) as { items: AdminPlace[] };
+/**
+ * Finds each e2e row of an admin catalogue by name; creates or unhides it
+ * when needed. Returns their ids in the order of `rows`.
+ */
+async function ensureCatalogue(
+  admin: APIRequestContext,
+  path: 'admin/places' | 'admin/gift-ideas',
+  rows: readonly (PlaceInput | GiftIdeaInput)[],
+): Promise<string[]> {
+  const found = await admin.get(path, { params: { q: 'E2E', per_page: 100 } });
+  expectOk(`GET /${path}`, found);
+  const { items } = (await found.json()) as { items: CatalogueRow[] };
   const ids: string[] = [];
-  for (const place of PLACES) {
-    const existing = items.find((item) => item.name === place.name);
+  for (const row of rows) {
+    const existing = items.find((item) => item.name === row.name);
     if (existing === undefined) {
-      const created = await admin.post('admin/places', { data: place });
-      expectOk(`create ${place.name}`, created);
-      ids.push(((await created.json()) as AdminPlace).id);
+      const created = await admin.post(path, { data: row });
+      expectOk(`create ${row.name}`, created);
+      ids.push(((await created.json()) as CatalogueRow).id);
       continue;
     }
     if (existing.hidden) {
       expectOk(
-        `unhide ${place.name}`,
-        await admin.post(`admin/places/${existing.id}/unhide`),
+        `unhide ${row.name}`,
+        await admin.post(`${path}/${existing.id}/unhide`),
       );
     }
     ids.push(existing.id);
@@ -231,7 +288,8 @@ export default async function globalSetup(): Promise<void> {
 
   const admin = await apiAs(ADMIN);
   try {
-    const ids = await ensurePlaces(admin);
+    await ensureCatalogue(admin, 'admin/gift-ideas', GIFT_IDEAS);
+    const ids = await ensureCatalogue(admin, 'admin/places', PLACES);
     const state = Object.fromEntries(
       PLACES.map((place, index) => [place.name, ids[index]]),
     );

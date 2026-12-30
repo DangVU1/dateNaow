@@ -89,7 +89,7 @@ export function DatePlanPage() {
   return (
     <section className={styles.page}>
       {content}
-      <p>
+      <p className={styles.besideCat}>
         <Link to="/date-plans" className={styles.link}>
           Về danh sách buổi hẹn
         </Link>

@@ -552,3 +552,22 @@ test('shows server field errors and codes', async () => {
   });
   expect(currentLocation()).toBe('/date-plans/new');
 });
+
+test('new plan page prefills the date from router state and never puts it in the URL', async () => {
+  serve(SINGLE);
+  renderApp({ pathname: '/date-plans/new', state: { date: '2027-02-14' } });
+  await openForm();
+  expect(screen.getByLabelText(DATE_LABEL)).toHaveValue('2027-02-14T19:00');
+  expect(currentLocation()).toBe('/date-plans/new');
+});
+
+test.each([
+  ['the address', { pathname: '/date-plans/new', search: '?date=2027-02-14' }],
+  ['a malformed state', { pathname: '/date-plans/new', state: { date: 'x' } }],
+  ['a state of another shape', { pathname: '/date-plans/new', state: 'x' }],
+])('the date stays empty with %s', async (_, entry) => {
+  serve(SINGLE);
+  renderApp(entry);
+  await openForm();
+  expect(screen.getByLabelText(DATE_LABEL)).toHaveValue('');
+});

@@ -76,6 +76,28 @@
   font-weight: 600;
 }
 
+/* What can be done with the plan, under its title. */
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* The collapsed cat is always there and ends about 84px from the left edge
+   (P57). What lies beside it at the top of the page starts right of it, as
+   on the home page (#62): the controls (33px of page and card come first),
+   and below them what a closed plan, too short to scroll, ends with. */
+@media (max-width: 639px) {
+  .controls {
+    padding-left: 60px;
+  }
+
+  .besideCat {
+    padding-left: 76px;
+  }
+}
+
 .barRow {
   display: flex;
 }
@@ -95,13 +117,13 @@
 /* "Sửa": a compact button, not the full-width default. */
 .smallButton {
   width: auto;
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 16px;
 }
 
 .dangerButton {
   width: auto;
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 16px;
   color: var(--color-danger);
 }
@@ -121,6 +143,11 @@
   border: 1px solid var(--color-danger);
   border-radius: var(--radius);
   background: var(--color-danger-bg);
+}
+
+/* "Gợi ý quà": on the right, clear of the cat. */
+.giftAsk {
+  align-self: flex-end;
 }
 
 /* Surprise plan: the partner's area, the location and the three ways to

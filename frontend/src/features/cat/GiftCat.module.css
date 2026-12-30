@@ -1,0 +1,64 @@
+/* Around the cat, so its focus can be told apart from the page's. No box of
+   its own: the cat is fixed, and the page's columns must not get a gap. */
+.host {
+  display: contents;
+}
+
+/* Read by screen readers only. */
+.srOnly {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The bubble is 200px wide at most: smaller buttons keep it short. */
+.button {
+  min-height: 44px;
+  padding: 8px 10px;
+  font-size: 0.9rem;
+  line-height: 1.25;
+}
+
+/* The occasions or plans: scrolls inside the bubble, which stays small. The
+   padding is room for the focus outline. */
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 40vh;
+  margin: -5px;
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.row {
+  flex-shrink: 0;
+  justify-content: flex-start;
+  text-align: left;
+}
+
+.quick {
+  display: flex;
+  gap: 6px;
+}
+
+.quick > * {
+  flex: 1 1 0;
+  padding: 8px 2px;
+}
+
+.budget {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.note {
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+}

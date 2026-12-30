@@ -121,7 +121,7 @@ export function PlanControls({
   }, [closed]);
 
   return (
-    <>
+    <div className={styles.controls}>
       <PlanStatusLine ref={statusRef} text={closed} />
       {closed === null && <PlanEditor plan={plan} />}
       <GiftBudget plan={plan} readOnly={closed !== null} />
@@ -134,7 +134,7 @@ export function PlanControls({
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 

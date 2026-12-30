@@ -17,6 +17,15 @@
   gap: 12px;
 }
 
+/* The collapsed cat is always there and ends about 84px from the left edge
+   (P57): the links start right of it. On a wider screen the centred column
+   is clear of the cat. */
+@media (max-width: 639px) {
+  .actions {
+    padding-left: 76px;
+  }
+}
+
 .link {
   display: inline-flex;
   align-items: center;

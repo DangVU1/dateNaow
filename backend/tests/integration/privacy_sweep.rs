@@ -20,6 +20,7 @@
 //! probe (except Bình in his own wish list). `POST /cat/next` is checked at
 //! instants when the cat really speaks.
 
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::StatusCode;
@@ -494,8 +495,15 @@ async fn put_gift_budget(app: &TestApp, owner: &User, plan: &str, amount_vnd: i6
     assert_eq!(res.body["amount_vnd"], amount_vnd, "{}", res.text);
 }
 
-/// Sets `owner`'s gift budget for the occasion `key`, the way the cat does.
-async fn put_occasion_budget(app: &TestApp, owner: &User, key: &str, amount_vnd: i64) {
+/// Sets `owner`'s gift budget for the occasion `key`, the way the cat does;
+/// `None` clears it.
+async fn put_occasion_budget(
+    app: &TestApp,
+    owner: &User,
+    key: &str,
+    amount_vnd: impl Into<Option<i64>>,
+) {
+    let amount_vnd = json!(amount_vnd.into());
     let res = app
         .put("/api/v1/gifts/budget")
         .bearer(&owner.token)
@@ -1531,6 +1539,14 @@ async fn suggest_white_valentine(f: &Fixture) -> TestResponse {
 /// responses to the suggestion and the answer, named like the requests of
 /// `sweep_gets_with`.
 async fn setup_with_gifts(pool: PgPool) -> (Fixture, Vec<(&'static str, TestResponse)>) {
+    let f = setup_with_gift_wish(pool).await;
+    let responses = suggest_and_choose(&f).await;
+    (f, responses)
+}
+
+/// The first half of `setup_with_gifts`: Bình wrote `GIFT_WISH`, and An has
+/// not been suggested anything yet.
+async fn setup_with_gift_wish(pool: PgPool) -> Fixture {
     let mut f = setup(pool).await;
     // Nothing to suggest yet: the catalogue is empty and An's own wish (also
     // for a "Son") never counts. So the gift below comes from Bình's wish.
@@ -1546,9 +1562,13 @@ async fn setup_with_gifts(pool: PgPool) -> (Fixture, Vec<(&'static str, TestResp
         .await;
     assert_eq!(wish.status, StatusCode::CREATED, "{}", wish.text);
     f.binh_wish = Some(id_of(&wish));
+    f
+}
 
-    put_occasion_budget(&f.app, &f.an, &together_key(&f), CAT_PLAN_GIFT_VND).await;
-    let suggestion = suggest_white_valentine(&f).await;
+/// The second half: everything An does. Returns her responses.
+async fn suggest_and_choose(f: &Fixture) -> Vec<(&'static str, TestResponse)> {
+    put_occasion_budget(&f.app, &f.an, &together_key(f), CAT_PLAN_GIFT_VND).await;
+    let suggestion = suggest_white_valentine(f).await;
     assert_wish_gift(&suggestion.body["suggestion"]);
     let answer = f
         .app
@@ -1559,14 +1579,11 @@ async fn setup_with_gifts(pool: PgPool) -> (Fixture, Vec<(&'static str, TestResp
         .await;
     assert_eq!(answer.status, StatusCode::NO_CONTENT, "{}", answer.text);
 
-    assert_gift_probes_exist(&f).await;
-    (
-        f,
-        vec![
-            ("POST /api/v1/gifts/suggestion", suggestion),
-            ("POST /api/v1/gifts/answer", answer),
-        ],
-    )
+    assert_gift_probes_exist(f).await;
+    vec![
+        ("POST /api/v1/gifts/suggestion", suggestion),
+        ("POST /api/v1/gifts/answer", answer),
+    ]
 }
 
 /// `suggestion` is the gift made from `GIFT_WISH`.
@@ -1834,6 +1851,55 @@ async fn giver_never_receives_wish_text_through_any_endpoint(pool: PgPool) {
     let wishes = seen["/api/v1/wishes"]["wishes"].as_array().expect("wishes");
     assert_eq!(wishes.len(), 1, "{wishes:?}");
     assert_eq!(wishes[0]["id"], f.an_wish.as_str(), "{wishes:?}");
+}
+
+/// Every documented `GET` as `caller`, word for word: the request (extra
+/// pages included) with its status and body text.
+async fn all_answers(f: &Fixture, caller: Caller) -> BTreeMap<String, String> {
+    let answers = RefCell::new(BTreeMap::new());
+    sweep_gets_with(f, caller, |request, res| {
+        answers
+            .borrow_mut()
+            .insert(request.to_owned(), format!("{} {}", res.status, res.text));
+    })
+    .await;
+    answers.into_inner()
+}
+
+/// Plan 4 Task 13 (review of Task 8, M2): the checks by key name know
+/// today's names only. Here every answer Bình and Chi can get is the same
+/// before and after An sets budgets, is suggested Bình's wish and chooses
+/// it, so a new field under any name would show.
+#[sqlx::test]
+async fn no_get_answer_changes_for_recipient_or_admin_when_a_gift_is_chosen(pool: PgPool) {
+    let f = setup_with_gift_wish(pool).await;
+    // `setup` stored budgets of An: start without any, so that even a sign
+    // that she has one would be a change.
+    for key in [together_key(&f).as_str(), WHITE_VALENTINE_KEY] {
+        put_occasion_budget(&f.app, &f.an, key, None).await;
+    }
+    let mut before = Vec::new();
+    for caller in [Caller::Partner, Caller::Admin] {
+        before.push((caller, all_answers(&f, caller).await));
+    }
+
+    // Also checks that the budgets, the suggestion and the choice are stored.
+    put_occasion_budget(&f.app, &f.an, WHITE_VALENTINE_KEY, AN_OCCASION_BUDGET_VND).await;
+    suggest_and_choose(&f).await;
+
+    for (caller, before) in before {
+        let (who, _) = f.caller(caller);
+        let after = all_answers(&f, caller).await;
+        assert!(before.contains_key("GET /api/v1/wishes"), "{who}");
+        assert_eq!(
+            before.keys().collect::<Vec<_>>(),
+            after.keys().collect::<Vec<_>>(),
+            "{who}"
+        );
+        for (request, answer) in &before {
+            assert_eq!(answer, &after[request], "{who} {request} changed");
+        }
+    }
 }
 
 /// Plan 4 Task 8 (spec §7.4, P63, Review Focus 2 and 3): Bình never learns

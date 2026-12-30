@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { ApiError } from '../../shared/api/errors';
 import type {
   CreateDatePlanInput,
@@ -102,20 +102,39 @@ function toCreateInput(
   return { input };
 }
 
+/** Evening, when the cat proposes a plan for an occasion (P50). */
+const PROPOSED_TIME = '19:00';
+
+/**
+ * The start proposed by the cat's "Tạo buổi hẹn", or "". The day comes in
+ * the router state, never in the address: it may be the partner's birthday
+ * (P59).
+ */
+function proposedStart(state: unknown): string {
+  if (typeof state !== 'object' || state === null || !('date' in state)) {
+    return '';
+  }
+  const { date } = state;
+  return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(date)
+    ? `${date}T${PROPOSED_TIME}`
+    : '';
+}
+
 /** `/date-plans/new`. */
 export function NewDatePlanPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const location = useLocation();
   const headingId = useId();
   const formRef = useRef<HTMLFormElement>(null);
   const couple = useQuery({ queryKey: coupleQueryKey, queryFn: getCouple });
   const areasQuery = useQuery(areasQueryOptions);
-  const [draft, setDraft] = useState<Draft>({
-    startsAt: '',
+  const [draft, setDraft] = useState<Draft>(() => ({
+    startsAt: proposedStart(location.state),
     outing: '',
     gift: '',
     area: '',
-  });
+  }));
   // The mode the user picked, if any.
   const [chosenMode, setChosenMode] = useState<DatePlanMode | null>(null);
   // Decided once, from the first answer of `GET /couple`: surprise for a
