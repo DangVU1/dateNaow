@@ -667,7 +667,7 @@ volumes:
 
 **Files:** tạo `deploy/backup.sh`, `deploy/restore-drill.sh`, `deploy/systemd/datenaow-backup.service`, `.timer`.
 
-- [ ] **Step 1: `backup.sh`:**
+- [x] **Step 1: `backup.sh`:**
 
 ```bash
 #!/usr/bin/env bash
@@ -716,10 +716,10 @@ fi
 
   `.env.backup` (quyền 600, không commit): `RESTIC_REPOSITORY`, `RESTIC_PASSWORD`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`. File này do `docker run --env-file` đọc, nên **không dùng dấu nháy** quanh giá trị (khác với `.env` của Compose). Tách khỏi `.env` để backend không bao giờ thấy khóa sao lưu. `BACKUP_PING_URL` đặt trong unit systemd.
 
-- [ ] **Step 2: `restore-drill.sh`:** lấy snapshot mới nhất vào thư mục tạm, chạy container `postgres:18.7` tạm (tên riêng, không mở cổng, không dùng volume thật), `pg_restore --exit-on-error`, rồi in: phiên bản mới nhất trong `_sqlx_migrations`, số dòng của `users`, `couples`, `places`, `date_plans`, . Kiểm tra **từng tên ảnh** DB nhắc tới có tệp trong bản sao lưu; thiếu thì báo lỗi kèm số lượng, trừ khi lần drill sau sạch (ảnh bị đổi đúng lúc sao lưu). Tệp thừa chỉ cảnh báo. So số đếm là không đủ: có thể bằng nhau dù thiếu tệp. `trap` xóa container và thư mục tạm của chính nó. Chỉ in số đếm, không in nội dung.
-- [ ] **Step 3: systemd:** `OnCalendar=*-*-* 03:30:00 Asia/Ho_Chi_Minh`, `Persistent=true`; service `Type=oneshot`.
-- [ ] **Step 4: Thử trên máy** với `smoke.sh --keep` (hai biến Compose mà nó in ra), `RESTIC_LOCAL_REPO` là một thư mục tạm và `BACKUP_ENV_FILE` tạm: tạo dữ liệu có ảnh, sao lưu, xóa dữ liệu, chạy drill, số đếm khớp. Thử ca lỗi: sai mật khẩu restic, `postgres` đang tắt, volume ảnh không tồn tại → script thoát khác 0 và không đẩy bản nào.
-- [ ] **Step 5: Commit** `feat(deploy): add encrypted backups and a restore drill`
+- [x] **Step 2: `restore-drill.sh`:** lấy snapshot mới nhất vào thư mục tạm, chạy container `postgres:18.7` tạm (tên riêng, không mở cổng, không dùng volume thật), `pg_restore --exit-on-error`, rồi in: phiên bản mới nhất trong `_sqlx_migrations`, số dòng của `users`, `couples`, `places`, `date_plans`, . Kiểm tra **từng tên ảnh** DB nhắc tới có tệp trong bản sao lưu; thiếu thì báo lỗi kèm số lượng, trừ khi lần drill sau sạch (ảnh bị đổi đúng lúc sao lưu). Tệp thừa chỉ cảnh báo. So số đếm là không đủ: có thể bằng nhau dù thiếu tệp. `trap` xóa container và thư mục tạm của chính nó. Chỉ in số đếm, không in nội dung.
+- [x] **Step 3: systemd:** `OnCalendar=*-*-* 03:30:00 Asia/Ho_Chi_Minh`, `Persistent=true`; service `Type=oneshot`.
+- [x] **Step 4: Thử trên máy** với `smoke.sh --keep` (hai biến Compose mà nó in ra), `RESTIC_LOCAL_REPO` là một thư mục tạm và `BACKUP_ENV_FILE` tạm: tạo dữ liệu có ảnh, sao lưu, xóa dữ liệu, chạy drill, số đếm khớp. Thử ca lỗi: sai mật khẩu restic, `postgres` đang tắt, volume ảnh không tồn tại → script thoát khác 0 và không đẩy bản nào.
+- [x] **Step 5: Commit** `feat(deploy): add encrypted backups and a restore drill`
 
 ## Task 7: Đẩy image và script triển khai
 
