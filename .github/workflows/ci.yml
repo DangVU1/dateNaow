@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Code from any pull request runs here: read-only token, no secrets (P68).
+permissions:
+  contents: read
+
+concurrency:
+  # One group per commit on main: a queued run must not be dropped, or that
+  # commit would never get images.
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_VERSION: 1.100.0
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:18.7
+        env:
+          POSTGRES_USER: datenaow
+          POSTGRES_PASSWORD: datenaow
+          POSTGRES_DB: datenaow
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U datenaow -d datenaow"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      # Throwaway database of this job. `#[sqlx::test]` creates one per test.
+      DATABASE_URL: postgres://datenaow:datenaow@127.0.0.1:5432/datenaow
+      # Macros read the committed .sqlx data; `prepare --check` below
+      # compares that data with the real schema.
+      SQLX_OFFLINE: 'true'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy,rustfmt
+          rustup default "$RUST_VERSION"
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: backend
+          # Pull requests read the cache of main but do not fill the quota.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets --all-features -- -D warnings
+      - run: cargo test --locked
+      - run: cargo build --locked
+      - name: Check the committed query data
+        env:
+          SQLX_OFFLINE: 'false'
+        run: |
+          cargo install sqlx-cli --version 0.9.1 --locked --no-default-features --features postgres
+          cargo sqlx migrate run
+          cargo sqlx prepare --check -- --all-targets
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm run typecheck
+      - run: npm run build
+
+  frontend-test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: frontend/.nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.shard }}/3 --maxWorkers=3
