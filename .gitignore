@@ -9,3 +9,5 @@ frontend/test-results/
 frontend/playwright-report/
 frontend/blob-report/
 frontend/e2e/.state.json
+# The last commit that deploy.sh put live and saw answering.
+deploy/.last-good

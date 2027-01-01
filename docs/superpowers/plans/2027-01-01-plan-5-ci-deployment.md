@@ -725,8 +725,8 @@ fi
 
 **Files:** sửa `ci.yml`; tạo `deploy/deploy.sh`.
 
-- [ ] **Step 1:** Thêm job `publish`: `needs: [backend, frontend, frontend-test, e2e, smoke]`, `if: github.event_name == 'push' && github.ref == 'refs/heads/main'`, `permissions: { contents: read, packages: write }`. Tải artifact của `smoke` bằng `actions/download-artifact`, `docker load`, đăng nhập bằng `docker login ghcr.io --password-stdin` với `GITHUB_TOKEN`, rồi đẩy `ghcr.io/dangvu1/datenaow-{backend,web}:${{ github.sha }}`. Job này không build gì và không chạy script nào của repo. So image ID trước và sau khi tải: phải trùng với image `smoke` đã thử.
-- [ ] **Step 2: `deploy.sh`** (thêm `deploy/.last-good` vào `.gitignore`):
+- [ ] **Step 1** (chưa làm: chờ Task 5 merge, vì Task 5 đang sửa `ci.yml`)**:** Thêm job `publish`: `needs: [backend, frontend, frontend-test, e2e, smoke]`, `if: github.event_name == 'push' && github.ref == 'refs/heads/main'`, `permissions: { contents: read, packages: write }`. Tải artifact của `smoke` bằng `actions/download-artifact`, `docker load`, đăng nhập bằng `docker login ghcr.io --password-stdin` với `GITHUB_TOKEN`, rồi đẩy `ghcr.io/dangvu1/datenaow-{backend,web}:${{ github.sha }}`. Job này không build gì và không chạy script nào của repo. So image ID trước và sau khi tải: phải trùng với image `smoke` đã thử.
+- [x] **Step 2: `deploy.sh`** (thêm `deploy/.last-good` vào `.gitignore`). Bản dưới đây là bản gốc; `deploy/deploy.sh` trong repo mới là bản đúng, đã sửa sau khi thử và review:
 
 ```bash
 #!/usr/bin/env bash
@@ -824,7 +824,7 @@ echo "$tag" > .last-good
 echo "deployed $tag (previous good version: ${last_good:-none})"
 ```
 
-- [ ] **Step 3: Thử trên máy**, trong một bản clone tạm với `deploy/.env` riêng, `COMPOSE_PROJECT_NAME=datenaow-deploytest`, `APP_DOMAIN=localhost`, `SKIP_PULL=1`, kho restic cục bộ. Image build tại chỗ, gắn tag là SHA commit thử. `CURL_CA_BUNDLE` trỏ tới CA gốc lấy từ volume `/data/caddy/pki/authorities/local/root.crt`; **không** thêm `-k` vào script. Các ca:
+- [x] **Step 3: Thử trên máy**, trong một bản clone tạm với `deploy/.env` riêng, `COMPOSE_PROJECT_NAME=datenaow-deploytest`, `APP_DOMAIN=localhost`, `SKIP_PULL=1`, kho restic cục bộ. Image build tại chỗ, gắn tag là SHA commit thử. `CURL_CA_BUNDLE` trỏ tới CA gốc lấy từ volume `/data/caddy/pki/authorities/local/root.crt`; **không** thêm `-k` vào script. Các ca:
   1. lần đầu (DB trống): chạy được, không đòi sao lưu;
   2. A rồi B, không có migration mới, rồi quay lại A: được;
   3. C có thêm một migration thử: dừng với mã 4, không container nào đổi; thêm `--with-migrations` thì chạy;
