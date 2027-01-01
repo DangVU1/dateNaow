@@ -1,0 +1,94 @@
+# For every log: drop what may identify a person: the query (invite codes,
+# search text), headers and addresses (P76).
+(redacted) {
+	request>uri regexp "\?.*" "?REDACTED"
+	request>headers delete
+	request>remote_ip delete
+	request>remote_port delete
+	request>client_ip delete
+	# Network errors name both ends of the connection.
+	error regexp "[^ ]+->[^ ]+" "REDACTED"
+}
+
+{
+	# No access log (P76). Caddy logs an error that `handle_errors` answered at
+	# DEBUG only, so these need a logger of their own to be seen at all. Their
+	# message is left out: it can hold the client's address, and filters only
+	# change fields. `status` and `uri` stay.
+	log errors {
+		level DEBUG
+		include http.log.error
+		format filter {
+			wrap json {
+				message_key ""
+			}
+			fields {
+				import redacted
+			}
+		}
+	}
+	log default {
+		exclude http.log.error
+		format filter {
+			wrap json
+			fields {
+				import redacted
+			}
+		}
+	}
+	# HTTP/3 needs 443/udp, which is not published.
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age={$HSTS_MAX_AGE:86400}"
+		Content-Security-Policy "default-src 'self'; img-src 'self' blob: data:; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+		Permissions-Policy "geolocation=(self), camera=(), microphone=(), payment=()"
+		X-Robots-Tag noindex
+	}
+	# On its own: a removal defers the whole block it is in.
+	header -Server
+
+	# One proxy only: no `trusted_proxies`, so a client's own
+	# X-Forwarded-For is never passed on (P73).
+	@backend path /api/* /media/*
+	handle @backend {
+		reverse_proxy backend:8080
+	}
+
+	# Hashed file names: cache for good, and 404 when one is missing.
+	handle /assets/* {
+		root * /srv
+		header Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		root * /srv
+		header Cache-Control no-cache
+		try_files {path} /index.html
+		file_server
+	}
+
+	# Errors made by Caddy itself (a missing asset, the backend being down).
+	# JSON errors of the backend pass through untouched.
+	handle_errors {
+		header Cache-Control no-store
+		header -Server
+		@api path /api/*
+		handle @api {
+			header Content-Type application/json
+			respond `{"error":{"code":"unavailable","message":"Đã có lỗi, bạn thử lại sau nhé."}}`
+		}
+		handle {
+			respond "{err.status_code}"
+		}
+	}
+}
