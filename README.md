@@ -216,11 +216,16 @@ npm run e2e                                   # starts `npm run dev` if nothing 
 - The cat answers 60 visits per user in 10 minutes, so more than about 4 runs in 10 minutes
   fail in `gifts.spec.ts` with "The cat was asked too often".
 - `gifts.spec.ts` counts days in Vietnam time: do not run the suite across midnight there.
+  In CI (job `e2e`) a run that crosses 17:00 UTC can fail for the same reason: run the job again.
 - The setup creates (or unhides) three places, `E2E Cà phê`, `E2E Quán ăn` and
   `E2E Rooftop`, next to the Quận 3 centre. They stay in the dev catalogue and top the
   suggestions there; hide them in `/admin/places` for manual testing (the next e2e run
   unhides them). It keeps two gift ideas the same way, `E2E Khung ảnh` and `E2E Hộp nhạc`
   (hide them in `/admin/gift-ideas`).
+
+GitHub Actions runs all of these on every pull request and on `main`
+(`.github/workflows/ci.yml`). When the end-to-end tests fail there, the Playwright report is
+attached to the run for 7 days.
 
 ## Third-party data
 

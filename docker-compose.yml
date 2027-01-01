@@ -38,7 +38,9 @@ services:
       # so the volume is mounted on the parent directory.
       - postgres-data:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U datenaow -d datenaow"]
+      # Over TCP: while a new database is being set up, a temporary server
+      # answers on the Unix socket only, and the backend would start too early.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U datenaow -d datenaow"]
       interval: 5s
       timeout: 5s
       retries: 10

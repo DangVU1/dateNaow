@@ -214,7 +214,7 @@ jobs:
           POSTGRES_DB: datenaow
         ports: ['5432:5432']
         options: >-
-          --health-cmd "pg_isready -U datenaow -d datenaow"
+          --health-cmd "pg_isready -h 127.0.0.1 -U datenaow -d datenaow"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       # Throwaway database of this job. `#[sqlx::test]` creates one per test.
@@ -292,7 +292,7 @@ jobs:
 
 - [x] **Step 2:** Kiểm tra cú pháp YAML trên máy, rồi chạy lại từng lệnh `run` ở máy khi có thể. Nếu tên feature `postgres` của `sqlx-cli` 0.9.1 không đúng, xem `cargo info sqlx-cli@0.9.1`.
 - [x] **Step 3: Commit** `ci: check backend and frontend on every pull request`
-- [ ] **Step 4: [Chờ duyệt push]** Push nhánh, mở PR nháp. Mọi job phải xanh, và số test khớp mốc ở Task 0.
+- [ ] **Step 4: [Chờ duyệt push]** Push nhánh, mở PR nháp. Mọi job phải xanh, và số test khớp mốc ở Task 0. *(2027-01-01: PR #9 đã merge, CI xanh trên PR và trên `main`; số test chưa đối chiếu vì log cần đăng nhập GitHub.)*
 - [ ] **Step 5: Chứng minh CI bắt được lỗi.** Trên một nhánh tạm, **ba commit riêng**, vì job `backend` dừng ở lệnh đỏ đầu tiên (cần duyệt push riêng; xong thì xóa nhánh):
   1. làm hỏng một test backend và một test frontend → `cargo test` và một shard `frontend-test` đỏ;
   2. sửa một câu SQL mà không chạy `prepare` → `cargo clippy` đỏ (chế độ offline không tìm thấy câu đó);
@@ -302,7 +302,7 @@ jobs:
 
 **Files:** sửa `.github/workflows/ci.yml`.
 
-- [ ] **Step 1:** Thêm job:
+- [x] **Step 1:** Thêm job:
 
 ```yaml
   e2e:
@@ -325,7 +325,7 @@ jobs:
           workspaces: backend
           # Pull requests read the cache of main but do not fill the quota.
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: cp backend/.env.example backend/.env   # dev-only values
+      - run: cp backend/.env.example backend/.env # dev-only values
       - run: docker compose up --build -d --wait
       - run: cargo build --locked --bin make_admin
         working-directory: backend
@@ -340,7 +340,7 @@ jobs:
       - run: npm run e2e
         working-directory: frontend
       - if: failure()
-        run: docker compose logs --no-color backend
+        run: docker compose ps -a && docker compose logs --no-color
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -349,8 +349,8 @@ jobs:
           retention-days: 7
 ```
 
-- [ ] **Step 2:** Ghi trong README: `gifts.spec.ts` đếm ngày theo giờ Việt Nam, nên lượt CI chạy đúng 00:00 giờ VN (17:00 UTC) có thể đỏ; chạy lại job.
-- [ ] **Step 3: Commit** `ci: run the end-to-end suite`
+- [x] **Step 2:** Ghi trong README: `gifts.spec.ts` đếm ngày theo giờ Việt Nam, nên lượt CI chạy đúng 00:00 giờ VN (17:00 UTC) có thể đỏ; chạy lại job.
+- [x] **Step 3: Commit** `ci: run the end-to-end suite`. Kèm một sửa nhỏ trong `docker-compose.yml`: healthcheck của Postgres đi qua TCP, để backend không khởi động khi DB trống còn đang được tạo.
 - [ ] **Step 4: [Chờ duyệt push]** Chạy 3 lượt liên tiếp; cả ba phải xanh. Đỏ thì tìm nguyên nhân, **không** thêm `retries`.
 - [ ] **Step 5: [Chủ dự án]** Sau khi PR merge, bật các mục của P69 trên GitHub. Tên job bắt buộc: `backend`, `frontend`, `frontend-test (1)`, `(2)`, `(3)`, `e2e`, và `smoke` sau Task 5.
 
@@ -628,7 +628,7 @@ services:
       - postgres-data:/var/lib/postgresql
     networks: [data]
     healthcheck:
-      test: ['CMD-SHELL', 'pg_isready -U datenaow -d datenaow']
+      test: ['CMD-SHELL', 'pg_isready -h 127.0.0.1 -U datenaow -d datenaow']
       interval: 5s
       timeout: 5s
       retries: 10
