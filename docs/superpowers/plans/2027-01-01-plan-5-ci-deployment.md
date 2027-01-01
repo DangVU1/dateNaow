@@ -725,7 +725,7 @@ fi
 
 **Files:** sửa `ci.yml`; tạo `deploy/deploy.sh`.
 
-- [ ] **Step 1** (chưa làm: chờ Task 5 merge, vì Task 5 đang sửa `ci.yml`)**:** Thêm job `publish`: `needs: [backend, frontend, frontend-test, e2e, smoke]`, `if: github.event_name == 'push' && github.ref == 'refs/heads/main'`, `permissions: { contents: read, packages: write }`. Tải artifact của `smoke` bằng `actions/download-artifact`, `docker load`, đăng nhập bằng `docker login ghcr.io --password-stdin` với `GITHUB_TOKEN`, rồi đẩy `ghcr.io/dangvu1/datenaow-{backend,web}:${{ github.sha }}`. Job này không build gì và không chạy script nào của repo. So image ID trước và sau khi tải: phải trùng với image `smoke` đã thử.
+- [x] **Step 1** (chưa kiểm chứng: job chỉ chạy thật sau khi merge vào `main`)**:** Thêm job `publish`: `needs: [backend, frontend, frontend-test, e2e, smoke]`, `if: github.event_name == 'push' && github.ref == 'refs/heads/main'`, `permissions: { contents: read, packages: write }`. Tải artifact của `smoke` bằng `actions/download-artifact`, `docker load`, đăng nhập bằng `docker login ghcr.io --password-stdin` với `GITHUB_TOKEN`, rồi đẩy `ghcr.io/dangvu1/datenaow-{backend,web}:${{ github.sha }}`. Job này không build gì và không chạy script nào của repo. So image ID trước và sau khi tải: phải trùng với image `smoke` đã thử.
 - [x] **Step 2: `deploy.sh`** (thêm `deploy/.last-good` vào `.gitignore`). Bản dưới đây là bản gốc; `deploy/deploy.sh` trong repo mới là bản đúng, đã sửa sau khi thử và review:
 
 ```bash
@@ -834,7 +834,7 @@ echo "deployed $tag (previous good version: ${last_good:-none})"
   7. sau mỗi ca, `docker compose ps` và `docker compose exec backend make_admin` gõ tay chạy được.
 
   Migration thử và các commit thử chỉ nằm trong clone tạm.
-- [ ] **Step 4: Commit** `feat(deploy): publish images and add the deploy script`
+- [x] **Step 4: Commit** `feat(deploy): add the deploy script` và `ci: publish the tested images`
 - [ ] **Step 5: [Chờ duyệt push và merge]** Sau khi merge: job `publish` xanh. **[Chủ dự án]** đặt hai package ở chế độ public (O14 (a)). Kiểm tra từ máy chưa đăng nhập GHCR: `docker manifest inspect` chạy được.
 
 ## Task 8: Hướng dẫn vận hành
