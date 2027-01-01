@@ -152,3 +152,41 @@ jobs:
           name: playwright-report
           path: frontend/playwright-report
           retention-days: 7
+
+  # Builds the production images and tests the production stack with them.
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # One cache scope per image, or each would overwrite the other's.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: backend
+          load: true
+          tags: datenaow-backend:${{ github.sha }}
+          cache-from: type=gha,scope=backend
+          # Pull requests read the cache of main but do not fill the quota.
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=backend,mode=max' || '' }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: frontend
+          load: true
+          tags: datenaow-web:${{ github.sha }}
+          cache-from: type=gha,scope=web
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=web,mode=max' || '' }}
+      - run: ./deploy/smoke.sh datenaow-backend datenaow-web "$GITHUB_SHA"
+      # The images that passed, for the job that publishes them.
+      - if: github.ref == 'refs/heads/main'
+        run: |
+          set -o pipefail
+          docker save "datenaow-backend:$GITHUB_SHA" "datenaow-web:$GITHUB_SHA" | gzip > images.tar.gz
+      - if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: images
+          path: images.tar.gz
+          retention-days: 1
