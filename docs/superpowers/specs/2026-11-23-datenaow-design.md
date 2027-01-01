@@ -27,6 +27,7 @@ Hai câu hỏi trung tâm là "đi đâu?" và "tặng gì?". Lời đáp đư�
 - Gợi ý địa điểm từ **kho địa điểm tự chọn lọc ở Sài Gòn**.
 - Gợi ý quà bằng chấm điểm theo luật. Mèo nói câu "Bạn có biết?" vào các dịp: buổi hẹn, ngày lễ của cặp đôi, sinh nhật.
 - Trang quản trị để nhập địa điểm, kho ý tưởng quà và từ điển từ khóa.
+- *Sửa đổi 2027-01-01 (`docs/DECISIONS.md` #72-#83):* trang chính sách quyền riêng tư, đồng ý khi đăng ký, tải dữ liệu của mình và tự xóa tài khoản (kế hoạch 6).
 
 ### Ngoài phạm vi (bản đầu)
 - Gợi ý cửa hàng mua quà. Người tặng tự tìm chỗ mua.
@@ -86,6 +87,7 @@ Hai câu hỏi trung tâm là "đi đâu?" và "tặng gì?". Lời đáp đư�
 - Access token sống ngắn (khoảng 15 phút). Refresh token sống dài (khoảng 30 ngày), được lưu trong cookie httpOnly và có thể thu hồi. Như vậy người dùng không phải đăng nhập lại thường xuyên.
 - Gửi email bằng SMTP qua crate `lettre`. Môi trường phát triển dùng Mailpit trong docker-compose. Nhà cung cấp SMTP thật do người triển khai chọn.
 - Giới hạn số lần đăng nhập sai theo IP và theo email.
+- *Sửa đổi 2027-01-01 (`docs/DECISIONS.md` #73, #75-#79):* khi đăng ký phải đồng ý chính sách và xác nhận đủ 18 tuổi; chính sách đổi về nội dung thì hỏi lại; vị trí có đồng ý riêng và rút lại được. Người dùng tải được dữ liệu của mình và tự xóa tài khoản bằng cách gõ lại mật khẩu; xóa có hiệu lực ngay, không khôi phục được.
 - Trong phần cài đặt tài khoản có mục **giới tính**, dùng để quyết định ai được gợi ý quà vào một số ngày lễ (xem 7.3).
   - Có các lựa chọn Nam, Nữ, Khác và Không muốn nói. Mục này không bắt buộc và đổi được bất cứ lúc nào. Giới tính không bao giờ hiện cho người kia.
 
@@ -106,6 +108,7 @@ Hai câu hỏi trung tâm là "đi đâu?" và "tặng gì?". Lời đáp đư�
   - Bấm "Có" sẽ mở kho "Về người ấy" và danh sách mong muốn để người dùng sửa. Bấm "Không" thì giữ nguyên. Ghi chú đang có sẽ được dùng để gợi ý cho người mới.
 - **Người chưa từng liên kết** tự quản lý ghi chú của mình. Hệ thống không hỏi gì.
 - Khi hủy, các buổi hẹn chưa diễn ra của cặp đó bị hủy theo. Buổi hẹn đã diễn ra vẫn được giữ làm lịch sử của từng người.
+  - *Sửa đổi 2027-01-01 (`docs/DECISIONS.md` #74):* khi một người xóa tài khoản, với người kia mọi thứ diễn ra như một lần hủy liên kết. Các buổi hẹn cùng chọn vẫn ở lại trong lịch sử của người kia, không còn gắn với người đã xóa.
 - Khi liên kết, người dùng có thể nhập **ngày bắt đầu yêu nhau**, dùng cho dịp kỷ niệm.
 
 ### 6.3 Kho "Về người ấy"
@@ -341,6 +344,7 @@ Modular monolith theo Clean Architecture, cấu trúc như trong `.claude/CLAUDE
 | `date_plans` | buổi hẹn, khung chat chọn địa điểm, lựa chọn đang chờ, WebSocket |
 | `gifts` | kho ý tưởng quà, dịp tặng (7.3), chọn quà (7.4), lịch sử gợi ý |
 | `admin` | các API quản trị, chỉ gom route và kiểm tra quyền; logic nằm trong các module trên |
+| `privacy` | thông tin chính sách, đồng ý, tải dữ liệu, xóa tài khoản (*thêm 2027-01-01, `docs/DECISIONS.md` #83*) |
 
 **Cập nhật tức thì:**
 - Dùng WebSocket sẵn có của Axum cho khung chat chọn địa điểm.
