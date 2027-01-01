@@ -165,16 +165,16 @@ docs/deployment.md                  # hướng dẫn vận hành
 ## Task 0: Chuẩn bị (không viết code)
 
 - [x] **Step 1:** Ghi câu trả lời O14-O21 và việc duyệt P67-P84 vào `docs/DECISIONS.md` từ #65. Nếu chọn O17 (a), thêm dòng "*Sửa đổi …*" vào spec §8, phần Hạ tầng.
-- [ ] **Step 2:** Tách nhánh `feat/plan-5-ci-deployment` từ `main` mới nhất (sau khi tài liệu kế hoạch này đã merge).
-- [ ] **Step 3:** Chạy toàn bộ kiểm tra ở `.claude/CLAUDE.md` §15, ghi số test làm mốc.
-- [ ] **Step 4:** Kiểm tra lại bảng phiên bản: `git ls-remote --tags https://github.com/<owner>/<action>` cho từng action, `docker manifest inspect <image>` cho từng image. SHA hoặc tag khác thì sửa bảng trước khi dùng.
-- [ ] **Step 5: Commit** `docs: record plan 5 decisions`
+- [x] **Step 2:** Tách nhánh `feat/plan-5-ci-deployment` từ `main` mới nhất (`bbd38bd`). Tài liệu kế hoạch nằm luôn trên nhánh này (`1b23ffd`), không chờ merge riêng.
+- [x] **Step 3:** Chạy toàn bộ kiểm tra ở `.claude/CLAUDE.md` §15, ghi số test làm mốc. **Mốc 2027-01-01, tất cả xanh:** backend 692 unit + 495 tích hợp; frontend 666 test (ba shard 224 + 230 + 212); e2e 6.
+- [x] **Step 4:** Kiểm tra lại bảng phiên bản: `git ls-remote --tags https://github.com/<owner>/<action>` cho từng action, `docker manifest inspect <image>` cho từng image. SHA hoặc tag khác thì sửa bảng trước khi dùng.
+- [x] **Step 5: Commit** `docs: record plan 5 baseline`
 
 ## Task 1: CI cho backend và frontend
 
 **Files:** tạo `.github/workflows/ci.yml`.
 
-- [ ] **Step 1:** Viết workflow:
+- [x] **Step 1:** Viết workflow:
 
 ```yaml
 name: CI
@@ -232,6 +232,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: backend
+          # Pull requests read the cache of main but do not fill the quota.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - run: cargo test --locked
@@ -288,10 +290,13 @@ jobs:
       - run: npm test -- --shard=${{ matrix.shard }}/3 --maxWorkers=3
 ```
 
-- [ ] **Step 2:** Kiểm tra cú pháp YAML trên máy, rồi chạy lại từng lệnh `run` ở máy khi có thể. Nếu tên feature `postgres` của `sqlx-cli` 0.9.1 không đúng, xem `cargo info sqlx-cli@0.9.1`.
-- [ ] **Step 3: Commit** `ci: check backend and frontend on every pull request`
+- [x] **Step 2:** Kiểm tra cú pháp YAML trên máy, rồi chạy lại từng lệnh `run` ở máy khi có thể. Nếu tên feature `postgres` của `sqlx-cli` 0.9.1 không đúng, xem `cargo info sqlx-cli@0.9.1`.
+- [x] **Step 3: Commit** `ci: check backend and frontend on every pull request`
 - [ ] **Step 4: [Chờ duyệt push]** Push nhánh, mở PR nháp. Mọi job phải xanh, và số test khớp mốc ở Task 0.
-- [ ] **Step 5: Chứng minh CI bắt được lỗi.** Trên một nhánh tạm: làm hỏng một test backend, một test frontend và sửa một câu SQL mà không chạy `prepare`. Ba job tương ứng phải đỏ. Xóa nhánh tạm (cũng cần duyệt push).
+- [ ] **Step 5: Chứng minh CI bắt được lỗi.** Trên một nhánh tạm, **ba commit riêng**, vì job `backend` dừng ở lệnh đỏ đầu tiên (cần duyệt push riêng; xong thì xóa nhánh):
+  1. làm hỏng một test backend và một test frontend → `cargo test` và một shard `frontend-test` đỏ;
+  2. sửa một câu SQL mà không chạy `prepare` → `cargo clippy` đỏ (chế độ offline không tìm thấy câu đó);
+  3. thêm migration tạm đổi NOT NULL của một cột đang được `query!` đọc, sao cho test vẫn xanh → đỏ ở "Check the committed query data". Đây là ca duy nhất mà riêng bước này bắt được.
 
 ## Task 2: CI cho e2e
 
@@ -318,6 +323,8 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: backend
+          # Pull requests read the cache of main but do not fill the quota.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cp backend/.env.example backend/.env   # dev-only values
       - run: docker compose up --build -d --wait
       - run: cargo build --locked --bin make_admin
