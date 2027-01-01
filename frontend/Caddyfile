@@ -8,13 +8,22 @@
 	request>client_ip delete
 	# Network errors name both ends of the connection.
 	error regexp "[^ ]+->[^ ]+" "REDACTED"
+	# Certificate and admin logs keep the same facts at the top level.
+	uri regexp "\?.*" "?REDACTED"
+	headers delete
+	remote delete
+	remote_addr delete
+	remote_ip delete
+	remote_port delete
+	user_agent delete
 }
 
 {
 	# No access log (P76). Caddy logs an error that `handle_errors` answered at
 	# DEBUG only, so these need a logger of their own to be seen at all. Their
 	# message is left out: it can hold the client's address, and filters only
-	# change fields. `status` and `uri` stay.
+	# change fields. `status` and `uri` stay; for the cause of a 502, look at the
+	# backend. Never turn on `debug` here: it logs addresses inside messages.
 	log errors {
 		level DEBUG
 		include http.log.error
