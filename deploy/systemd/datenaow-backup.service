@@ -1,0 +1,24 @@
+# Copy both units to /etc/systemd/system/, then:
+#   systemctl daemon-reload && systemctl enable --now datenaow-backup.timer
+# To be told when backups stop, run `systemctl edit datenaow-backup.service`:
+#   [Service]
+#   Environment=BACKUP_PING_URL=https://...
+[Unit]
+Description=Encrypted off-site backup of dateNaow
+Wants=network-online.target
+Requires=docker.service
+After=network-online.target docker.service
+# At most 3 tries, see Restart= below. To start it by hand after that:
+#   systemctl reset-failed datenaow-backup.service
+StartLimitIntervalSec=12h
+StartLimitBurst=3
+
+[Service]
+Type=oneshot
+ExecStart=/opt/datenaow/deploy/backup.sh
+# After a reboot the timer may fire before PostgreSQL is ready.
+Restart=on-failure
+RestartSec=10min
+# A hung backup must fail instead of blocking every later one.
+TimeoutStartSec=2h
+# No PrivateTmp=: the Docker daemon must see the script's temporary directory.
