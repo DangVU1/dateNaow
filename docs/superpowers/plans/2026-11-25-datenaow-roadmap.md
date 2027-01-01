@@ -119,7 +119,7 @@ Thứ tự này bắt buộc. Kế hoạch 3 cần cặp đôi và thẻ sở th
 
 ## Ngoài bốn kế hoạch (làm sau, khi chủ dự án muốn triển khai thật)
 
-**Kế hoạch 5:** `2027-01-01-plan-5-ci-deployment.md` (đã duyệt: `docs/DECISIONS.md` #65-#71, chưa làm) gồm các mục dưới đây, trừ object storage (#67). **Kế hoạch 6:** `2027-01-01-plan-6-privacy-account-deletion.md` (chính sách quyền riêng tư, đồng ý, tải dữ liệu, xóa tài khoản; đã duyệt: #72-#83, chưa làm). Bắt đầu sau Task 3-8 của kế hoạch 5; cần xong trước khi mở cho thêm người dùng (#69).
+**Kế hoạch 5:** `2027-01-01-plan-5-ci-deployment.md` (đã duyệt: `docs/DECISIONS.md` #65-#71) gồm các mục dưới đây, trừ object storage (#67). Task 1-7 đã vào `main` ngày 2027-01-01 (PR #9-#17); Task 8 (hướng dẫn vận hành `docs/deployment.md`) đã xong. Còn lại: Task 9, lần triển khai đầu tiên, do chủ dự án làm theo hướng dẫn đó sau khi luật sư trả lời (#80), rồi Task 10. **Kế hoạch 6:** `2027-01-01-plan-6-privacy-account-deletion.md` (chính sách quyền riêng tư, đồng ý, tải dữ liệu, xóa tài khoản; đã duyệt: #72-#83, chưa làm). Bắt đầu sau Task 3-8 của kế hoạch 5; cần xong trước khi mở cho thêm người dùng (#69).
 
 - Reverse proxy (Caddy hoặc Nginx) phục vụ bản build của frontend và chuyển `/api` cùng WebSocket sang backend (spec §8).
 - Nhà cung cấp SMTP thật, chuyển ảnh sang object storage, sao lưu cơ sở dữ liệu.
