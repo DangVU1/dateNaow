@@ -153,13 +153,11 @@ so pages do not update by themselves. Use USB port forwarding instead (Chrome on
 `docker compose up -d backend`; `docker compose restart` does not reread `.env`) and Vite must allow its host
 name (`server.allowedHosts`).
 
-Docker Compose is for local development only. Behind its published port every client
-appears to the backend with the same IP, so the per-IP limits are shared and the
-per-(email, IP) limits act like per-email limits (one person can lock out another); a real
-deployment needs a reverse proxy that appends the client address and `TRUST_PROXY=true`.
-That proxy serves the frontend and forwards both `/api` (with WebSocket upgrade, for
-`/api/v1/date-plans/{id}/ws`) and `/media` (place photos) to the backend, as the Vite dev
-server does in `frontend/vite.config.ts`.
+The `docker-compose.yml` in the repository root is for local development only. Behind its
+published port every client appears to the backend with the same IP, so the per-IP limits are
+shared and the per-(email, IP) limits act like per-email limits (one person can lock out
+another). The production stack in `deploy/` puts Caddy in front, see
+[Deployment](#deployment).
 
 To run the backend with `cargo run` instead of Docker, start only the services it needs
 (`docker compose up -d postgres mailpit`), then `cd backend && cargo run`.
@@ -226,6 +224,22 @@ npm run e2e                                   # starts `npm run dev` if nothing 
 GitHub Actions runs all of these on every pull request and on `main`
 (`.github/workflows/ci.yml`). When the end-to-end tests fail there, the Playwright report is
 attached to the run for 7 days.
+
+## Deployment
+
+[`docs/deployment.md`](docs/deployment.md) explains, step by step, how to run dateNaow on a
+server: DNS, server setup, `deploy/deploy.sh`, going back, encrypted backups, restoring,
+changing secrets and regular work. Production uses `deploy/docker-compose.yml` with the images
+that CI publishes for every merge into `main`; only its `web` service (Caddy) is reachable from
+outside.
+
+To try that stack on your own machine with throwaway data (ports 80 and 443 must be free):
+
+```sh
+docker build -t datenaow-backend:local backend
+docker build -t datenaow-web:local frontend
+./deploy/smoke.sh datenaow-backend datenaow-web local
+```
 
 ## Third-party data
 

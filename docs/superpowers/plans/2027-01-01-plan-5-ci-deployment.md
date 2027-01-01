@@ -841,7 +841,7 @@ echo "deployed $tag (previous good version: ${last_good:-none})"
 
 **Files:** tạo `docs/deployment.md`; sửa `README.md`, lộ trình, `.claude/CLAUDE.md` §0.2, §2.3, §2.4.
 
-- [ ] **Step 1:** Viết `docs/deployment.md` (tiếng Anh), mỗi mục là lệnh chạy được kèm kết quả mong đợi:
+- [x] **Step 1:** Viết `docs/deployment.md` (tiếng Anh), mỗi mục là lệnh chạy được kèm kết quả mong đợi:
   1. **Chuẩn bị:** VPS, tên miền, SMTP, kho sao lưu, trình quản lý mật khẩu.
   2. **DNS:** bản ghi A; không AAAA; không proxy của Cloudflare; SPF, DKIM, DMARC theo hướng dẫn của nhà cung cấp SMTP.
   3. **Máy chủ (P83):** người dùng thường, khóa SSH, tắt đăng nhập bằng mật khẩu **sau khi đã thử khóa ở cửa sổ thứ hai**, `ufw`, `unattended-upgrades`, swap, Docker từ kho chính thức. Ghi rõ: cổng do Docker mở không đi qua `ufw`, nên chỉ `web` được có `ports`.
@@ -850,8 +850,8 @@ echo "deployed $tag (previous good version: ${last_good:-none})"
   6. **Khôi phục thật** từng bước, kể cả sang máy chủ mới. Thư mục ảnh khôi phục sang volume mới phải `chown -R 10001`. Có cảnh báo: thao tác này ghi đè dữ liệu hiện tại. Kèm cách lấy lại tệp B2 đã bị ẩn trong 7 ngày.
   7. **Xoay secret:** `JWT_SECRET` (mọi access token hết hiệu lực, app tự làm mới), `KEYWORD_USER_SECRET` (kèm `TRUNCATE unrecognized_keywords CASCADE`), mật khẩu DB (`ALTER ROLE` trước rồi mới đổi `.env`), SMTP, khóa sao lưu.
   8. **Việc định kỳ:** hằng tháng cập nhật máy chủ và xem cảnh báo Dependabot; hằng quý chạy `restore-drill.sh`.
-- [ ] **Step 2:** Một subagent `reviewer` đọc như người chưa từng triển khai và chỉ ra bước thiếu.
-- [ ] **Step 3: Commit** `docs: add the deployment guide`
+- [x] **Step 2:** Một subagent `reviewer` đọc như người chưa từng triển khai và chỉ ra bước thiếu.
+- [x] **Step 3: Commit** `docs: add the deployment guide`
 
 ## Task 9: Triển khai lần đầu (Phần 2)
 
