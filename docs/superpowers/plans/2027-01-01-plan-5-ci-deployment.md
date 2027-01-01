@@ -536,7 +536,7 @@ COPY --from=build /app/dist /srv
 
 **Files:** tạo `deploy/docker-compose.yml`, `deploy/.env.example`, `deploy/smoke.sh`; sửa `ci.yml`.
 
-- [ ] **Step 1: `deploy/docker-compose.yml`:**
+- [x] **Step 1: `deploy/docker-compose.yml`:**
 
 ```yaml
 # Production stack (plan 5). Development uses ../docker-compose.yml instead.
@@ -646,8 +646,8 @@ volumes:
   uploads:
 ```
 
-- [ ] **Step 2: `deploy/.env.example`:** mọi biến ở trên, để trống phần secret, và `IMAGE_TAG=` (do `deploy.sh` điền). `APP_DOMAIN` chỉ là tên miền, không có `https://`. Ghi cách tạo: `openssl rand -hex 32` cho `POSTGRES_PASSWORD` (chỉ hex vì nằm trong URL), `JWT_SECRET`, `KEYWORD_USER_SECRET`. Giá trị có ký tự `$` hoặc `#` đặt trong nháy đơn. `POSTGRES_PASSWORD` chỉ có tác dụng lúc tạo volume lần đầu.
-- [ ] **Step 3: `deploy/smoke.sh`:** nhận tên hai image và tag, tự tạo file env tạm với secret ngẫu nhiên, `APP_DOMAIN=localhost`, `HSTS_MAX_AGE=0` (nếu không, trình duyệt có thể ép `http://localhost:5173` sang HTTPS), `SMTP_TLS=starttls`, `SMTP_HOST=smtp.invalid`. Đặt `COMPOSE_PROJECT_NAME=datenaow-smoke` và `COMPOSE_ENV_FILES=<file tạm>`. `trap` chỉ dọn project `datenaow-smoke`; cờ `--keep` giữ stack lại và in hai biến đó để dùng tiếp. Kiểm tra (`curl -k`):
+- [x] **Step 2: `deploy/.env.example`:** mọi biến ở trên, để trống phần secret, và `IMAGE_TAG=` (do `deploy.sh` điền). `APP_DOMAIN` chỉ là tên miền, không có `https://`. Ghi cách tạo: `openssl rand -hex 32` cho `POSTGRES_PASSWORD` (chỉ hex vì nằm trong URL), `JWT_SECRET`, `KEYWORD_USER_SECRET`. Giá trị có ký tự `$` hoặc `#` đặt trong nháy đơn. `POSTGRES_PASSWORD` chỉ có tác dụng lúc tạo volume lần đầu.
+- [x] **Step 3: `deploy/smoke.sh`:** nhận tên hai image và tag, tự tạo file env tạm với secret ngẫu nhiên, `APP_DOMAIN=localhost`, `HSTS_MAX_AGE=0` (nếu không, trình duyệt có thể ép `http://localhost:5173` sang HTTPS), `SMTP_TLS=starttls`, `SMTP_HOST=smtp.invalid`. Đặt `COMPOSE_PROJECT_NAME=datenaow-smoke` và `COMPOSE_ENV_FILES=<file tạm>`. `trap` chỉ dọn project `datenaow-smoke`; cờ `--keep` giữ stack lại và in hai biến đó để dùng tiếp. Kiểm tra (`curl -k`):
   1. `GET /api/v1/health` → 200; `GET http://localhost/` → chuyển sang HTTPS;
   2. `GET /` và `GET /date-plans/abc` → 200 HTML, `no-cache`, đủ header của P72;
   3. `GET /assets/khong-co.js` → 404, không phải HTML, **vẫn đủ header của P72**; một tệp `/assets/*` thật → `immutable`;
@@ -658,10 +658,10 @@ volumes:
   8. `docker inspect` cho thấy `HostConfig.PortBindings` của `postgres` và `backend` rỗng;
   9. `docker compose exec backend make_admin` thoát với mã 1 và in cách dùng;
   10. dừng `backend`, gọi `/api/v1/places?q=CANARYLOG&code=MEO-AAAAAA` → 502 dạng JSON. Log của `web` **phải có** dòng lỗi chứa `REDACTED`, và **không có** `CANARYLOG` hay `MEO-AAAAAA`. Không có dòng lỗi nào thì bước này là thất bại, không phải đạt.
-- [ ] **Step 4:** Chạy `smoke.sh` trên máy. Cổng 80/443 bận thì báo rõ rồi dừng, không tắt chương trình khác.
-- [ ] **Step 5: Kiểm tra tay CSP.** Chạy `smoke.sh --keep`, mở `https://localhost` (chứng chỉ nội bộ của Caddy) ở cỡ 375×812 với hai tài khoản: trang chủ có mèo, buổi hẹn cùng chọn cập nhật tức thì, định vị, admin tải và xem trước ảnh. Console không có lỗi CSP. Cần nới CSP thì ghi lý do.
-- [ ] **Step 6:** Thêm job `smoke` vào `ci.yml`: build hai image bằng `docker/setup-buildx-action` và `docker/build-push-action` (`load: true`; `cache-from`/`cache-to` kiểu `gha` với `scope=backend` và `scope=web` riêng, `mode=max`, nếu không hai image ghi đè cache của nhau), rồi chạy `deploy/smoke.sh`. Trên `main`, sau khi smoke xanh: `docker save` cả hai image, nén, tải lên artifact giữ 1 ngày cho job `publish`.
-- [ ] **Step 7: Commit** `build: add production compose stack with smoke test`
+- [x] **Step 4:** Chạy `smoke.sh` trên máy. Cổng 80/443 bận thì báo rõ rồi dừng, không tắt chương trình khác.
+- [x] **Step 5: Kiểm tra tay CSP.** Chạy `smoke.sh --keep`, mở `https://localhost` (chứng chỉ nội bộ của Caddy) ở cỡ 375×812 với hai tài khoản: trang chủ có mèo, buổi hẹn cùng chọn cập nhật tức thì, định vị, admin tải và xem trước ảnh. Console không có lỗi CSP. Cần nới CSP thì ghi lý do.
+- [x] **Step 6:** Thêm job `smoke` vào `ci.yml`: build hai image bằng `docker/setup-buildx-action` và `docker/build-push-action` (`load: true`; `cache-from`/`cache-to` kiểu `gha` với `scope=backend` và `scope=web` riêng, `mode=max`, nếu không hai image ghi đè cache của nhau), rồi chạy `deploy/smoke.sh`. Trên `main`, sau khi smoke xanh: `docker save` cả hai image, nén, tải lên artifact giữ 1 ngày cho job `publish`.
+- [x] **Step 7: Commit** `build: add production compose stack with smoke test`
 
 ## Task 6: Sao lưu và khôi phục
 

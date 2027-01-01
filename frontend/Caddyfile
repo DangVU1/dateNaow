@@ -37,7 +37,8 @@
 		}
 	}
 	log default {
-		exclude http.log.error
+		# admin.api: the container health check would fill the log.
+		exclude http.log.error admin.api
 		format filter {
 			wrap json
 			fields {
