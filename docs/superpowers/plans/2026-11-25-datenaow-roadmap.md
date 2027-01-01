@@ -119,6 +119,8 @@ Thứ tự này bắt buộc. Kế hoạch 3 cần cặp đôi và thẻ sở th
 
 ## Ngoài bốn kế hoạch (làm sau, khi chủ dự án muốn triển khai thật)
 
+**Kế hoạch 5:** `2027-01-01-plan-5-ci-deployment.md` (đã duyệt: `docs/DECISIONS.md` #65-#71, chưa làm) gồm các mục dưới đây, trừ object storage (#67). **Kế hoạch 6** (chính sách quyền riêng tư, đồng ý khi đăng ký, xóa tài khoản) chưa viết; cần xong trước khi mở cho thêm người dùng (#69).
+
 - Reverse proxy (Caddy hoặc Nginx) phục vụ bản build của frontend và chuyển `/api` cùng WebSocket sang backend (spec §8).
 - Nhà cung cấp SMTP thật, chuyển ảnh sang object storage, sao lưu cơ sở dữ liệu.
 - Pipeline CI (GitHub Actions hoặc công cụ tương tự).

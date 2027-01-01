@@ -604,3 +604,59 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** accept (chosen); send an opaque token with each suggestion and compare it when the user chooses, which changes the API contract of P59.
 - **Rationale:** the stored choice is never shown to anyone. It only lowers the score of that gift at later occasions, so at worst a wrong gift gets the −3. Nothing private leaks. Read from the code in the whole-branch review of plan 4 Task 13, not reproduced.
 - **Source:** owner's explicit acceptance in the plan 4 Task 13 chat on 2026-12-31 ("Chấp nhận giới hạn hai tab, ghi vào DECISIONS"), following Claude's recommendation.
+
+## #65 — The repository stays public (O14)
+
+- **Date:** 2027-01-01
+- **Decision:** `DangVU1/dateNaow` stays public on GitHub, and so do its container images.
+- **Options considered:** public (chosen); private.
+- **Rationale:** Actions minutes are free, required checks work on the free plan, and the server needs no token to read code or images. The code, the spec, this log and the commit author emails are readable by anyone, so no secret, server address or personal data may be committed.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #66 — No server yet; its location is open (O15, O16)
+
+- **Date:** 2027-01-01
+- **Decision:** plan 5 Tasks 1-8 are done first, without a server. The server location (Singapore or Vietnam) and the domain are chosen before Task 9. Each purchase still needs its own approval.
+- **Options considered:** decide later (chosen); a VPS in Singapore now; a VPS in Vietnam now.
+- **Rationale:** Tasks 1-8 need only the repository. A database abroad may bring legal duties on cross-border transfer of personal data (plan 5, Appendix A); this was read in secondary sources only and needs a professional's answer.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #67 — Place photos stay on the server disk (O17, amends spec §8)
+
+- **Date:** 2027-01-01
+- **Decision:** the first real deployment keeps place photos in the `uploads` volume, with off-site backups, instead of moving them to object storage.
+- **Options considered:** disk with backups (chosen); object storage now, as spec §8 said.
+- **Rationale:** only admins upload photos, each at most 2 MB, and there is one instance. Object storage adds an SDK, keys and another point of failure without solving a present problem. Revisit with more than one instance or a full disk.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #68 — Email through Resend, backups to Backblaze B2 (O18, O19)
+
+- **Date:** 2027-01-01
+- **Decision:** password-reset emails go through Resend (port 465, implicit TLS). Backups are encrypted with restic and stored in Backblaze B2. Creating the accounts is left to the owner.
+- **Options considered:** email: Resend (chosen), Brevo, Amazon SES, Mailgun, Postmark; backups: B2 (chosen), Cloudflare R2, VPS snapshots only.
+- **Rationale:** both have a free tier that is enough at first (Resend: 100 emails a day; B2: 10 GB), and the restic documentation covers B2 through its S3 API. Snapshots alone are lost together with the VPS account.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #69 — First launch for acquaintances only; plan 6 before opening up (O20)
+
+- **Date:** 2027-01-01
+- **Decision:** the first launch is a trial for the owner and a few people who were told how their data is handled. A privacy policy, consent at sign-up and account deletion come in plan 6, before more users are invited.
+- **Options considered:** narrow trial (chosen); plan 6 first; open to everyone at once.
+- **Rationale:** the app holds private notes, birthdays and approximate locations, and has none of those three features. Known limit: sign-up stays open to anyone who knows the address; plan 5 only keeps the app out of search engines (`noindex`).
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #70 — The owner deploys by hand (O21)
+
+- **Date:** 2027-01-01
+- **Decision:** CI builds and publishes the images; the owner runs `deploy.sh` on the server.
+- **Options considered:** by hand (chosen); CI connects to the server over SSH after each merge.
+- **Rationale:** GitHub never holds a key to the server, and the owner picks the moment of the short interruption.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #71 — Plan 5 proposals P67-P84 approved
+
+- **Date:** 2027-01-01
+- **Decision:** the proposals P67-P84 of `docs/superpowers/plans/2027-01-01-plan-5-ci-deployment.md` are approved as written, including what they add: GitHub Actions pinned by SHA, the `caddy`, `restic/restic`, `curlimages/curl` and `node` images, and the `lettre` features `tokio1-rustls`, `ring` and `webpki-roots`. Deleted data leaves the backups after about 38 days (P80).
+- **Options considered:** the whole table (chosen); item by item.
+- **Rationale:** see the reason next to each proposal in the plan. To be checked with the real key in Task 9: whether `restic forget --prune` works with a B2 key that lacks `deleteFiles`. If it does not, P80 comes back to the owner.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
