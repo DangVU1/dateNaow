@@ -429,9 +429,9 @@ let builder = match settings.credentials {
 
 **Files:** sửa `backend/Dockerfile`, `.gitattributes`; tạo `frontend/Dockerfile`, `frontend/.dockerignore`, `frontend/Caddyfile`.
 
-- [ ] **Step 1: Backend.** Đổi cả hai lệnh build sang `--bin datenaow --bin make_admin`. Trong bước stub thêm `mkdir -p src/bin && echo 'fn main() {}' > src/bin/make_admin.rs`, và `touch` cả tệp đó ở bước build thật (nếu không, Cargo có thể giữ binary rỗng). Chép `make_admin` vào `/usr/local/bin`. Sửa chú thích cũ trong Dockerfile.
-- [ ] **Step 2:** Kiểm tra binary là bản thật: `docker run --rm <image> make_admin` phải in `cách dùng: make_admin <email>` và thoát với mã 1.
-- [ ] **Step 3: Frontend.**
+- [x] **Step 1: Backend.** Đổi cả hai lệnh build sang `--bin datenaow --bin make_admin`. Trong bước stub thêm `mkdir -p src/bin && echo 'fn main() {}' > src/bin/make_admin.rs`, và `touch` cả tệp đó ở bước build thật (nếu không, Cargo có thể giữ binary rỗng). Chép `make_admin` vào `/usr/local/bin`. Sửa chú thích cũ trong Dockerfile.
+- [x] **Step 2:** Kiểm tra binary là bản thật: `docker run --rm <image> make_admin` phải in `cách dùng: make_admin <email>` và thoát với mã 1.
+- [x] **Step 3: Frontend.**
 
 ```dockerfile
 # syntax=docker/dockerfile:1
@@ -450,7 +450,7 @@ COPY --from=build /app/dist /srv
 
   `.dockerignore`: `node_modules`, `dist`, `test-results`, `playwright-report`, `blob-report`, `e2e/.state.json`, `.env*`. **Không** bỏ `e2e`: `tsconfig.json` tham chiếu `tsconfig.e2e.json`, nên `tsc -b` cần thư mục này.
 
-- [ ] **Step 4: `Caddyfile`:**
+- [x] **Step 4: `Caddyfile`:**
 
 ```caddyfile
 {
@@ -529,8 +529,8 @@ COPY --from=build /app/dist /srv
 
   Tham số query hiện có (tìm trong code ngày 2027-01-01): `code`, `q` là nhạy cảm; `page`, `scope`, `from` và các bộ lọc admin thì không. Task này tìm lại một lần nữa. Khuôn JSON lỗi phải khớp `backend/src/shared/error.rs`; thử frontend khi backend tắt.
 
-- [ ] **Step 5:** `docker run --rm -e SITE_ADDRESS=localhost <image> caddy validate --config /etc/caddy/Caddyfile` báo hợp lệ.
-- [ ] **Step 6: Commit** `build: add production web image and ship make_admin`
+- [x] **Step 5:** `docker run --rm -e SITE_ADDRESS=localhost <image> caddy validate --config /etc/caddy/Caddyfile` báo hợp lệ.
+- [x] **Step 6: Commit** `build: add production web image and ship make_admin`
 
 ## Task 5: Compose production và smoke test
 

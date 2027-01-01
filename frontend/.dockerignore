@@ -1,0 +1,12 @@
+# Keep the build context small and never send secrets into the image.
+# `e2e` stays: tsconfig.json references tsconfig.e2e.json, so `tsc -b` needs it.
+node_modules
+dist
+coverage
+test-results
+playwright-report
+blob-report
+e2e/.state.json
+**/.env*
+Dockerfile
+.dockerignore

@@ -4,7 +4,8 @@
 *.sh text eol=lf
 Dockerfile text eol=lf
 *.Dockerfile text eol=lf
-docker-compose*.yml text eol=lf
+Caddyfile text eol=lf
+*.yml text eol=lf
 .env.example text eol=lf
 *.sql text eol=lf
 # Embedded with include_str!: keep these byte-for-byte (LF) on every checkout.
