@@ -390,7 +390,7 @@ impl SmtpEmailSender {
 
 `Config` thêm `smtp_tls: SmtpTls` và `smtp_credentials: Option<SmtpCredentials>`. `SMTP_PORT` vẫn phải đặt rõ khi dùng TLS; cổng mặc định 1025 chỉ hợp với Mailpit.
 
-- [ ] **Step 1: Test trước** (`config/mod.rs`):
+- [x] **Step 1: Test trước** (`config/mod.rs`):
   - không đặt gì → `SmtpTls::None`, không có đăng nhập;
   - `starttls`, `implicit`, không phân biệt hoa thường; giá trị lạ → lỗi nêu tên `SMTP_TLS`;
   - chỉ có username, hoặc chỉ có password → lỗi;
@@ -400,9 +400,9 @@ impl SmtpEmailSender {
   - `format!("{config:?}")` không chứa mật khẩu SMTP.
 
   Các test cũ dùng `COOKIE_SECURE=true` (hoặc bỏ trống, mặc định `true`) phải thêm `SMTP_TLS=starttls`. Chỉ thêm biến, không nới điều kiện test.
-- [ ] **Step 2: Test trước** (`email.rs`), dùng `tokio::net::TcpListener` giả một máy chủ SMTP không quảng cáo `STARTTLS`: gửi với `SmtpTls::StartTls` phải lỗi, và máy chủ giả **không nhận được** `AUTH`, `MAIL FROM` hay nội dung thư.
-- [ ] **Step 3:** Chạy test, xác nhận chúng thất bại đúng lý do.
-- [ ] **Step 4:** Thêm feature và viết code:
+- [x] **Step 2: Test trước** (`email.rs`), dùng `tokio::net::TcpListener` giả một máy chủ SMTP không quảng cáo `STARTTLS`: gửi với `SmtpTls::StartTls` phải lỗi, và máy chủ giả **không nhận được** `AUTH`, `MAIL FROM` hay nội dung thư.
+- [x] **Step 3:** Chạy test, xác nhận chúng thất bại đúng lý do.
+- [x] **Step 4:** Thêm feature và viết code:
 
 ```rust
 let builder = match settings.tls {
@@ -419,11 +419,11 @@ let builder = match settings.credentials {
 };
 ```
 
-- [ ] **Step 5:** `cargo tree -i native-tls` và `cargo tree -i aws-lc-rs` không tìm thấy gì. `cargo tree -d`: ghi lại crate trùng mới, nếu có. `docker build backend` chạy được.
-- [ ] **Step 6:** Chạy bản dev, xin đặt lại mật khẩu, thấy thư trong Mailpit như cũ.
-- [ ] **Step 7: [Chủ dự án, khi đã có tài khoản SMTP]** Chạy backend trên máy với thông tin thật trong `backend/.env`, gửi một thư đặt lại mật khẩu tới hộp thư của mình. Đây là lần đầu nhánh `implicit` và đăng nhập được thử thật; chưa làm thì ghi "chưa kiểm chứng". Phải qua trước Task 9.
-- [ ] **Step 8:** Cập nhật `.env.example`, `.claude/CLAUDE.md` §2.4, và dòng đầu `email.rs` (đang nói TLS để lại cho kế hoạch triển khai).
-- [ ] **Step 9: Commit** `feat(auth): send email over TLS with SMTP credentials`
+- [x] **Step 5:** `cargo tree -i native-tls` và `cargo tree -i aws-lc-rs` không tìm thấy gì. `cargo tree -d`: ghi lại crate trùng mới, nếu có. `docker build backend` chạy được.
+- [x] **Step 6:** Chạy bản dev, xin đặt lại mật khẩu, thấy thư trong Mailpit như cũ.
+- [ ] **Step 7: [Chủ dự án, khi đã có tài khoản SMTP]** Chạy backend trên máy với thông tin thật trong `backend/.env`, gửi một thư đặt lại mật khẩu tới hộp thư của mình. Đây là lần đầu nhánh `implicit` và đăng nhập được thử thật; chưa làm thì ghi "chưa kiểm chứng". Phải qua trước Task 9. **Chưa kiểm chứng (2027-01-01): chưa có tài khoản SMTP.**
+- [x] **Step 8:** Cập nhật `.env.example`, `.claude/CLAUDE.md` §2.4, và dòng đầu `email.rs` (đang nói TLS để lại cho kế hoạch triển khai).
+- [x] **Step 9: Commit** `feat(auth): send email over TLS with SMTP credentials`
 
 ## Task 4: Hai image production
 

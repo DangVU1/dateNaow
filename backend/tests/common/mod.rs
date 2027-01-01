@@ -26,7 +26,7 @@ use tokio::sync::Notify;
 use tower::ServiceExt;
 use uuid::Uuid;
 
-use datenaow::config::Config;
+use datenaow::config::{Config, SmtpTls};
 use datenaow::modules::auth::application::ports::{EmailSender, OutgoingEmail, SendEmailError};
 use datenaow::modules::gifts::domain::GiftWeights;
 use datenaow::modules::places::domain::Weights;
@@ -70,6 +70,8 @@ pub fn test_config() -> Config {
         trust_proxy: false,
         smtp_host: "unused-in-tests".to_owned(),
         smtp_port: 1025,
+        smtp_tls: SmtpTls::None,
+        smtp_credentials: None,
         smtp_from: "dateNaow <no-reply@datenaow.local>".to_owned(),
         reset_token_ttl_mins: 30,
         keyword_user_secret: "test-keyword-user-secret-at-least-32-bytes".to_owned(),

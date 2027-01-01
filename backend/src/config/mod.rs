@@ -48,6 +48,34 @@ const MAX_PLACE_WEIGHT: f64 = 100.0;
 /// Upper bound of each gift selection weight (P54).
 const MAX_GIFT_WEIGHT: i32 = 100;
 
+/// How the connection to the SMTP server is protected (P74).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SmtpTls {
+    /// Plain SMTP: Mailpit in development only.
+    None,
+    /// STARTTLS, required: no fallback to plain text. Usually port 587.
+    StartTls,
+    /// TLS from the first byte. Usually port 465.
+    Implicit,
+}
+
+/// Sign-in for the SMTP server. `Debug` hides both values: some providers
+/// use the same secret token as username and password.
+#[derive(Clone)]
+pub struct SmtpCredentials {
+    pub username: String,
+    pub password: String,
+}
+
+impl fmt::Debug for SmtpCredentials {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SmtpCredentials")
+            .field("username", &"***")
+            .field("password", &"***")
+            .finish()
+    }
+}
+
 /// Runtime configuration. `Debug` is written by hand so secrets never reach logs.
 #[derive(Clone)]
 pub struct Config {
@@ -89,8 +117,14 @@ pub struct Config {
     pub trust_proxy: bool,
     /// SMTP server for the password-reset email. Default `localhost`.
     pub smtp_host: String,
-    /// Default 1025 (Mailpit).
+    /// Default 1025 (Mailpit). Set it explicitly when `smtp_tls` is not `None`.
     pub smtp_port: u16,
+    /// From `SMTP_TLS`: `none` (default), `starttls` or `implicit`. `none` is
+    /// refused when `cookie_secure` is on: the email holds a reset link.
+    pub smtp_tls: SmtpTls,
+    /// From `SMTP_USERNAME` and `SMTP_PASSWORD`, both or neither. Never set
+    /// together with `SmtpTls::None`.
+    pub smtp_credentials: Option<SmtpCredentials>,
     /// Sender mailbox. Default `dateNaow <no-reply@datenaow.local>`.
     pub smtp_from: String,
     /// Password-reset link lifetime in minutes (P6). Default 30.
@@ -212,6 +246,8 @@ impl Config {
             }
         }
 
+        let (smtp_tls, smtp_credentials) = smtp_security(&lookup, cookie_secure)?;
+
         let config = Self {
             database_url,
             bind_addr,
@@ -233,6 +269,8 @@ impl Config {
             smtp_host: optional_text(&lookup, "SMTP_HOST", DEFAULT_SMTP_HOST),
             smtp_port: optional_number(&lookup, "SMTP_PORT", DEFAULT_SMTP_PORT, |n: &u16| *n > 0)
                 .ok_or_else(|| anyhow!("SMTP_PORT must be a port number from 1 to 65535"))?,
+            smtp_tls,
+            smtp_credentials,
             smtp_from: optional_text(&lookup, "SMTP_FROM", DEFAULT_SMTP_FROM),
             reset_token_ttl_mins: optional_number(
                 &lookup,
@@ -378,6 +416,84 @@ fn gift_weights(lookup: &impl Fn(&str) -> Option<String>) -> anyhow::Result<Gift
     })
 }
 
+/// `SMTP_TLS`, `SMTP_USERNAME` and `SMTP_PASSWORD`, refusing every setup that
+/// would send the password-reset link or the SMTP password in plain text
+/// outside development (P74). Errors never repeat the values.
+fn smtp_security(
+    lookup: &impl Fn(&str) -> Option<String>,
+    cookie_secure: bool,
+) -> anyhow::Result<(SmtpTls, Option<SmtpCredentials>)> {
+    let tls = match optional_text(lookup, "SMTP_TLS", "none")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "none" => SmtpTls::None,
+        "starttls" => SmtpTls::StartTls,
+        "implicit" => SmtpTls::Implicit,
+        _ => return Err(anyhow!("SMTP_TLS must be none, starttls or implicit")),
+    };
+
+    let set = |key: &str| lookup(key).filter(|value| !value.trim().is_empty());
+    let credentials = match (set("SMTP_USERNAME"), set("SMTP_PASSWORD")) {
+        (None, None) => None,
+        (Some(username), Some(password)) => Some(SmtpCredentials {
+            username: username.trim().to_owned(),
+            password,
+        }),
+        (Some(_), None) => {
+            return Err(anyhow!(
+                "SMTP_USERNAME is set, so SMTP_PASSWORD must be too"
+            ));
+        }
+        (None, Some(_)) => {
+            return Err(anyhow!(
+                "SMTP_PASSWORD is set, so SMTP_USERNAME must be too"
+            ));
+        }
+    };
+
+    if tls == SmtpTls::None {
+        if credentials.is_some() {
+            return Err(anyhow!(
+                "SMTP_USERNAME and SMTP_PASSWORD need SMTP_TLS=starttls or implicit: \
+                 they must not be sent in plain text"
+            ));
+        }
+        if cookie_secure {
+            return Err(anyhow!(
+                "SMTP_TLS must be starttls or implicit: password-reset links must not be \
+                 emailed in plain text (COOKIE_SECURE=false is for local development only)"
+            ));
+        }
+    } else if !lookup("SMTP_HOST").is_none_or(|host| is_host_name(host.trim())) {
+        // Checked here because lettre parses the name only when it connects.
+        return Err(anyhow!(
+            "SMTP_HOST must be a host name such as smtp.example.com when SMTP_TLS is on, \
+             without a scheme or port"
+        ));
+    }
+    Ok((tls, credentials))
+}
+
+/// Whether `host` is a DNS host name, which a TLS certificate can be checked
+/// against. IP addresses are refused.
+fn is_host_name(host: &str) -> bool {
+    let valid_label = |label: &str| {
+        (1..=63).contains(&label.len())
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    };
+    // A numeric last label means an IPv4 address.
+    let numeric_end = host
+        .rsplit('.')
+        .next()
+        .is_some_and(|label| label.bytes().all(|b| b.is_ascii_digit()));
+    host.len() <= 253 && !numeric_end && host.split('.').all(valid_label)
+}
+
 /// An optional text variable, trimmed; a missing or blank value gives `default`.
 fn optional_text(lookup: &impl Fn(&str) -> Option<String>, key: &str, default: &str) -> String {
     lookup(key)
@@ -422,6 +538,8 @@ impl fmt::Debug for Config {
             .field("trust_proxy", &self.trust_proxy)
             .field("smtp_host", &self.smtp_host)
             .field("smtp_port", &self.smtp_port)
+            .field("smtp_tls", &self.smtp_tls)
+            .field("smtp_credentials", &self.smtp_credentials)
             .field("smtp_from", &self.smtp_from)
             .field("reset_token_ttl_mins", &self.reset_token_ttl_mins)
             .field("keyword_user_secret", &"***")
@@ -441,8 +559,9 @@ mod tests {
     const TEST_SECRET: &str = "test-jwt-secret-that-is-at-least-32-bytes";
     const TEST_KEYWORD_SECRET: &str = "test-keyword-user-secret-at-least-32-bytes";
 
-    /// A lookup over `pairs`, with `JWT_SECRET` and `KEYWORD_USER_SECRET` set
-    /// unless `pairs` sets them.
+    /// A lookup over `pairs`, with `JWT_SECRET`, `KEYWORD_USER_SECRET` and
+    /// `SMTP_TLS` (needed because `COOKIE_SECURE` defaults to true) set unless
+    /// `pairs` sets them.
     fn lookup_from(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
         let mut map: HashMap<String, String> = pairs
             .iter()
@@ -452,6 +571,8 @@ mod tests {
             .or_insert_with(|| TEST_SECRET.to_owned());
         map.entry("KEYWORD_USER_SECRET".to_owned())
             .or_insert_with(|| TEST_KEYWORD_SECRET.to_owned());
+        map.entry("SMTP_TLS".to_owned())
+            .or_insert_with(|| "starttls".to_owned());
         move |key| map.get(key).cloned()
     }
 
@@ -557,6 +678,196 @@ mod tests {
         ] {
             let result = Config::from_lookup(lookup_from(&minimal_with(&[(key, value)])));
             assert!(result.is_err(), "{key}={value} should be rejected");
+        }
+    }
+
+    /// `minimal_with(extra)`, where `SMTP_TLS` is really absent unless
+    /// `extra` sets it.
+    fn config_with(extra: &[(&'static str, &'static str)]) -> anyhow::Result<Config> {
+        let has_tls = extra.iter().any(|(key, _)| *key == "SMTP_TLS");
+        let pairs = minimal_with(extra);
+        let lookup = lookup_from(&pairs);
+        Config::from_lookup(move |key| {
+            if key == "SMTP_TLS" && !has_tls {
+                return None;
+            }
+            lookup(key)
+        })
+    }
+
+    /// `config_with(extra)` for plain-HTTP development.
+    fn dev_config(extra: &[(&'static str, &'static str)]) -> anyhow::Result<Config> {
+        let mut pairs = vec![("COOKIE_SECURE", "false")];
+        pairs.extend_from_slice(extra);
+        config_with(&pairs)
+    }
+
+    const TEST_SMTP_PASSWORD: &str = "smtp-canary-password";
+
+    #[test]
+    fn smtp_is_plain_and_anonymous_by_default_in_development() {
+        let config = dev_config(&[]).unwrap();
+        assert_eq!(config.smtp_tls, SmtpTls::None);
+        assert!(config.smtp_credentials.is_none());
+
+        // Blank values, as in an env file with `SMTP_TLS=`, count as unset.
+        let config = dev_config(&[
+            ("SMTP_TLS", " "),
+            ("SMTP_USERNAME", ""),
+            ("SMTP_PASSWORD", " "),
+        ])
+        .unwrap();
+        assert_eq!(config.smtp_tls, SmtpTls::None);
+        assert!(config.smtp_credentials.is_none());
+    }
+
+    #[test]
+    fn reads_smtp_tls_in_any_case() {
+        for (value, expected) in [
+            ("none", SmtpTls::None),
+            ("None", SmtpTls::None),
+            ("starttls", SmtpTls::StartTls),
+            (" StartTLS ", SmtpTls::StartTls),
+            ("implicit", SmtpTls::Implicit),
+            ("IMPLICIT", SmtpTls::Implicit),
+        ] {
+            let config = dev_config(&[("SMTP_TLS", value)]).unwrap();
+            assert_eq!(config.smtp_tls, expected, "{value}");
+        }
+    }
+
+    #[test]
+    fn unknown_smtp_tls_is_an_error() {
+        for value in ["true", "tls", "ssl", "start_tls", "opportunistic"] {
+            let err = dev_config(&[("SMTP_TLS", value)]).unwrap_err();
+            assert!(err.to_string().contains("SMTP_TLS"), "{value}: {err}");
+        }
+    }
+
+    #[test]
+    fn reads_smtp_credentials() {
+        for tls in ["starttls", "implicit"] {
+            let config = dev_config(&[
+                ("SMTP_TLS", tls),
+                ("SMTP_HOST", "smtp.example.com"),
+                ("SMTP_USERNAME", " mailer "),
+                ("SMTP_PASSWORD", " pass word "),
+            ])
+            .unwrap();
+            let credentials = config.smtp_credentials.expect("credentials");
+            assert_eq!(credentials.username, "mailer");
+            // Kept as it is: a password may start or end with a space.
+            assert_eq!(credentials.password, " pass word ");
+        }
+    }
+
+    #[test]
+    fn half_of_the_smtp_credentials_is_an_error() {
+        for (extra, missing) in [
+            (("SMTP_USERNAME", "mailer"), "SMTP_PASSWORD"),
+            (("SMTP_PASSWORD", TEST_SMTP_PASSWORD), "SMTP_USERNAME"),
+        ] {
+            for tls in ["none", "starttls", "implicit"] {
+                let err = dev_config(&[("SMTP_TLS", tls), extra]).unwrap_err();
+                assert!(err.to_string().contains(missing), "{tls}: {err}");
+                assert!(!format!("{err:?}").contains(TEST_SMTP_PASSWORD));
+            }
+        }
+    }
+
+    #[test]
+    fn smtp_credentials_without_tls_are_an_error() {
+        let credentials = [
+            ("SMTP_USERNAME", "mailer"),
+            ("SMTP_PASSWORD", TEST_SMTP_PASSWORD),
+        ];
+        let mut explicit = credentials.to_vec();
+        explicit.push(("SMTP_TLS", "none"));
+        for extra in [credentials.to_vec(), explicit] {
+            let err = dev_config(&extra).unwrap_err();
+            assert!(err.to_string().contains("SMTP_TLS"), "{err}");
+            assert!(!format!("{err:?}").contains(TEST_SMTP_PASSWORD));
+        }
+    }
+
+    #[test]
+    fn smtp_tls_needs_a_host_name() {
+        for tls in ["starttls", "implicit"] {
+            for host in [
+                "",
+                "  ",
+                "smtp example.com",
+                "smtps://smtp.example.com",
+                "smtp.example.com:465",
+                "smtp.example.com/",
+                "user@smtp.example.com",
+                ".example.com",
+                "smtp..example.com",
+                "-smtp.example.com",
+                "smtp-.example.com",
+                "smtp.exämple.com",
+                "127.0.0.1",
+                "::1",
+            ] {
+                let err = dev_config(&[("SMTP_TLS", tls), ("SMTP_HOST", host)])
+                    .expect_err("invalid host name");
+                assert!(
+                    err.to_string().contains("SMTP_HOST"),
+                    "{tls} {host:?}: {err}"
+                );
+            }
+            for host in ["smtp.example.com", " SMTP-1.Example.COM ", "mailpit"] {
+                let config = dev_config(&[("SMTP_TLS", tls), ("SMTP_HOST", host)]).unwrap();
+                assert_eq!(config.smtp_host, host.trim());
+            }
+        }
+        let long_label = format!("{}.example.com", "a".repeat(64));
+        let long_name = ["a".repeat(63).as_str(); 4].join(".");
+        assert!(!is_host_name(&long_label));
+        assert!(!is_host_name(&long_name));
+    }
+
+    #[test]
+    fn plain_smtp_host_is_not_checked() {
+        // `.env.example` uses an address.
+        let config = dev_config(&[("SMTP_HOST", "127.0.0.1")]).unwrap();
+        assert_eq!(config.smtp_host, "127.0.0.1");
+    }
+
+    #[test]
+    fn plain_smtp_is_rejected_when_cookies_are_secure() {
+        for secure in [None, Some("true")] {
+            // `None`: the variable is absent, the likeliest mistake.
+            for tls in [None, Some(""), Some("none")] {
+                let mut extra = Vec::new();
+                extra.extend(secure.map(|value| ("COOKIE_SECURE", value)));
+                extra.extend(tls.map(|value| ("SMTP_TLS", value)));
+                let err = config_with(&extra).unwrap_err();
+                assert!(err.to_string().contains("SMTP_TLS"), "{err}");
+            }
+        }
+        for tls in ["starttls", "implicit"] {
+            let config = Config::from_lookup(lookup_from(&minimal_with(&[
+                ("SMTP_TLS", tls),
+                ("COOKIE_SECURE", "true"),
+            ])));
+            assert!(config.is_ok(), "{tls}");
+        }
+    }
+
+    #[test]
+    fn debug_redacts_smtp_credentials() {
+        let config = dev_config(&[
+            ("SMTP_TLS", "implicit"),
+            ("SMTP_USERNAME", "canary-username"),
+            ("SMTP_PASSWORD", TEST_SMTP_PASSWORD),
+        ])
+        .unwrap();
+        for debug in [format!("{config:?}"), format!("{config:#?}")] {
+            assert!(!debug.contains(TEST_SMTP_PASSWORD));
+            assert!(!debug.contains("canary-username"));
+            assert!(debug.contains("smtp_tls: Implicit"));
+            assert!(debug.contains("password: \"***\""));
         }
     }
 
