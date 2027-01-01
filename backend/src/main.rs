@@ -5,7 +5,7 @@ use std::time::Duration;
 use anyhow::Context;
 use chrono::Datelike;
 use datenaow::config::Config;
-use datenaow::infrastructure::email::SmtpEmailSender;
+use datenaow::infrastructure::email::{SmtpEmailSender, SmtpSettings};
 use datenaow::infrastructure::{db, telemetry};
 use datenaow::modules::date_plans::infrastructure::{
     LOCATION_SWEEP_PERIOD, PgDatePlanRepository, run_location_sweep,
@@ -55,8 +55,14 @@ async fn main() -> anyhow::Result<()> {
         .context("failed to run database migrations")?;
     tracing::info!("database migrations applied");
 
-    let mailer = SmtpEmailSender::new(&config.smtp_host, config.smtp_port, &config.smtp_from)
-        .context("failed to configure the SMTP sender")?;
+    let mailer = SmtpEmailSender::new(SmtpSettings {
+        host: &config.smtp_host,
+        port: config.smtp_port,
+        from: &config.smtp_from,
+        tls: config.smtp_tls,
+        credentials: config.smtp_credentials.as_ref(),
+    })
+    .context("failed to configure the SMTP sender")?;
 
     let bind_addr = config.bind_addr;
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
