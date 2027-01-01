@@ -79,7 +79,7 @@ Giá tra ngày 2027-01-01, chưa gồm thuế. Mức tin cậy trung bình: ki�
 | **P77** | **Tag image = SHA commit đầy đủ**, không dùng `latest`. Máy chủ giữ một bản clone của repo ở `/opt/datenaow`; triển khai là `git checkout` đúng commit rồi chạy `deploy.sh`. `deploy.sh` ghi `IMAGE_TAG` vào `deploy/.env`, nên mọi lệnh `docker compose` gõ tay sau đó chạy được. | Image, file Compose, script và danh sách migration luôn cùng một commit. |
 | **P78** | **Mỗi lần triển khai: sao lưu trước, rồi mới đổi phiên bản.** `deploy.sh` so migration, kéo image, chạy `backup.sh`, `up --wait`, gọi `/api/v1/health` qua địa chỉ công khai. Chỉ khi bước cuối qua, commit đó mới được ghi vào `.last-good`. | Backend tự chạy migration khi khởi động. |
 | **P79** | **Quay lui.** Nếu bản mới **không có migration mới**: checkout commit cũ rồi chạy `deploy.sh`. Nếu **có**: bản cũ sẽ **không khởi động** (SQLx 0.9.1 báo `VersionMissing` khi DB có migration mà binary không biết). Khi đó sửa tiếp bằng bản mới; chỉ khôi phục từ bản sao lưu khi chấp nhận mất dữ liệu từ lúc sao lưu. `deploy.sh` so danh sách migration của commit với DB **trước khi** đổi gì: có migration mới thì dừng và đòi `--with-migrations`; DB có migration mà commit không biết thì từ chối. | Đã đọc trong mã nguồn `sqlx-core` 0.9.1, `migrate/migrator.rs:367-375`. Không bật `ignore_missing`: bản cũ chạy trên bảng mới có thể ghi sai dữ liệu. |
-| **P80** | **Sao lưu hằng ngày** 03:30 giờ Việt Nam bằng systemd timer: `pg_dump -Fc` rồi thư mục ảnh, mã hóa bằng restic, đẩy ra ngoài máy chủ. **Giữ 30 ngày** (`--keep-within 30d`), cộng 7 ngày B2 giữ tệp đã ẩn: dữ liệu đã xóa biến mất hẳn sau **khoảng 38 ngày**. Khóa B2 trên máy chủ không có `deleteFiles`; lifecycle của bucket là "xóa tệp ẩn sau 7 ngày". Dump tạm trên máy chủ bị xóa ngay. Mất tối đa 24 giờ dữ liệu. | App hứa xóa ghi chú vĩnh viễn (#63). Bản sao lưu vẫn còn dữ liệu đó, nên thời gian giữ phải ngắn và phải được nói rõ trong chính sách quyền riêng tư (kế hoạch 6). [Restic qua API S3 của B2 chỉ ẩn tệp](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html), nên thiếu lifecycle thì dữ liệu không bao giờ mất. 7 ngày là khoảng để cứu bản sao lưu nếu máy chủ bị chiếm. **Chưa chắc:** tài liệu B2 chỉ ngụ ý là xóa theo tên chạy được khi thiếu `deleteFiles`; Task 9 thử với khóa thật, không được thì hỏi lại chủ dự án. |
+| **P80** | ***Sửa đổi 2027-01-01 (`docs/DECISIONS.md` #81):** giữ **21 ngày** với `--keep-within 21d --prune --max-unused 0`; dữ liệu đã xóa mất hẳn sau **tối đa 30 ngày**. Số 30 và 38 ngày ở phần còn lại của dòng này không còn đúng.* **Sao lưu hằng ngày** 03:30 giờ Việt Nam bằng systemd timer: `pg_dump -Fc` rồi thư mục ảnh, mã hóa bằng restic, đẩy ra ngoài máy chủ. **Giữ 30 ngày** (`--keep-within 30d`), cộng 7 ngày B2 giữ tệp đã ẩn: dữ liệu đã xóa biến mất hẳn sau **khoảng 38 ngày**. Khóa B2 trên máy chủ không có `deleteFiles`; lifecycle của bucket là "xóa tệp ẩn sau 7 ngày". Dump tạm trên máy chủ bị xóa ngay. Mất tối đa 24 giờ dữ liệu. | App hứa xóa ghi chú vĩnh viễn (#63). Bản sao lưu vẫn còn dữ liệu đó, nên thời gian giữ phải ngắn và phải được nói rõ trong chính sách quyền riêng tư (kế hoạch 6). [Restic qua API S3 của B2 chỉ ẩn tệp](https://restic.readthedocs.io/en/stable/030_preparing_a_new_repo.html), nên thiếu lifecycle thì dữ liệu không bao giờ mất. 7 ngày là khoảng để cứu bản sao lưu nếu máy chủ bị chiếm. **Chưa chắc:** tài liệu B2 chỉ ngụ ý là xóa theo tên chạy được khi thiếu `deleteFiles`; Task 9 thử với khóa thật, không được thì hỏi lại chủ dự án. |
 | **P81** | **Thử khôi phục là điều kiện hoàn thành.** `restore-drill.sh` khôi phục bản mới nhất vào một PostgreSQL tạm, kiểm tra phiên bản migration, và từng ảnh mà DB nhắc tới phải có tệp. Chạy khi triển khai lần đầu, rồi mỗi quý. | Bản sao lưu chưa thử khôi phục thì chưa phải bản sao lưu. |
 | **P82** | **Theo dõi tối thiểu.** Một dịch vụ kiểm tra bên ngoài (bạn chọn) gọi `https://APP_DOMAIN/api/v1/health` mỗi 5 phút; `backup.sh` gọi `BACKUP_PING_URL` khi xong (không bắt buộc). Không cài Prometheus hay Grafana. | Đủ biết "app sập" và "sao lưu ngừng chạy". |
 | **P83** | **Máy chủ**: Ubuntu 24.04 LTS, SSH chỉ bằng khóa, tường lửa chỉ mở 22/80/443, tự cập nhật bảo mật, swap 2 GB. Chủ dự án chạy các lệnh; Claude không giữ khóa hay mật khẩu. | |
@@ -704,7 +704,7 @@ restic() {
 }
 
 restic backup /backup --tag datenaow
-restic forget --tag datenaow --group-by host,tags --keep-within 30d --prune
+restic forget --tag datenaow --group-by host,tags --keep-within 21d --prune --max-unused 0
 echo "backup finished"
 
 # The backup is done: a failed ping is a warning, not a failed backup.
@@ -855,6 +855,8 @@ echo "deployed $tag (previous good version: ${last_good:-none})"
 
 ## Task 9: Triển khai lần đầu (Phần 2)
 
+**Điều kiện (`docs/DECISIONS.md` #80):** luật sư đã trả lời các câu hỏi của kế hoạch 6 (O30), vì hạn nộp hồ sơ 60 ngày có thể tính từ người dùng thật đầu tiên.
+
 Cần O15, O16, O18, O19 đã có. Chủ dự án chạy lệnh trên máy chủ; Claude hướng dẫn và đọc kết quả. Không dán secret vào chat.
 
 - [ ] **Step 1: [Chủ dự án]** Làm theo `docs/deployment.md` mục 1-4.
@@ -898,7 +900,7 @@ Cần hỏi người có chuyên môn trước khi mở rộng người dùng; n
 
 **Khoảng trống trong app** (đã tìm trong code ngày 2027-01-01): không có trang chính sách, không có bước đồng ý lúc đăng ký, không có chức năng xóa tài khoản hay tải dữ liệu. "Về người ấy" còn chứa dữ liệu của **người thứ ba** chưa dùng app.
 
-**Đề xuất kế hoạch 6**, trước khi mở rộng người dùng: trang chính sách, đồng ý khi đăng ký, tự xóa tài khoản, nói rõ thời hạn giữ bản sao lưu (khoảng 38 ngày, P80). Trong lúc chạy thử, yêu cầu xóa được làm tay bằng SQL, có sao lưu trước; `docs/deployment.md` **không** kèm lệnh này cho tới khi có người kiểm tra thứ tự khóa ngoại.
+**Đề xuất kế hoạch 6**, trước khi mở rộng người dùng: trang chính sách, đồng ý khi đăng ký, tự xóa tài khoản, nói rõ thời hạn giữ bản sao lưu (tối đa 30 ngày, #81). Trong lúc chạy thử, yêu cầu xóa được làm tay bằng SQL, có sao lưu trước; `docs/deployment.md` **không** kèm lệnh này cho tới khi có người kiểm tra thứ tự khóa ngoại.
 
 ## Phụ lục B: Việc cố ý để lại cho sau
 

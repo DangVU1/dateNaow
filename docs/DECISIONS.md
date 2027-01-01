@@ -660,3 +660,99 @@ Each entry: date, decision, rationale, and source. Superseded entries stay in pl
 - **Options considered:** the whole table (chosen); item by item.
 - **Rationale:** see the reason next to each proposal in the plan. To be checked with the real key in Task 9: whether `restic forget --prune` works with a B2 key that lacks `deleteFiles`. If it does not, P80 comes back to the owner.
 - **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #72 — Privacy policy: operator and contact (O22)
+
+- **Date:** 2027-01-01
+- **Decision:** the policy names the owner by their real name and gives a dedicated email address on the app's domain. Name, address and server location (with the provider's name) are environment variables on the server, never in the repository. The owner supplies them before plan 6 Task 11.
+- **Options considered:** real name with a dedicated address (chosen); real name with a personal address; the app's name only.
+- **Rationale:** users must be told who controls their data, and the repository is public (#65). A dedicated address keeps the personal one off the Internet and can be handed over.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #73 — Minimum age 18, self-declared (O23)
+
+- **Date:** 2027-01-01
+- **Decision:** sign-up requires ticking "Tôi đủ 18 tuổi trở lên". No birth date is asked.
+- **Options considered:** 18 (chosen); 16; none.
+- **Rationale:** avoids the special rules on children's data. Known limit: a false declaration is not detected.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #74 — Together plans stay with the partner after an account is deleted (O24, amends spec §6.2)
+
+- **Date:** 2027-01-01
+- **Decision:** past and cancelled together plans stay in the partner's history with the deleted user detached, including places that user typed. Surprise plans of the deleted user are deleted.
+- **Options considered:** keep (chosen); keep the plan but delete the user's chat lines; delete the plan for both.
+- **Rationale:** it is the partner's history too, and an unchanged history does not reveal the deletion. Known limit: an address typed as a custom place remains; the confirmation text says so.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #75 — Accounts are deleted at once, without an email (O25)
+
+- **Date:** 2027-01-01
+- **Decision:** deletion needs the password, takes effect immediately and cannot be undone.
+- **Options considered:** at once (chosen); a 7-day waiting period.
+- **Rationale:** a simple promise and no "pending deletion" state. Email is only for password resets (spec §2). Known limit: whoever knows the password can delete the account, and the owner of the account is not told.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #76 — Consent gate for existing users and policy changes (O26)
+
+- **Date:** 2027-01-01
+- **Decision:** whoever has not accepted the current policy version sees only a consent screen, where they can still download their data, delete the account and sign out. Only a change of meaning raises the version.
+- **Options considered:** blocking screen (chosen); a notice only.
+- **Rationale:** silence is not consent.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #77 — Two boxes at sign-up, location asked separately (O27)
+
+- **Date:** 2027-01-01
+- **Decision:** one box for the account and the core features, one for the age, neither pre-ticked. Location consent is asked at first use.
+- **Options considered:** two boxes plus location (chosen); one box for everything; one box for each kind of data.
+- **Rationale:** notes, wishes and plans serve one purpose; location is optional and sensitive. Open question for a lawyer (#80): whether the core features may share one consent.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #78 — Users can download their own data (O28)
+
+- **Date:** 2027-01-01
+- **Decision:** a JSON file from the settings, after the password is entered again. It leaves out the gift suggestion history and the reminder state.
+- **Options considered:** self-service (chosen); by hand on request.
+- **Rationale:** by hand, the operator would have to read private notes to send them.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #79 — Location consent can be withdrawn (O29)
+
+- **Date:** 2027-01-01
+- **Decision:** a switch in the settings; turning it off deletes the stored locations at once, and the server refuses new ones.
+- **Options considered:** yes (chosen); leave it to the browser's permission.
+- **Rationale:** the browser's permission neither deletes what is stored nor records the withdrawal.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #80 — Ask a lawyer before the first real user (O30)
+
+- **Date:** 2027-01-01
+- **Decision:** before plan 5 Task 9, a lawyer answers: whether the two 60-day filings (processing, cross-border transfer) apply to an individual and how to file them; the legal basis for notes about someone who does not use the app; #77 and #82. The fee needs its own approval.
+- **Options considered:** before the first real user (chosen); before opening up; not at all.
+- **Rationale:** the 60 days may start with the trial. The legal research read only unofficial copies and summaries (plan 6, Appendix B), and it is not legal advice.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #81 — Backups keep deleted data for at most 30 days (O31, amends P80, #71)
+
+- **Date:** 2027-01-01
+- **Decision:** `restic forget --keep-within 21d --prune --max-unused 0` instead of `--keep-within 30d --prune`.
+- **Options considered:** at most 30 days (chosen); 30d, at most 39 days; 11d, at most 20 days.
+- **Rationale:** 21 days, 1 day until the next backup, 7 days hidden in B2 and 1 day until its daily rule make 30, which fits the deletion deadline found for cases with a processor. By default `restic prune` may keep up to 5% unused data, so P80 did not guarantee 38 days. Known limits: a data error found after 21 days cannot be repaired from a backup; `--keep-within` counts from the newest snapshot, so nothing expires while backups are stopped.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #82 — Consent records are deleted with the account (O32)
+
+- **Date:** 2027-01-01
+- **Decision:** `consent_events` rows go with the account.
+- **Options considered:** delete (chosen); keep a minimal record for a set time.
+- **Rationale:** "everything is deleted" stays true. Known limit: afterwards the operator cannot prove that the person had consented. To be confirmed by the lawyer (#80).
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
+
+## #83 — Plan 6 proposals P85-P103 approved
+
+- **Date:** 2027-01-01
+- **Decision:** the proposals P85-P103 of `docs/superpowers/plans/2027-01-01-plan-6-privacy-account-deletion.md` are approved as written, and so is the policy text in its Appendix A as a draft; the owner approves the final text in Task 11. Among them: a new module `privacy` (P85, amends spec §8), a database read of the account on every signed-in request (P89), a migration that deletes the stored locations collected before consent existed (P91), and a start only after plan 5 Tasks 3-8 are in `main` (P103). No new dependency (P102).
+- **Options considered:** the whole table (chosen); item by item.
+- **Rationale:** see the reason next to each proposal. The lock order and the sample SQL were reviewed against the code but not run; Task 4 must prove them with tests.
+- **Source:** owner's approval in chat on 2027-01-01 ("Duyệt tất cả"), following Claude's recommendation.
