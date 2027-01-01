@@ -362,6 +362,7 @@ Modular monolith theo Clean Architecture, cấu trúc như trong `.claude/CLAUDE
 ### Hạ tầng
 - Dùng Docker Compose: backend, PostgreSQL, Mailpit (môi trường phát triển).
 - Ảnh địa điểm lưu ở thư mục được backend phục vụ trực tiếp trong bản đầu. Chuyển sang object storage khi triển khai thật.
+  - *Sửa đổi 2027-01-01 (`docs/DECISIONS.md` #67):* lần triển khai thật đầu tiên vẫn giữ ảnh trên đĩa máy chủ, có sao lưu ra ngoài. Chuyển sang object storage khi cần nhiều instance hoặc đĩa đầy.
 - Frontend và API chạy **cùng một origin**. Một reverse proxy (ví dụ Caddy hoặc Nginx) phục vụ bản build của frontend và chuyển `/api` cùng WebSocket sang backend. Khi đó cookie refresh token dùng `SameSite=Strict` và không cần cấu hình CORS. Khi phát triển, Vite proxy `/api` sang backend.
 
 ## 9. Để lại cho người xây dựng
